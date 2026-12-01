@@ -6,12 +6,16 @@
 // – kein Tabulator, nur LF
 // – actions/checkout mit ref: ${{ github.ref }} (Stand beim Start des Jobs, nicht beim Auslösen)
 // – jeder Commit über scripts/commit_and_push.sh (Push-Wiederholung), nie git commit/push direkt
-// – Secrets nur im env eines Schritts; ANTHROPIC_API_KEY nur im Claude-Schritt (Etappe 2; ohne Secret grün)
+// – Secrets nur im env eines Schritts; ANTHROPIC_API_KEY nur im Claude-Schritt
+// – «push first, pay second» (Etappe 2, KI-Briefing): Reserve-Schritt, dann Commit/Push von data/ai_status.json, erst
+//   danach der Claude-Schritt; dieser hängt an steps.ai_reserve.outcome == 'success' ohne always()/failure()/cancelled(),
+//   und der Commit davor hat kein continue-on-error (ein gescheiterter Push hält den bezahlten Aufruf auf)
 // – eigene Concurrency-Gruppe (cam-status, metar-taf), nie «pages», Läufe warten (cancel-in-progress: false)
 // – die im Commit-Schritt genannten Dateien schreibt ein Skript, das der Workflow aufruft; aufgerufene Skripte gibt es
 // Ohne YAML-Bibliothek: ein kleiner Leser für die Teilmenge, die diese Workflows brauchen (Zuordnungen, Listen,
-// Block-Scalars, Kommentare), heuristisch. Die Mutationsproben unten zeigen im Speicher, dass jede Regel anschlägt, und
-// die Etappe-2-Fassung (KI-Briefing, LSZK-Datei) zeigt, dass die Secret-Regel die spätere Fassung trägt.
+// Block-Scalars, Kommentare), heuristisch. Die Mutationsproben unten zeigen im Speicher, dass jede Regel anschlägt.
+// Etappe 2 (Stand 01.12.2026): update-cam-status.yml ist die volle Fassung der LSZK-Datei (DABS, Prognose, Check,
+// Reserve, Commit, Claude, zweiter Commit); geändert sind nur die Kommentare zu Prognose und Slots.
 // Aufruf im Repo-Root: node --test tests/workflows.test.js (oder node --test)
 'use strict';
 const test = require('node:test');
@@ -180,6 +184,7 @@ function analyse(src) {
         job: job.key, line: s.line, end: s.end,
         name: textOf(get(s, 'name')) || '', uses: textOf(get(s, 'uses')) || '', with: get(s, 'with'),
         if: textOf(get(s, 'if')) || '', run, body: textOf(run) || '',
+        coe: (textOf(get(s, 'continue-on-error')) || '').trim(),
         envLines: env && env.kind === 'map' ? env.entries.map((e) => e.line) : []
       });
     }
@@ -218,7 +223,8 @@ function mentionsFile(code, file) {
 }
 
 const EXPECT = {
-  'update-cam-status.yml': { group: 'cam-status', commits: ['data/cam-status.json'] },
+  'update-cam-status.yml': { group: 'cam-status',
+    commits: ['data/cam-status.json', 'data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json'] },
   // der Abruf endet mit Exit 1, wenn kein METAR kam; ein neuer TAF muss trotzdem committet werden
   'fetch-metar-taf.yml': { group: 'metar-taf', commits: ['data/metar_taf.json'], commitIfNotCancelled: true }
 };
@@ -309,6 +315,18 @@ function checkWorkflow(file, src, repo) {
     }
   });
 
+  // «push first, pay second»: erst den Versuch buchen und pushen, dann bezahlen
+  const ci = steps.findIndex((s) => /Claude/.test(s.name));
+  if (ci >= 0) {
+    const ri = steps.findIndex((s) => /\bai_briefing\.py\s+--reserve\b/.test(s.body));
+    const pushAi = steps.findIndex((s, i) => i > ri && commitCalls(s.body).some((c) => c.files.includes('data/ai_status.json')));
+    if (ri < 0 || ri > ci) p.push('Claude-Schritt ohne Reserve-Schritt (--reserve) davor');
+    else if (pushAi < 0 || pushAi > ci) p.push('push first, pay second: kein Commit/Push von data/ai_status.json zwischen Reserve- und Claude-Schritt');
+    else if (steps[pushAi].coe === 'true') p.push('Commit vor dem Claude-Schritt mit continue-on-error: ein gescheiterter Push hielte den Aufruf nicht auf');
+    if (!/\bsteps\.ai_reserve\.outcome == 'success'/.test(steps[ci].if)) p.push("Claude-Schritt nicht an steps.ai_reserve.outcome == 'success' gebunden");
+    if (/\b(?:always|failure|cancelled)\(\)/.test(steps[ci].if)) p.push('Claude-Schritt mit always()/failure()/cancelled(): liefe auch nach einem gescheiterten Push');
+  }
+
   if (!commits.length) p.push('kein Commit über scripts/commit_and_push.sh');
   const pyCode = [...scripts].filter((x) => x.endsWith('.py')).map((x) => repo.read(x)).filter((c) => c !== null);
   for (const c of commits) {
@@ -352,11 +370,22 @@ test('Leser erkennt die Struktur (Schritte, Skripte, Commit-Dateien) – die Pr�
   const cam = analyse(SRC['update-cam-status.yml']);
   assert.deepEqual(cam.errors, []);
   assert.deepEqual(cam.steps.map((s) => s.name || s.uses),
-    ['actions/checkout@v5', 'actions/setup-python@v6', 'Install dependencies', 'Refresh cam status', 'Commit status files if changed']);
+    ['actions/checkout@v5', 'actions/setup-python@v6', 'Install dependencies', 'Refresh cam status', 'DABS refresh (if due)',
+      'Forecast refresh (if due)', 'AI briefing - due?', 'AI briefing - reserve attempt', 'Commit status files if changed',
+      'AI briefing (Claude)', 'Commit AI briefing']);
   assert.equal(textOf(get(cam.steps[0].with, 'ref')), '${{ github.ref }}');
-  assert.equal(cam.steps[4].run.kind, 'block');
-  assert.deepEqual(commitCalls(cam.steps[4].body), [{ message: '"chore: update cam status [skip ci]"', files: ['data/cam-status.json'] }]);
-  assert.deepEqual(cam.steps.flatMap((s) => invokedScripts(s.body)), ['scripts/update_cam_status.py', 'scripts/commit_and_push.sh']);
+  assert.equal(cam.steps[8].run.kind, 'block');
+  assert.deepEqual(commitCalls(cam.steps[8].body), [{ message: '"chore: update cam status [skip ci]"',
+    files: ['data/cam-status.json', 'data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json'] }]);
+  assert.deepEqual(commitCalls(cam.steps[10].body), [{ message: '"chore: AI briefing [skip ci]"',
+    files: ['data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json'] }]);
+  assert.deepEqual(cam.steps.flatMap((s) => invokedScripts(s.body)), ['scripts/update_cam_status.py', 'scripts/ai_briefing.py',
+    'scripts/ai_briefing.py', 'scripts/ai_briefing.py', 'scripts/ai_briefing.py', 'scripts/commit_and_push.sh',
+    'scripts/ai_briefing.py', 'scripts/commit_and_push.sh']);
+  // DABS, Prognose, Check und Reserve dürfen den Kamera-Status nie stören; die beiden Commits und der Status nicht weich
+  assert.deepEqual(cam.steps.map((s) => s.coe), ['', '', '', '', 'true', 'true', 'true', 'true', '', 'true', '']);
+  assert.deepEqual(cam.steps.map((s) => s.if), ['', '', '', '', '', '', '', "steps.ai_check.outputs.due == 'true'", '',
+    "steps.ai_reserve.outcome == 'success'", "steps.ai_reserve.outcome == 'success'"]);
 
   const metar = analyse(SRC['fetch-metar-taf.yml']);
   assert.deepEqual(metar.errors, []);
@@ -399,92 +428,11 @@ test('scripts/commit_and_push.sh ist byte-gleich mit der Vorlage (HST_01 und LSZ
   assert.equal(crypto.createHash('sha256').update(buf).digest('hex'), '06152cb0bcda1798c6c5d179d4ab0cb459592b7c3f1a299d6bc3ebed5bc36f11');
 });
 
-/* ── Etappe 2: der Status-Workflow mit KI-Briefing (LSZK-Datei wörtlich, nur der Slot-Kommentar für EDTR) ──
-   ai_briefing.py gibt es erst in Etappe 2; hier steht ein Stummel, der die Datennamen nennt wie das echte Skript. */
-const ETAPPE2 = [
-  'name: Update cam status',
-  '',
-  'on:',
-  '  workflow_dispatch:',
-  '',
-  'permissions:',
-  '  contents: write',
-  '',
-  'concurrency:',
-  '  group: cam-status',
-  '  cancel-in-progress: false',
-  '',
-  'jobs:',
-  '  update:',
-  '    runs-on: ubuntu-latest',
-  '    steps:',
-  '      # ref: the branch head when the job STARTS (not the commit from dispatch time), so a run',
-  '      # that waited in the queue sees what the previous run pushed (incl. data/ai_status.json)',
-  '      - uses: actions/checkout@v5',
-  '        with:',
-  '          ref: ${{ github.ref }}',
-  '',
-  '      - uses: actions/setup-python@v6',
-  '        with:',
-  "          python-version: '3.11'",
-  '',
-  '      - name: Install dependencies',
-  '        run: pip install requests',
-  '',
-  '      - name: Refresh cam status',
-  '        run: python scripts/update_cam_status.py',
-  '',
-  '      # DABS (skybriefing.com) für das KI-Briefing: nur wenn fällig, ein Versuch je Lauf, Ergebnis in data/dabs.json.',
-  '      # Darf den Kamera-Status nie stören (continue-on-error, kurzes Zeitlimit).',
-  '      - name: DABS refresh (if due)',
-  '        continue-on-error: true',
-  '        timeout-minutes: 2',
-  '        run: python scripts/ai_briefing.py --dabs',
-  '',
-  '      # Open-Meteo (Prognose und Thermik) für das KI-Briefing: nur in den 45 Minuten vor einem Slot, ein Versuch je Lauf,',
-  '      # Ergebnis in data/open_meteo.json. Darf den Kamera-Status nie stören (continue-on-error, kurzes Zeitlimit).',
-  '      - name: Forecast refresh (if due)',
-  '        continue-on-error: true',
-  '        timeout-minutes: 2',
-  '        run: python scripts/ai_briefing.py --forecast',
-  '',
-  '      # KI-Briefing (3x täglich: 07:30, 11:00, 14:30 Lokalzeit): erst den Versuch buchen und pushen, dann bezahlen.',
-  '      # Scheitert der Push, läuft der Claude-Aufruf nicht.',
-  '      - name: AI briefing - due?',
-  '        id: ai_check',
-  '        continue-on-error: true',
-  '        run: python scripts/ai_briefing.py --check >> "$GITHUB_OUTPUT"',
-  '',
-  '      - name: AI briefing - reserve attempt',
-  '        id: ai_reserve',
-  "        if: steps.ai_check.outputs.due == 'true'",
-  '        continue-on-error: true',
-  '        run: python scripts/ai_briefing.py --reserve',
-  '',
-  '      - name: Commit status files if changed',
-  '        run: |',
-  '          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json data/ai_status.json data/dabs.json data/open_meteo.json',
-  '',
-  '      - name: AI briefing (Claude)',
-  "        if: steps.ai_reserve.outcome == 'success'",
-  '        continue-on-error: true',
-  '        timeout-minutes: 15',
-  '        env:',
-  '          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}',
-  '        run: |',
-  '          pip install --quiet --disable-pip-version-check anthropic==2.3.0 || echo "::warning::pip install anthropic fehlgeschlagen, der Versuch wird als nicht gesendet verbucht"',
-  '          python scripts/ai_briefing.py',
-  '',
-  '      - name: Commit AI briefing',
-  "        if: steps.ai_reserve.outcome == 'success'",
-  '        run: |',
-  '          bash scripts/commit_and_push.sh "chore: AI briefing [skip ci]" data/ai_status.json data/dabs.json data/open_meteo.json',
-  ''
-].join('\n');
-const AI_STUB = 'OUT_FILE = ROOT / "data" / "ai_status.json"\nOM_FILE = ROOT / "data" / "open_meteo.json"\n' +
-  'DABS_FILE = ROOT / "data" / "dabs.json"\n';
-const repoEtappe2 = { read: (rel) => (rel === 'scripts/ai_briefing.py' ? AI_STUB : diskRepo.read(rel)) };
+/* ── Etappe 2: der Status-Workflow mit KI-Briefing (volle Fassung der LSZK-Datei) ──
+   Grundlage ist die Datei im Repo; die Mutationen zeigen im Speicher, dass jede Regel anschlägt. */
+const CAM_WF = SRC['update-cam-status.yml'];
 const CLAUDE_ENV = '        env:\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n';
+const ohneSkript = { read: (rel) => (rel === 'scripts/ai_briefing.py' ? null : diskRepo.read(rel)) };
 
 function mutate(src, from, to) {
   assert.ok(src.includes(from), 'Mutationsstelle fehlt: ' + JSON.stringify(from));
@@ -499,19 +447,25 @@ function expectProblems(problems, patterns, label) {
   }
 }
 
-test('Etappe 2: Fassung mit Claude-Schritt und ANTHROPIC_API_KEY besteht alle Regeln', () => {
-  assert.deepEqual(checkWorkflow('update-cam-status.yml', ETAPPE2, repoEtappe2), []);
-  const a = analyse(ETAPPE2);
+test('Etappe 2: volle Fassung mit Claude-Schritt; Secret nur dort; nur die Kommentare weichen von der LSZK-Datei ab', () => {
+  const a = analyse(CAM_WF);
   assert.equal(a.steps.length, 11);
   assert.deepEqual(a.steps.filter((s) => s.envLines.length).map((s) => s.name), ['AI briefing (Claude)']);
   assert.deepEqual(a.steps.flatMap((s) => commitCalls(s.body).map((c) => c.files.length)), [4, 3]);
-  // ohne das Skript (Stand Etappe 1) meldet die Prüfung, dass es fehlt
-  expectProblems(checkWorkflow('update-cam-status.yml', ETAPPE2, { read: (rel) => (rel === 'scripts/ai_briefing.py' ? null : diskRepo.read(rel)) }),
-    [/Skript fehlt: scripts\/ai_briefing\.py/], 'Etappe 2 ohne ai_briefing.py');
+  // ohne das Skript meldet die Prüfung, dass es fehlt
+  expectProblems(checkWorkflow('update-cam-status.yml', CAM_WF, ohneSkript), [/Skript fehlt: scripts\/ai_briefing\.py/], 'ohne ai_briefing.py');
+  // Abweichung von der LSZK-Vorlage nur in Kommentarzeilen (Prognose ohne Thermik, Slots 07:30/11:00/14:30)
+  const code = (s) => s.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const kommentare = CAM_WF.split('\n').filter((l) => /^\s*#/.test(l));
+  assert.ok(kommentare.some((l) => l.includes('3x täglich: 07:30, frühestens Sonnenaufgang + 20 min, 11:00 und 14:30 Lokalzeit')));
+  assert.ok(!/Thermik|thermik/.test(CAM_WF));
+  // SHA-256 der Zeilen ohne Kommentar der LSZK-Datei (Repo LSZK-Webcams, HEAD vom 01.12.2026)
+  assert.equal(crypto.createHash('sha256').update(code(CAM_WF)).digest('hex'),
+    '21c89d0a90ddf8bdc26b7fcabac0ad56389d4317756ddf082e3c1cb8c5f53530', 'Befehle wie in der LSZK-Datei');
 });
 
 test('Mutationen Secret: an falscher Stelle schlägt die Regel an', () => {
-  const ohneStepEnv = mutate(ETAPPE2, CLAUDE_ENV, '');
+  const ohneStepEnv = mutate(CAM_WF, CLAUDE_ENV, '');
   const cases = [
     ['Secret auf Job-Ebene', mutate(ohneStepEnv, '    runs-on: ubuntu-latest\n',
       '    runs-on: ubuntu-latest\n    env:\n      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n'),
@@ -521,18 +475,44 @@ test('Mutationen Secret: an falscher Stelle schlägt die Regel an', () => {
     [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Secret ausserhalb des env eines Schritts/]],
     ['Secret im Schritt «AI briefing - due?»', mutate(ohneStepEnv, '        id: ai_check\n', '        id: ai_check\n' + CLAUDE_ENV),
       [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/]],
-    ['Secret direkt im run des Claude-Schritts', mutate(ETAPPE2, '          python scripts/ai_briefing.py\n',
+    ['Secret direkt im run des Claude-Schritts', mutate(CAM_WF, '          python scripts/ai_briefing.py\n',
       '          python scripts/ai_briefing.py --key ${{ secrets.ANTHROPIC_API_KEY }}\n'),
     [/Secret ausserhalb des env eines Schritts/]],
-    ['Claude-Schritt umbenannt', mutate(ETAPPE2, '      - name: AI briefing (Claude)\n', '      - name: AI briefing\n'),
+    ['Claude-Schritt umbenannt', mutate(CAM_WF, '      - name: AI briefing (Claude)\n', '      - name: AI briefing\n'),
       [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/]]
   ];
-  for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, repoEtappe2), patterns, label);
+  for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, diskRepo), patterns, label);
+});
+
+test('Mutationen «push first, pay second»: Reihenfolge, Bedingung und Commit davor', () => {
+  const claude = CAM_WF.slice(CAM_WF.indexOf('      - name: AI briefing (Claude)\n'), CAM_WF.indexOf('      - name: Commit AI briefing\n'));
+  const commit1 = CAM_WF.slice(CAM_WF.indexOf('      - name: Commit status files if changed\n'), CAM_WF.indexOf('      - name: AI briefing (Claude)\n'));
+  assert.ok(claude.length > 100 && commit1.length > 50);
+  const cases = [
+    ['Claude-Schritt vor dem ersten Commit', mutate(CAM_WF, commit1 + claude, claude + commit1),
+      [/push first, pay second: kein Commit\/Push von data\/ai_status\.json zwischen Reserve- und Claude-Schritt/]],
+    ['erster Commit ohne data/ai_status.json', mutate(CAM_WF, 'data/cam-status.json data/ai_status.json data/dabs.json',
+      'data/cam-status.json data/dabs.json'), [/push first, pay second/]],
+    ['Commit davor mit continue-on-error', mutate(CAM_WF, '      - name: Commit status files if changed\n',
+      '      - name: Commit status files if changed\n        continue-on-error: true\n'), [/Commit vor dem Claude-Schritt mit continue-on-error/]],
+    ['Claude-Schritt mit always()', mutate(CAM_WF, "      - name: AI briefing (Claude)\n        if: steps.ai_reserve.outcome == 'success'\n",
+      "      - name: AI briefing (Claude)\n        if: always() && steps.ai_reserve.outcome == 'success'\n"), [/always\(\)\/failure\(\)\/cancelled\(\)/]],
+    ['Claude-Schritt mit !cancelled()', mutate(CAM_WF, "      - name: AI briefing (Claude)\n        if: steps.ai_reserve.outcome == 'success'\n",
+      "      - name: AI briefing (Claude)\n        if: ${{ !cancelled() && steps.ai_reserve.outcome == 'success' }}\n"), [/always\(\)\/failure\(\)\/cancelled\(\)/]],
+    ['Claude-Schritt ohne Bedingung', mutate(CAM_WF, "      - name: AI briefing (Claude)\n        if: steps.ai_reserve.outcome == 'success'\n",
+      '      - name: AI briefing (Claude)\n'), [/nicht an steps\.ai_reserve\.outcome == 'success' gebunden/]],
+    ['Claude-Schritt am Check statt an der Reserve', mutate(CAM_WF, "      - name: AI briefing (Claude)\n        if: steps.ai_reserve.outcome == 'success'\n",
+      "      - name: AI briefing (Claude)\n        if: steps.ai_check.outputs.due == 'true'\n"), [/nicht an steps\.ai_reserve\.outcome == 'success' gebunden/]],
+    ['Reserve-Schritt fehlt', mutate(CAM_WF, '        run: python scripts/ai_briefing.py --reserve\n', '        run: python scripts/ai_briefing.py --check\n'),
+      [/Claude-Schritt ohne Reserve-Schritt/]]
+  ];
+  for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, diskRepo), patterns, label);
 });
 
 test('Mutationen Status-Workflow: jede Regel schlägt an', () => {
-  const cam = SRC['update-cam-status.yml'];
-  const commitBlock = '        run: |\n          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json\n';
+  const cam = CAM_WF;
+  const commitLine = '          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json data/ai_status.json data/dabs.json data/open_meteo.json\n';
+  const commitBlock = '        run: |\n' + commitLine;
   const cases = [
     ['schedule ergänzt', mutate(cam, 'on:\n  workflow_dispatch:\n', "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '*/5 * * * *'\n"),
       [/Auslöser \[workflow_dispatch, schedule\]/, /schedule\/cron im Workflow/]],
@@ -545,19 +525,20 @@ test('Mutationen Status-Workflow: jede Regel schlägt an', () => {
     ['ohne Schreibrecht', mutate(cam, 'permissions:\n  contents: write\n', ''), [/permissions/]],
     ['CRLF', cam.replace(/\n/g, '\r\n'), [/CR im Text/]],
     ['Tabulator', mutate(cam, '    runs-on: ubuntu-latest\n', '\truns-on: ubuntu-latest\n'), [/Tabulator/]],
-    ['Commit als Plain Scalar mit «: »', mutate(cam, commitBlock,
-      '        run: bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json\n'), [/Plain Scalar mit «: »/]],
+    ['Commit als Plain Scalar mit «: »', mutate(cam, commitBlock, '        run: ' + commitLine.trimStart()), [/Plain Scalar mit «: »/]],
     ['run mit « #»', mutate(cam, '        run: python scripts/update_cam_status.py\n', '        run: python scripts/update_cam_status.py #neu\n'),
       [/Plain Scalar mit «: » oder « #»/]],
     ['run in Anführungszeichen', mutate(cam, '        run: python scripts/update_cam_status.py\n',
       '        run: "python scripts/update_cam_status.py"\n'), [/run in Anführungszeichen/]],
     ['git push direkt', mutate(cam, commitBlock,
       '        run: |\n          git add data/cam-status.json\n          git commit -m status\n          git push\n'),
-    [/git commit\/push direkt/, /kein Commit über scripts\/commit_and_push\.sh/, /data\/cam-status\.json fehlt im Commit-Schritt/]],
-    ['falsche Datei im Commit', mutate(cam, 'data/cam-status.json\n', 'data/cam_status.json\n'),
+    [/git commit\/push direkt/, /data\/cam-status\.json fehlt im Commit-Schritt/, /push first, pay second/]],
+    ['falsche Datei im Commit', mutate(cam, ' data/cam-status.json data/ai_status.json', ' data/cam_status.json data/ai_status.json'),
       [/data\/cam_status\.json schreibt keines der aufgerufenen Skripte/, /data\/cam-status\.json fehlt im Commit-Schritt/]],
+    ['Datei des Briefings vertippt', mutate(cam, 'data/open_meteo.json\n\n', 'data/open-meteo.json\n\n'),
+      [/data\/open-meteo\.json schreibt keines der aufgerufenen Skripte/]],
     ['Skriptname falsch', mutate(cam, 'python scripts/update_cam_status.py', 'python scripts/update_cam_stat.py'),
-      [/Skript fehlt: scripts\/update_cam_stat\.py/, /schreibt keines der aufgerufenen Skripte/]],
+      [/Skript fehlt: scripts\/update_cam_stat\.py/]],
     ['Einrückung verrutscht', mutate(cam, '        run: python scripts/update_cam_status.py\n', '         run: python scripts/update_cam_status.py\n'),
       [/Einrückung passt nicht zur Struktur/]],
     ['python-version ohne Anführungszeichen', mutate(cam, "python-version: '3.11'", 'python-version: 3.11'), [/python-version nicht als Zeichenkette/]],

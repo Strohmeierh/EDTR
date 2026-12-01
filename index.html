@@ -876,9 +876,8 @@
         Wetter EDTR
       </button>
 
-      <!-- KI-Briefing: in Etappe 1 ausgeblendet (hidden), solange es kein data/ai_status.json gibt. Ohne hidden lädt die
-           Seite das Briefing (siehe aiEnabled im Skript). -->
-      <button class="top-btn ai-btn" id="ai-toggle" type="button" onclick="openAiModal()" aria-haspopup="dialog" title="Briefing" hidden>
+      <!-- KI-Briefing (Etappe 2): Datensatz data/ai_status.json vom Job scripts/ai_briefing.py, 3× täglich -->
+      <button class="top-btn ai-btn" id="ai-toggle" type="button" onclick="openAiModal()" aria-haspopup="dialog" title="Briefing">
         <span class="brf-dot ai-dot loading" id="ai-dot" aria-hidden="true"></span>
         Briefing<span class="ai-time" id="ai-time"></span><span class="ai-warn" id="ai-warn" aria-hidden="true"></span><span class="brf-new ai-new" id="ai-new" hidden>neu</span>
       </button>
@@ -1798,6 +1797,15 @@
       else if ((q = /^\s*(\d+)\s*m\b\s*(.*)$/i.exec(s))) s = '≈' + AI_NBSP + Math.round(+q[1] / AI_M_PER_FT / 10) * 10 + AI_NBSP + 'ft' + (q[2] ? ' ' + q[2] : '');
       return aiDeAlt(aiMslBand(s));
     }
+    // dipul-Grenze wie vom Job geliefert («GND», «FL095», «2500 ft MSL», «762 m AGL»): Meter in ft umgerechnet (≈, auf
+    // 10 ft), die Originalangabe bleibt in Klammern stehen (dipul-Daten unter CC BY-ND 4.0 unverändert); sonst wie geliefert
+    function aiEdrLevel(s) {
+      s = aiStr(s).trim();
+      var q = /^(\d+(?:\.\d+)?)\s*m\b\s*(.*)$/i.exec(s);
+      if (!q) return aiDeAlt(s);
+      return '≈' + AI_NBSP + aiThousands(Math.round(+q[1] / AI_M_PER_FT / 10) * 10) + AI_NBSP + 'ft' + (q[2] ? ' ' + q[2] : '') +
+        ' (' + s + ')';
+    }
     var ai = { data: undefined, loadedAt: 0 };          // undefined = lädt, null = keine Datei
     var AI_LAGE = {
       gut:      { label: 'gut',      color: '#10b981' },
@@ -1809,8 +1817,8 @@
       sicht:        { gut: 'gut', maessig: 'mässig', schlecht: 'schlecht', unbekannt: '–' },
       nebel:        { kein: 'kein', dunst: 'Dunst', bodennebel: 'Bodennebel', hochnebel: 'Hochnebel', unbekannt: '–' },
       niederschlag: { kein: 'kein', in_der_ferne: 'in der Ferne', am_platz: 'am Platz', unbekannt: '–' },
-      // vorläufige Regionen (Plan Abschnitt 6); endgültig mit dem Job in Etappe 2
-      region:       { platz: 'Platz', hochrhein: 'Hochrhein', suedschwarzwald: 'Südschwarzwald', baar_alb: 'Baar und Alb', jura: 'Jura' },
+      // = REGIONS in scripts/ai_briefing.py, in dieser Reihenfolge angezeigt
+      region:       { platz: 'Platz', hochrhein: 'Hochrhein', suedschwarzwald: 'Südschwarzwald', jura_mittelland: 'Jura und Mittelland', baar_alb: 'Baar und Alb' },
       problem:      { nacht: 'Nacht', zu_dunkel: 'zu dunkel', eingefroren: 'Bild eingefroren', linse_nass: 'Linse nass', verschmutzt: 'Linse verschmutzt', fehlbild: 'Fehlbild' }
     };
     function aiHas(map, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(map, k); }
@@ -1860,14 +1868,10 @@
       return 'morgen ca. ' + slots[0];
     }
 
-    // Etappe 1: Der Kopfknopf «Briefing» ist ausgeblendet (hidden), data/ai_status.json gibt es noch nicht. Solange bleibt
-    // das KI-Briefing aus: kein Abruf, also auch kein 404 in der Konsole. Ohne hidden am Knopf lädt es normal.
-    function aiEnabled() {
-      var b = document.getElementById('ai-toggle');
-      return !!(b && !b.hidden);
-    }
+    // Fehlt die Datei oder ist sie unlesbar, bleibt der Zustand «noch kein Briefing» (ai.data = null), ohne Skriptfehler;
+    // ein früher geladener Stand bleibt bei einem Aussetzer stehen. Das Repo enthält von Anfang an ein leeres
+    // data/ai_status.json ({}), damit die Seite vor dem ersten Briefing keinen 404 abruft.
     function loadAi() {
-      if (!aiEnabled()) return Promise.resolve();
       return fetch('data/ai_status.json?t=' + Date.now(), { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (d) { ai.data = (d && typeof d === 'object' && !Array.isArray(d)) ? d : null; })
@@ -1935,7 +1939,7 @@
       var html = '<div class="ai-sub-head">Kurzfristige Flugbeschränkungsgebiete Deutschland (§ 17 LuftVO, gelten für alle Luftfahrzeuge)</div>';
       hits.forEach(function (t) {
         html += '<div class="ai-row"><b>' + escHtml(aiStr(t.name) || 'ohne Namen') + '</b> ' + escHtml(aiStr(t.zeit)) + ' · ' +
-          escHtml(aiDeAlt((aiStr(t.unten) || '?') + ' bis ' + (aiStr(t.oben) || '?'))) +
+          escHtml((aiEdrLevel(t.unten) || '?') + ' bis ' + (aiEdrLevel(t.oben) || '?')) +
           (t.unsicher === true ? ' ⚠ <span class="ai-prob">Angaben unvollständig</span>' : '') + '</div>';
       });
       return html + '<div class="brf-src">Abgerufen ' + aiDM(abg) + ' ' + aiHM(abg) +
@@ -1944,7 +1948,7 @@
         ' Lizenz <a href="https://creativecommons.org/licenses/by-nd/4.0/deed.de" target="_blank" rel="noopener noreferrer">CC BY-ND 4.0</a></div>';
     }
     function aiDabsHtml(x, now) {          // DABS-Auszug: Trefferliste vom Programm, nicht von der KI
-      var html = '<div class="ai-sub-head">DABS Schweiz (Nordschweiz und Jura)</div>';
+      var html = '<div class="ai-sub-head">DABS Schweiz (Nordschweiz, Jura und Mittelland)</div>';
       var stand = aiDate(x.stand_utc);
       var tag = /^\d{4}-\d{2}-\d{2}$/.test(aiStr(x.datum)) ? aiDate(x.datum + 'T12:00:00+00:00') : null;
       if (x.ok !== true || !stand || !tag) return html + '<div class="ai-row">DABS nicht auswertbar – bitte das Original öffnen.</div>';

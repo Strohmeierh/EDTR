@@ -5,8 +5,10 @@
 // – Pistendiagramm 06/24 mit 062° rechtweisend, Seitenwind-Farben in kt
 // – METAR/TAF-Karte Basel-Mulhouse (LFSB): Altersstufen, Rückfall ohne dekodierte Felder, TAF-Umbruch, XSS
 // – Seite: verbotene Reste, genau ein echtes </body> ausserhalb des OGN-Blobs, ?v= gleich VERSION, GoatCounter,
-//   Kameras (eindeutige Titel, gültige data-src), Links-Menü, Kopfknopf «Briefing» ausgeblendet
-// – Rauchtest: das Hauptskript läuft in einem nachgebauten DOM ohne Fehler und lädt kein data/ai_status.json
+//   Kameras (eindeutige Titel, gültige data-src), Links-Menü, Kopfknopf «Briefing» sichtbar (seit Etappe 2)
+// – Rauchtest: das Hauptskript läuft in einem nachgebauten DOM ohne Fehler; data/ai_status.json fehlt, ist leer ({})
+//   oder enthält ein Briefing: nie ein Fehler, der Knopf zeigt den passenden Zustand
+// Das KI-Fenster selbst (alle Zustände, XSS, Höhen in ft) prüft tests/ki-briefing.test.js.
 // Die Funktionen stehen in index.html: Der Test schneidet sie heraus und ruft sie mit gestellter Uhr auf.
 // Testdaten in tests/fixtures/seite/: Auszüge der MeteoSchweiz-Dateien vom 01.12.2026 (Quelle: MeteoSchweiz,
 // Open Government Data) und METAR/TAF LFSB von aviationweather.gov vom selben Abend.
@@ -646,7 +648,7 @@ test('METAR/TAF: alles aus der Datei maskiert (Rohtexte, Quelle, Bewölkung); Fl
   assert.ok(leer.endsWith('<div class="wx-updated">Zeiten im Rohtext in UTC</div>'));
 });
 
-/* ── KI-Fenster (in Etappe 1 ausgeblendet): ohne Thermik, Höhen in ft ── */
+/* ── KI-Fenster: ohne Thermik, Höhen in ft (ausführlich in tests/ki-briefing.test.js) ── */
 test('KI-Fenster: Himmel-Höhen aus den ft-Feldern (Plan Abschnitt 6), DABS-Grenzen mit amtlichem ft-Wert, keine Thermik', () => {
   const KI_NOW = Date.UTC(2026, 11, 1, 10, 30);          // 11:30 Uhr in Herten
   class KiDate extends Date { constructor(...a) { if (a.length) super(...a); else super(KI_NOW); } static now() { return KI_NOW; } }
@@ -665,7 +667,7 @@ test('KI-Fenster: Himmel-Höhen aus den ft-Feldern (Plan Abschnitt 6), DABS-Gren
     briefing: { lage: 'gut', headline: 'Gute Sicht', text: 'Basis um 3500 ft MSL.' },
     himmel: { bedeckung_achtel: 3, wolkenbasis_ft: 3480, basis_quelle: 'metar', sicht: 'gut', sicht_km: 30, nebel: 'hochnebel',
       nebel_obergrenze_ft: 2600, schneegrenze_ft: 5000, niederschlag: 'kein', wolkenbasis_m: 1060,
-      regionen: [{ region: 'hochrhein', zustand: 'klar' }, { region: 'jura', zustand: 'Gipfel frei' }, { region: 'hotzenwald', zustand: 'alt' }] },
+      regionen: [{ region: 'hochrhein', zustand: 'klar' }, { region: 'jura_mittelland', zustand: 'Gipfel frei' }, { region: 'hotzenwald', zustand: 'alt' }] },
     thermik: { tag: '2026-12-01', kurz: 'gut', stufe: 'gut', regionen: [] },
     dabs: { ok: true, datum: '2026-12-01', version: 2, stand_utc: '2026-12-01T07:45:00+00:00', eintraege_total: 3,
       treffer: [{ gebiet: 'LS-R7', zeit: '14:00–16:00', unten: '1350m / 4500ft', oben: 'FL130', text: 'Schiessen' }] }
@@ -673,7 +675,7 @@ test('KI-Fenster: Himmel-Höhen aus den ft-Feldern (Plan Abschnitt 6), DABS-Gren
   const h = KI.html();
   assert.ok(h.includes('<dt>Wolkenbasis</dt><dd>3.500' + NB + 'ft MSL (≈ 2.600' + NB + 'ft über Platz) <span class="ai-muted">· METAR</span></dd>'), h);
   assert.ok(h.includes('<dt>Nebel</dt><dd>Hochnebel bis 2.600' + NB + 'ft MSL</dd>') && h.includes('<dt>Schneegrenze</dt><dd>≈ 5.000' + NB + 'ft MSL</dd>'), h);
-  assert.ok(h.includes('<b>Hochrhein</b> klar') && h.includes('<b>Jura</b> Gipfel frei') && !h.includes('alt</div>'), 'nur bekannte Regionen');
+  assert.ok(h.includes('<b>Hochrhein</b> klar') && h.includes('<b>Jura und Mittelland</b> Gipfel frei') && !h.includes('alt</div>'), 'nur bekannte Regionen');
   assert.ok(h.includes('</b> 14:00–16:00 LT · 4.500' + NB + 'ft MSL bis FL130<br>'), h);
   assert.ok(!/Thermik|thermik/.test(h) && !/\d m MSL|m über Platz/.test(h), h);
   assert.ok(h.includes('<span>Flugwetter: gut</span>'));
@@ -796,7 +798,7 @@ test('Fluganalyse EDTR an Position 1 des Links-Menüs; Menü laut Plan; Höhen i
   assert.ok(!/Fluge\b/.test(blob) && !blob.includes("' Flug'+(total===1?'':'e')"));
 });
 
-test('Kopf: Titel «EDTR Dashboard», Icons icon-edtr.png, drei Knöpfe, «Briefing» ausgeblendet (auch gegen .top-btn)', () => {
+test('Kopf: Titel «EDTR Dashboard», Icons icon-edtr.png, drei Knöpfe, «Briefing» sichtbar und lädt data/ai_status.json', () => {
   assert.ok(SRC.includes('<title>EDTR Dashboard</title>') && /<h1>[\s\S]*?\n\s*EDTR Dashboard\n\s*<\/h1>/.test(SRC));
   assert.ok(!/Huberts/.test(SRC));
   assert.equal((SRC.match(/href="icon-edtr\.png"/g) || []).length, 4);
@@ -805,11 +807,14 @@ test('Kopf: Titel «EDTR Dashboard», Icons icon-edtr.png, drei Knöpfe, «Brief
   const knoepfe = [...links.matchAll(/<button class="top-btn[^"]*"[^>]*>/g)].map((m) => m[0]);
   assert.equal(knoepfe.length, 3, knoepfe.join('\n'));
   assert.ok(knoepfe[0].includes('id="wx-toggle"') && links.includes('Wetter EDTR'));
-  assert.ok(knoepfe[1].includes('id="ai-toggle"') && / hidden>$/.test(knoepfe[1]), knoepfe[1]);
+  assert.ok(knoepfe[1].includes('id="ai-toggle"') && !/\bhidden\b/.test(knoepfe[1]), knoepfe[1]);
   assert.ok(knoepfe[2].includes('onclick="toggleMenu(event)"'));
-  assert.ok(SRC.includes('    .top-btn[hidden] { display: none; }'), 'Stylesheet-Regel, sonst zeigt display:inline-flex den Knopf trotzdem');
-  // solange ausgeblendet: kein Abruf von data/ai_status.json (siehe Rauchtest)
-  assert.ok(SRC.includes("      if (!aiEnabled()) return Promise.resolve();\n      return fetch('data/ai_status.json?t='"));
+  assert.ok(SRC.includes('    .top-btn[hidden] { display: none; }'), 'Stylesheet-Regel bleibt (falls der Knopf wieder ausgeblendet wird)');
+  // Etappe 2: der Abruf hängt an nichts mehr (kein aiEnabled), die Datei liegt von Anfang an im Repo
+  assert.ok(SRC.includes("    function loadAi() {\n      return fetch('data/ai_status.json?t='") && !SRC.includes('aiEnabled'));
+  // anfangs «{}», danach schreibt der Job den Datensatz: immer ein JSON-Objekt
+  const rec = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'ai_status.json'), 'utf8'));
+  assert.ok(rec && typeof rec === 'object' && !Array.isArray(rec), 'data/ai_status.json ist kein JSON-Objekt');
 });
 
 test('Rechner eingebunden: Box nach der Ampel, Karte für EDTR, Skripte ?v= gleich VERSION der perf-Dateien', () => {
@@ -952,7 +957,8 @@ test('index.html: nur LF, ohne BOM, Inline-Skripte syntaktisch gültig', () => {
 
 /* ── Rauchtest: Hauptskript in einem nachgebauten DOM ──
    Jede id der Seite bekommt ein einfaches Element; querySelectorAll liefert nichts (Kameras und Menü sind oben geprüft).
-   fetch liefert die Testdaten. Geprüft: kein Fehler, Schnittstelle und Anzeige gesetzt, kein Abruf von data/ai_status.json. */
+   fetch liefert die Testdaten (data/ai_status.json: opts.ai, ohne Angabe HTTP 404). Geprüft: kein Fehler, Schnittstelle
+   und Anzeige gesetzt, Zustand des Knopfs «Briefing». */
 const MAIN_SCRIPT = /<script>\n  \(function \(\) \{([\s\S]*?)<\/script>\n\n  <!-- Start-\/Landestreckenrechner/.exec(SRC);
 function smoke(opts) {
   opts = opts || {};
@@ -965,7 +971,7 @@ function smoke(opts) {
     const attrs = {}, cls = new Set();
     let html = '';
     const e = {
-      id, tagName: ((ids[id] && ids[id].tag) || 'div').toUpperCase(), hidden: !!(ids[id] && ids[id].hidden) && !opts.aiOn,
+      id, tagName: ((ids[id] && ids[id].tag) || 'div').toUpperCase(), hidden: !!(ids[id] && ids[id].hidden),
       textContent: '', title: '', dataset: {}, style: { setProperty() {} },
       get innerHTML() { return html; }, set innerHTML(v) { html = String(v); },
       classList: {
@@ -994,7 +1000,7 @@ function smoke(opts) {
     if (url === 'https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv') return opts.vq === null ? Promise.reject(new Error('aus')) : resp(opts.vq || VQ_CSV);
     if (url.startsWith('data/metar_taf.json?t=')) return opts.metar === null ? resp('', false) : resp(opts.metar || METAR_TAF);
     if (url.startsWith('data/cam-status.json?t=')) return resp({});
-    if (url.startsWith('data/ai_status.json?t=')) return resp('', false);
+    if (url.startsWith('data/ai_status.json?t=')) return opts.ai === undefined ? resp('', false) : resp(opts.ai);
     return Promise.reject(new Error('kein Netz: ' + url));
   };
   const perfCalls = [];
@@ -1011,7 +1017,7 @@ function smoke(opts) {
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
-test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF und lädt kein data/ai_status.json', async () => {
+test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF; data/ai_status.json fehlt, leer, kaputt oder voll', async () => {
   assert.ok(MAIN_SCRIPT, 'Hauptskript nicht gefunden');
   const rejections = [];
   const onRej = (e) => rejections.push(e);
@@ -1027,7 +1033,9 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     assert.equal(s.els['metar-lage'].textContent, ' · rund 17 km west-nordwestlich');
     assert.ok(s.els['briefing-bar'].innerHTML.includes('Böen 5 kt (Möhlin)'), s.els['briefing-bar'].innerHTML);
     assert.ok(s.els['sunrise-bar'].textContent.startsWith('☀ Aufgang '));
-    assert.ok(!s.fetched.some((u) => u.startsWith('data/ai_status.json')), 'KI-Briefing ausgeblendet: kein Abruf');
+    // Etappe 2: das Briefing wird geladen; fehlt die Datei (404), bleibt es still im Zustand «noch keines vorhanden»
+    assert.ok(s.fetched.some((u) => u.startsWith('data/ai_status.json?t=')), 'KI-Briefing wird geladen');
+    assert.equal(s.els['ai-toggle'].title, 'Briefing, noch keines vorhanden');
     assert.ok(s.fetched.includes('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/moe/ogd-smn_moe_t_now.csv'), 'ohne ?t= (CDN-Cache)');
     assert.ok(s.fetched.some((u) => u.startsWith('https://api.open-meteo.com/v1/forecast?latitude=47.5600&longitude=7.7483&')));
     assert.ok(!s.fetched.some((u) => /gauge-data|thermik|temperature_850hPa/.test(u)), s.fetched.join('\n'));
@@ -1043,11 +1051,19 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     assert.deepEqual(n.window.EDTR_WX, EMPTY);
     assert.deepEqual(n.perfCalls, [EMPTY]);
     assert.ok(n.els['metar-content'].innerHTML.includes('METAR und TAF Basel sind zurzeit nicht verfügbar.'));
-    // ohne hidden am Knopf (Etappe 2): das Briefing wird geladen; fehlt die Datei, bleibt es still
-    const k = smoke({ aiOn: true });
+    // leere Datei aus dem Repo ({}), kaputte Datei, JSON-Liste: kein Fehler, «noch keines vorhanden»
+    for (const ai of [{}, 'kaputt{', [1, 2], null]) {
+      const k = smoke({ ai });
+      await settle();
+      assert.deepEqual(k.errors, [], JSON.stringify(ai));
+      assert.equal(k.els['ai-toggle'].title, 'Briefing, noch keines vorhanden', JSON.stringify(ai));
+    }
+    // ein Briefing von vor 5 min: Knopf mit Lage und Uhrzeit
+    const g = new Date(NOW - 5 * MIN).toISOString();
+    const v = smoke({ ai: { ok: true, generated_at_utc: g, attempted_at_utc: g, briefing: { lage: 'gut', headline: 'x', text: 'y' } } });
     await settle();
-    assert.ok(k.fetched.some((u) => u.startsWith('data/ai_status.json?t=')));
-    assert.deepEqual(k.errors, []);
+    assert.deepEqual(v.errors, []);
+    assert.ok(/^Briefing, Flugwetter gut, Stand \d{2}:\d{2}$/.test(v.els['ai-toggle'].title), v.els['ai-toggle'].title);
     assert.equal(rejections.length, 0, rejections.map(String).join('\n'));
   } finally {
     process.removeListener('unhandledRejection', onRej);

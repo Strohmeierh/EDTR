@@ -1,0 +1,257 @@
+{
+  "stats": {
+    "month": "2026-12",
+    "cost_month_usd": 0.8123,
+    "attempts_month": 4,
+    "date": "2026-12-02",
+    "cost_today_usd": 0.5421,
+    "attempts_today": 2,
+    "budget_month_usd": 40.0,
+    "reserved_usd": 0.0
+  },
+  "schema_version": 1,
+  "ok": true,
+  "attempted_at_utc": "2026-12-02T10:01:05+00:00",
+  "slot": "11:00",
+  "reserved_run": "4712.1",
+  "fail_streak": 0,
+  "error": null,
+  "sun": {
+    "rise": "07:57",
+    "set": "16:39"
+  },
+  "open_meteo": {
+    "prognose": {
+      "ok": true,
+      "abgerufen_utc": "2026-12-02T09:35:00+00:00",
+      "alter_min": 27,
+      "zwischenspeicher": true,
+      "abruf_fehler": null
+    }
+  },
+  "dabs": {
+    "ok": true,
+    "datum": "2026-12-02",
+    "version": 2,
+    "stand_utc": "2026-12-02T07:45:00+00:00",
+    "abgerufen_utc": "2026-12-02T08:05:10+00:00",
+    "quelle": "https://www.skybriefing.com/o/dabs?today",
+    "filter": "Nordschweiz, Jura, Mittelland bis Bern und Luzern, Zürich und Bodensee mit 10 km Marge, Untergrenze unter FL150, bis 30 min nach Sonnenuntergang",
+    "eintraege_total": 9,
+    "leer": false,
+    "treffer": [
+      {
+        "gebiet": "",
+        "notam": "W3215/26",
+        "zeit": "09:00–19:00 LT",
+        "unten": "GND",
+        "oben": "2300m / 7600ft",
+        "text": "TEMPO R-AREA ERISWIL ESTABLISHED DUE TO HELIKITE WITH GROUND CABLE AND UNMANNED ACFT FLT.",
+        "karte": true,
+        "unsicher": false,
+        "beendet": false
+      },
+      {
+        "gebiet": "LSR39B",
+        "notam": "W3224/26",
+        "zeit": "14:00–16:00 LT",
+        "unten": "2750m / 9000ft",
+        "oben": "FL130",
+        "text": "R-AREA LSR39B BRISEN ACT.",
+        "karte": true,
+        "unsicher": false,
+        "beendet": false
+      },
+      {
+        "gebiet": "LSD12",
+        "notam": "W0319/26",
+        "zeit": "08:00–10:30 LT",
+        "unten": "GND",
+        "oben": "3000m / 9850ft",
+        "text": "D-AREA LSD12 SIHLTAL ACT.",
+        "karte": true,
+        "unsicher": false,
+        "beendet": true
+      }
+    ],
+    "fehler": null,
+    "zwischenspeicher": true,
+    "aktuell": true,
+    "abruf_fehler": null
+  },
+  "edr": {
+    "ok": true,
+    "abgerufen_utc": "2026-12-02T10:01:20+00:00",
+    "quelle": "https://www.dipul.de/homepage/de/informationen/geografische-gebiete/wfs-wms/",
+    "lizenz": "dipul, CC BY-ND 4.0",
+    "filter": "Schwarzwald bis Offenburg, Baar, Heuberg und Bodensee (Lörrach–Offenburg–Rottweil–Albstadt–Sigmaringen–Friedrichshafen–Lindau–Waldshut) mit 15 km Marge, nur § 17 LuftVO, Untergrenze unter FL150, bis 30 min nach Sonnenuntergang",
+    "eintraege_total": 19,
+    "treffer": [
+      {
+        "name": "ED-R Messe Freiburg",
+        "zeit": "02.12. 09:00–18:00",
+        "unten": "GND",
+        "oben": "762 m AGL",
+        "rechtsgrundlage": "§ 17, Abs. 1 LuftVO",
+        "unsicher": false
+      }
+    ],
+    "fehler": null
+  },
+  "heuberg": {
+    "abgerufen_utc": "2026-12-02T10:01:20+00:00",
+    "a": {
+      "ok": true,
+      "quelle": "https://www.stetten-akm.de/gemeinde/stetten-und-bundeswehr/aktuelle-schiesswarnungen",
+      "heute": {
+        "datum": "2026-12-02",
+        "von": "07:00",
+        "bis": "16:00",
+        "unsicher": false
+      },
+      "folgetage": [
+        {
+          "datum": "2026-12-03",
+          "von": "07:00",
+          "bis": "16:00",
+          "unsicher": false
+        }
+      ]
+    },
+    "b": {
+      "ok": true,
+      "quelle": "https://airspace.xcontest.org/",
+      "stand_utc": "2026-12-02T06:04:06+00:00",
+      "heute": [
+        "06:45–22:30"
+      ],
+      "naechstes": "03.12. 06:45–17:15",
+      "fenster_utc": [
+        [
+          "2026-12-02T05:45:00+00:00",
+          "2026-12-02T21:30:00+00:00"
+        ],
+        [
+          "2026-12-03T05:45:00+00:00",
+          "2026-12-03T16:15:00+00:00"
+        ]
+      ],
+      "cache": {
+        "oaid": 932,
+        "oalast": "2026-11-29T06:04:08Z",
+        "airid": 9809051,
+        "airid_a": 9809050
+      }
+    }
+  },
+  "inputs": {
+    "kameras": [
+      "EDTR – Kamera 1",
+      "EDTR – Kamera 2",
+      "Rheinfelden – Alte Rheinbrücke",
+      "Basel Bäumlihof – Dinkelberg",
+      "Flugplatz Schupfart LSZI",
+      "Hütten EDSF – Start Piste 11",
+      "Belchen",
+      "Feldberg Seebuck",
+      "Passwang",
+      "Weissenstein",
+      "Klippeneck – Panorama"
+    ],
+    "fehlend": [
+      {
+        "titel": "Pratteln – Blick zum Dinkelberg",
+        "grund": "Bild seit 15 h 30 min unverändert (Kamera eingefroren?)"
+      }
+    ],
+    "fehler": [],
+    "station": "moe"
+  },
+  "usage": {
+    "input_tokens": 41870,
+    "output_tokens": 5320,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "attempts": 1,
+    "cost_usd": 0.2739
+  },
+  "served_by": "claude-opus-5-5",
+  "request_id": "req_beispiel_ok",
+  "generated_at_utc": "2026-12-02T10:02:40+00:00",
+  "model": "claude-opus-5-5",
+  "slot_planned_utc": "2026-12-02T10:00:00+00:00",
+  "effort": "medium",
+  "korrekturen": [],
+  "briefing": {
+    "headline": "Hochnebel um 3.000 ft MSL, darüber sonnig",
+    "text": "Wind (Möhlin) 080°/6 kt, Böen 11 kt; Piste 06: Gegenwind 6 kt, Seitenwind 1 kt von rechts. Sicht unter der Decke 8 km, Untergrenze 2.500 ft MSL (rund 1.600 ft über Platz). Belchen und Feldberg über der Decke sonnig, Jura bis 3.000 ft MSL eingehüllt. Prognose: Auflösung gegen 14 Uhr, Regenwahrscheinlichkeit 0 %. DABS Schweiz für Mi 02.12. (Version 2, herausgegeben 08:45 LT): TEMPO R-AREA Eriswil 09:00–19:00 LT, GND bis 7.600 ft MSL.",
+    "lage": "maessig"
+  },
+  "himmel": {
+    "bedeckung_achtel": 8,
+    "wolkenbasis_ft": 2500,
+    "basis_quelle": "kombiniert",
+    "sicht": "maessig",
+    "sicht_km": 8,
+    "nebel": "hochnebel",
+    "nebel_obergrenze_ft": 3000,
+    "schneegrenze_ft": 4200,
+    "niederschlag": "kein",
+    "regionen": [
+      {
+        "region": "platz",
+        "zustand": "Graspiste nass, Hochnebeldecke geschlossen."
+      },
+      {
+        "region": "hochrhein",
+        "zustand": "Hochrheintal unter der Decke dunstig, Dinkelberg eingehüllt."
+      },
+      {
+        "region": "suedschwarzwald",
+        "zustand": "Belchen und Feldberg über der Decke sonnig, Kämme ab 3.300 ft MSL frei."
+      },
+      {
+        "region": "jura_mittelland",
+        "zustand": "Nebelmeer bis 3.000 ft MSL, Passwang und Weissenstein darüber."
+      },
+      {
+        "region": "baar_alb",
+        "zustand": "Klippeneck in Wolken."
+      }
+    ]
+  },
+  "kameras": [
+    {
+      "titel": "EDTR – Kamera 1",
+      "key": "https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg",
+      "bildalter_min": 2,
+      "satz": "Graspiste nass, Decke tief, Sicht mässig.",
+      "tags": [
+        "nasse_piste",
+        "tiefe_wolken"
+      ],
+      "problem": "keins"
+    },
+    {
+      "titel": "Belchen",
+      "key": "https://wsrv.nl/?url=belchen.it-wms.com/panorama1_raw.jpg",
+      "bildalter_min": 21,
+      "satz": "Über dem Nebelmeer sonnig, Obergrenze um 3.000 ft MSL, Alpen sichtbar.",
+      "tags": [
+        "sonnig",
+        "hochnebel"
+      ],
+      "problem": "keins"
+    },
+    {
+      "titel": "Klippeneck – Panorama",
+      "key": "https://wsrv.nl/?url=cam.afu-server.de/Klippeneck-CAM1.jpg",
+      "bildalter_min": 9,
+      "satz": "In Wolken, Basis unter 3.200 ft MSL.",
+      "tags": [
+        "in_wolke"
+      ],
+      "problem": "keins"
+    }
+  ]
+}

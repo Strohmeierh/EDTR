@@ -1,0 +1,130 @@
+[
+ {
+  "oaid": 597,
+  "name": "Airspace 2020",
+  "showallifinvalid": true,
+  "channame": "Albania",
+  "chanid": 68,
+  "isocode": "AL",
+  "oalast_update": "2026-05-04T13:02:21Z",
+  "activation_update": "2026-11-15T14:02:04Z",
+  "valid": [
+   [
+    "2026-11-13T08:02:04Z",
+    "2026-11-17T08:02:04Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 932,
+  "name": "Airspace - automatic",
+  "showallifinvalid": true,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-11-13T20:02:36Z",
+  "activation_update": "2026-11-16T08:03:47Z",
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 614,
+  "name": "CH",
+  "showallifinvalid": true,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-05-04T13:02:21Z",
+  "activation_update": "2026-11-16T08:03:47Z",
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 392,
+  "name": "FIS Sectors",
+  "showallifinvalid": true,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-05-04T13:02:21Z",
+  "activation_update": null,
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 41,
+  "name": "NOTAM",
+  "showallifinvalid": false,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-11-16T08:03:47Z",
+  "activation_update": "2026-11-16T08:03:47Z",
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 497,
+  "name": "Placeholder",
+  "showallifinvalid": false,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-05-04T13:02:21Z",
+  "activation_update": "2026-11-16T08:03:47Z",
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 899,
+  "name": "Safety zones",
+  "showallifinvalid": true,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-05-04T13:02:21Z",
+  "activation_update": null,
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ },
+ {
+  "oaid": 504,
+  "name": "Schutzzonen Gesamt",
+  "showallifinvalid": false,
+  "channame": "Germany",
+  "chanid": 5,
+  "isocode": "DE",
+  "oalast_update": "2026-08-02T12:47:41Z",
+  "activation_update": "2026-11-16T08:03:47Z",
+  "valid": [
+   [
+    "2026-11-13T08:03:48Z",
+    "2026-11-17T08:03:47Z"
+   ]
+  ]
+ }
+]

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>KI-Briefing-Job – Rauchtest läuft …</title>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script></head>
+<body style="font-family: system-ui, sans-serif; margin: 16px;">
+<p>Rauchtest für <code>scripts/ai_briefing.py</code> (Repo EDTR, KI-Briefing) in Pyodide, ohne Netz und ohne API-Aufruf
+(Fälle in <code>smoke_cases.py</code>, Antworten in <code>fixtures/</code>, <code>../fixtures/seite/</code> und
+<code>../metar-taf/fixtures/</code>). Aufruf über einen lokalen Webserver mit dem Repo-Root als Wurzel:
+<code>http://localhost:&lt;port&gt;/tests/ki-briefing/smoke.html</code> (über <code>file://</code> scheitert fetch).
+Mit <code>?src=&lt;Adresse&gt;</code> wird eine andere Fassung des Skripts geprüft. Dauer rund 1 bis 2 Minuten.
+Skript: <code id="src"></code></p>
+<pre id="out">läuft …</pre>
+<div id="vertrag" hidden>
+  <p><b>Der Datensatz des Skripts weicht von <code>tests/fixtures/ki/aus_skript.json</code> ab.</b> Ist die Abweichung gewollt,
+  diesen Inhalt (vom Skript geschrieben) als <code>tests/fixtures/ki/aus_skript.json</code> übernehmen und
+  <code>node --test</code> erneut laufen lassen:</p>
+  <textarea id="record" rows="16" style="width: 100%; font-family: monospace;" readonly></textarea>
+</div>
+<pre id="detail" style="color: #555; white-space: pre-wrap;"></pre>
+<script>
+(async () => {
+  const src = new URLSearchParams(location.search).get('src') || '../../scripts/ai_briefing.py';
+  // Pyodide-Pfad -> Adresse relativ zu dieser Seite
+  const FILES = {
+    '/repo/index.html': '../../index.html',
+    '/repo/tests/fixtures/ki/aus_skript.json': '../fixtures/ki/aus_skript.json',
+    '/fix/claude_antwort.json': 'fixtures/claude_antwort.json',
+    '/fix/dwd_tu_04175_now.zip': 'fixtures/dwd_tu_04175_now.zip',
+    '/fix/dwd_rr_04175_now.zip': 'fixtures/dwd_rr_04175_now.zip',
+    '/fix/dipul_temp.json': 'fixtures/dipul_temp.json',
+    '/fix/dabs_20261201.json': 'fixtures/dabs_20261201.json',
+    '/fix/stetten_heuberg.html': 'fixtures/stetten_heuberg.html',
+    '/fix/xc_files.json': 'fixtures/xc_files.json',
+    '/fix/xc_activations_932.json': 'fixtures/xc_activations_932.json',
+    '/fix/xc_data_932.json': 'fixtures/xc_data_932.json',
+    '/fix/open_meteo_hourly.json': 'fixtures/open_meteo_hourly.json',
+    '/fix/ogd-smn_moe_t_now.csv': '../fixtures/seite/ogd-smn_moe_t_now.csv',
+    '/fix/VQHA80.csv': '../fixtures/seite/VQHA80.csv',
+    '/fix/metar_taf_seite.json': '../fixtures/seite/metar_taf.json',
+    '/fix/api_metar.json': '../metar-taf/fixtures/api_metar.json',
+    '/fix/api_taf.json': '../metar-taf/fixtures/api_taf.json',
+    '/fix/expected_api.json': '../metar-taf/fixtures/expected_api.json'
+  };
+  const out = document.getElementById('out'), detail = document.getElementById('detail');
+  document.getElementById('src').textContent = src;
+  const show = (summary, lines) => {
+    out.textContent = summary;
+    detail.textContent = lines || '';
+    document.title = summary.split('\n').join(' | ');
+  };
+  try {
+    const get = async (u) => {
+      const r = await fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error(u + ' HTTP ' + r.status);
+      return r.arrayBuffer();
+    };
+    const names = Object.keys(FILES);
+    const [script, cases, ...bufs] = await Promise.all([get(src), get('smoke_cases.py'), ...names.map((n) => get(FILES[n]))]);
+    const py = await loadPyodide();
+    await py.loadPackage('pytz');   // Pyodide 0.25.1 hat kein tzdata (smoke_cases.py setzt den Pfad für zoneinfo)
+    ['/repo/scripts', '/repo/data', '/repo/tests/fixtures/ki', '/fix'].forEach((d) => py.FS.mkdirTree(d));
+    py.FS.writeFile('/repo/scripts/ai_briefing.py', new Uint8Array(script));
+    names.forEach((n, i) => py.FS.writeFile(n, new Uint8Array(bufs[i])));   // Fixtures byte-genau
+    const res = JSON.parse(await py.runPythonAsync(new TextDecoder().decode(cases)));
+    const fails = res.lines.filter((l) => !l.startsWith('OK'));
+    if (res.extra && res.extra.record) {
+      document.getElementById('vertrag').hidden = false;
+      document.getElementById('record').value = res.extra.record;
+    }
+    if (res.lines.length && !fails.length) show('ALLE OK (' + res.lines.length + ')', res.lines.join('\n'));
+    else show('FEHLER (' + fails.length + ' von ' + res.lines.length + ')\n' + fails.join('\n'), res.lines.join('\n'));
+  } catch (e) {
+    show('HARNESS-FEHLER: ' + ((e && e.message) || e));
+  }
+})();
+</script></body></html>

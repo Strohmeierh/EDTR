@@ -1,0 +1,45 @@
+{
+  "briefing": {
+    "headline": "Bedeckt, Basis 3500 ft MSL, Belchen in Wolke",
+    "text": "Wind (Möhlin) 137°/3 kt, Böen 5 kt; Piste 06: Gegenwind 1 kt, Seitenwind 3 kt von rechts. Sicht 30 km (Belchen), bedeckt, Basis 3500 ft MSL (rund 2600 ft über Platz). Luftraum im Fluggebiet frei. Südschwarzwald ab 4.400 ft MSL in Wolken, Jura und Mittelland mit Hochnebel bis 3.000 ft MSL. Prognose: bis Mitternacht unverändert, Regenwahrscheinlichkeit 0 %.",
+    "lage": "maessig"
+  },
+  "himmel": {
+    "bedeckung_achtel": 8,
+    "wolkenbasis_ft": 3500,
+    "basis_quelle": "kombiniert",
+    "sicht": "gut",
+    "sicht_km": 30,
+    "nebel": "hochnebel",
+    "nebel_obergrenze_ft": 50000,
+    "schneegrenze_ft": 4200,
+    "niederschlag": "kein",
+    "regionen": [
+      {"region": "platz", "zustand": "Bedeckt, Piste trocken."},
+      {"region": "hochrhein", "zustand": "Hochrheintal unter der Decke dunstig, Dinkelberg frei."},
+      {"region": "suedschwarzwald", "zustand": "Belchen in Wolke, Feldberg verhüllt."},
+      {"region": "jura_mittelland", "zustand": "Hochnebel bis 3000 ft MSL, Passwang und Weissenstein darüber."},
+      {"region": "baar_alb", "zustand": "Klippeneck und Raichberg in Wolken."},
+      {"region": "jura", "zustand": "Region aus einer älteren Liste, fällt weg."}
+    ]
+  },
+  "kameras": [
+    {"titel": "EDTR – Kamera 1", "satz": "Nachtbild, keine Information.", "tags": [], "problem": "nacht"},
+    {"titel": "EDTR – Kamera 2", "satz": "Nachtbild, keine Information.", "tags": [], "problem": "nacht"},
+    {"titel": "Rheinfelden – Alte Rheinbrücke", "satz": "Beleuchtete Brücke klar, kein Nebel auf Höhe des Rheins.", "tags": ["bedeckt"], "problem": "keins"},
+    {"titel": "Basel Bäumlihof – Dinkelberg", "satz": "Dinkelberg unter tiefer Decke.", "tags": ["bedeckt", "tiefe_wolken", "thermik"], "problem": "keins"},
+    {"titel": "Endenburg – Wiesental/Dinkelberg", "satz": "Wiesental frei, Hochnebel über dem Rhein.", "tags": ["hochnebel"], "problem": "keins"},
+    {"titel": "Flugplatz Schupfart LSZI", "satz": "Hotzenwald-Südrand bis 3440 ft verhüllt.", "tags": ["bedeckt"], "problem": "kaputt"},
+    {"titel": "Hütten EDSF – Start Piste 11", "satz": "Hochfläche in Wolke, Sicht unter 200 m.", "tags": ["in_wolke", "nebel"], "problem": "keins"},
+    {"titel": "Belchen", "satz": "Kamera in Wolke, Basis unter 4400 ft MSL.", "tags": ["in_wolke"], "problem": "keins"},
+    {"titel": "Feldberg Seebuck", "satz": "Hang im Nebel, Basis unter 4200 ft MSL.", "tags": ["in_wolke"], "problem": "keins"},
+    {"titel": "Schauinsland (Bergstation)", "satz": "Über Nebelmeer, Vogesen erkennbar.", "tags": ["hochnebel"], "problem": "keins"},
+    {"titel": "Passwang", "satz": "Über der Hochnebeldecke, Alpen sichtbar.", "tags": ["hochnebel", "sonnig"], "problem": "keins"},
+    {"titel": "Weissenstein", "satz": "Nebelmeer über dem Mittelland, Obergrenze um 3000 ft MSL.", "tags": ["hochnebel"], "problem": "keins"},
+    {"titel": "Flughafen Grenchen LSZG", "satz": "Vorfeld nass, Sicht unter dem Hochnebel mässig.", "tags": ["nasse_piste", "hochnebel"], "problem": "keins"},
+    {"titel": "Klippeneck – Panorama", "satz": "In Wolke, Albvorland nicht sichtbar.", "tags": ["in_wolke"], "problem": "keins"},
+    {"titel": "Raichberg", "satz": "Albtrauf verhüllt.", "tags": ["in_wolke"], "problem": "keins"},
+    {"titel": "Gersbach", "satz": "Nicht gezeigt, fällt weg.", "tags": [], "problem": "keins"},
+    {"titel": "EDTR – Kamera 1", "satz": "Doppelt, fällt weg.", "tags": [], "problem": "keins"}
+  ]
+}

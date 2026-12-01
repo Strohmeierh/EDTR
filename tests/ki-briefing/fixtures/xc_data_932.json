@@ -1,0 +1,47 @@
+{
+ "oaid": 932,
+ "name": "Airspace - automatic",
+ "isocode": "DE",
+ "airspaces": [
+  {
+   "airid": 9809050,
+   "persistentid": "5-EDR132A",
+   "name": "EDR132A Heuberg MON-FRI+"
+  },
+  {
+   "airid": 9809051,
+   "persistentid": "5-EDR132B",
+   "name": "EDR132B Heuberg NOTAM"
+  },
+  {
+   "airid": 9809558,
+   "persistentid": "5-PARA Herrenteich EDEH ",
+   "name": "PARA Herrenteich EDEH 132.055"
+  },
+  {
+   "airid": 9809595,
+   "persistentid": "5-PARA Stade EDHS ",
+   "name": "PARA Stade EDHS 132.740"
+  },
+  {
+   "airid": 9809601,
+   "persistentid": "5-PARA Unterschuepf EDGU ",
+   "name": "PARA Unterschuepf EDGU 132.015"
+  },
+  {
+   "airid": 9809602,
+   "persistentid": "5-PARA Varrelbusch EDWU ",
+   "name": "PARA Varrelbusch EDWU 132.565"
+  },
+  {
+   "airid": 9809484,
+   "persistentid": "5-Seckendorf ",
+   "name": "Seckendorf 132.810"
+  },
+  {
+   "airid": 9809486,
+   "persistentid": "5-Weihenzell ",
+   "name": "Weihenzell 132.810"
+  }
+ ]
+}

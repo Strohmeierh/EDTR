@@ -1,0 +1,19 @@
+{
+  "stats": {
+    "month": "2026-12",
+    "cost_month_usd": 0.4,
+    "attempts_month": 1,
+    "date": "2026-12-02",
+    "cost_today_usd": 0.4,
+    "attempts_today": 1,
+    "budget_month_usd": 40.0,
+    "reserved_usd": 0.4
+  },
+  "schema_version": 1,
+  "ok": false,
+  "attempted_at_utc": "2026-12-02T10:00:40+00:00",
+  "slot": "11:00",
+  "reserved_run": "4712.1",
+  "fail_streak": 1,
+  "error": "Versuch läuft oder wurde abgebrochen (kein Ergebnis gespeichert)"
+}

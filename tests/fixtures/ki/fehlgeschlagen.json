@@ -1,0 +1,55 @@
+{
+  "stats": {
+    "month": "2026-12",
+    "cost_month_usd": 1.2123,
+    "attempts_month": 5,
+    "date": "2026-12-02",
+    "cost_today_usd": 0.9421,
+    "attempts_today": 3,
+    "budget_month_usd": 40.0,
+    "reserved_usd": 0.0
+  },
+  "schema_version": 1,
+  "ok": false,
+  "attempted_at_utc": "2026-12-02T13:30:30+00:00",
+  "slot": "14:30",
+  "reserved_run": "4713.1",
+  "fail_streak": 1,
+  "error": "APIStatusError 529 overloaded_error: Overloaded <b>",
+  "sun": {
+    "rise": "07:57",
+    "set": "16:39"
+  },
+  "inputs": {
+    "kameras": [
+      "EDTR – Kamera 1",
+      "Belchen"
+    ],
+    "fehlend": [],
+    "fehler": [],
+    "station": "moe"
+  },
+  "generated_at_utc": "2026-12-02T10:02:40+00:00",
+  "model": "claude-opus-5-5",
+  "slot_planned_utc": "2026-12-02T10:00:00+00:00",
+  "effort": "medium",
+  "korrekturen": [],
+  "briefing": {
+    "headline": "Hochnebel um 3.000 ft MSL, darüber sonnig",
+    "text": "Wind (Möhlin) 080°/6 kt. Untergrenze 2.500 ft MSL (rund 1.600 ft über Platz). Regenwahrscheinlichkeit 0 %.",
+    "lage": "maessig"
+  },
+  "himmel": {
+    "bedeckung_achtel": 8,
+    "wolkenbasis_ft": 2500,
+    "basis_quelle": "metar",
+    "sicht": "maessig",
+    "sicht_km": 8,
+    "nebel": "hochnebel",
+    "nebel_obergrenze_ft": 3000,
+    "schneegrenze_ft": null,
+    "niederschlag": "kein",
+    "regionen": []
+  },
+  "kameras": []
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Platzstation-Job – Rauchtest läuft …</title>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script></head>
+<body style="font-family: system-ui, sans-serif; margin: 16px;">
+<p>Rauchtest für <code>scripts/fetch_station.py</code> (Repo EDTR) in Pyodide, ohne Netz (Fälle in <code>smoke_cases.py</code>,
+echte Antworten der Ecowitt-Freigabe vom 01.12.2026 und abgewandelte Fälle in <code>fixtures/</code>). Aufruf über einen
+lokalen Webserver mit dem Repo-Root als Wurzel: <code>http://localhost:&lt;port&gt;/tests/station/smoke.html</code> (über
+<code>file://</code> scheitert fetch). Mit <code>?src=&lt;Adresse&gt;</code> wird eine andere Fassung des Skripts geprüft
+(gleicher Server oder mit CORS), etwa für Mutationsproben. Skript: <code id="src"></code></p>
+<pre id="out">läuft …</pre>
+<pre id="detail" style="color: #555; white-space: pre-wrap;"></pre>
+<script>
+(async () => {
+  const src = new URLSearchParams(location.search).get('src') || '../../scripts/fetch_station.py';
+  const FIX = ['eco_list.json', 'eco_home.json', 'eco_home2.json', 'expected_station.json', 'eco_list_errcode.json',
+    'eco_list_leer.json', 'html_error.html'];
+  const out = document.getElementById('out'), detail = document.getElementById('detail');
+  document.getElementById('src').textContent = src;
+  const show = (summary, lines) => {
+    out.textContent = summary;
+    detail.textContent = lines || '';
+    document.title = summary.split('\n').join(' | ');
+  };
+  try {
+    const get = async (u) => {
+      const r = await fetch(u + (u.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error(u + ' HTTP ' + r.status);
+      return r;
+    };
+    const [script, cases, ...fix] = await Promise.all([
+      get(src).then((r) => r.text()),
+      get('smoke_cases.py').then((r) => r.text()),
+      ...FIX.map((f) => get('fixtures/' + f).then((r) => r.arrayBuffer()))
+    ]);
+    const py = await loadPyodide();
+    py.FS.mkdirTree('/repo/scripts');
+    py.FS.mkdirTree('/repo/data');
+    py.FS.mkdirTree('/fix');
+    py.FS.writeFile('/repo/scripts/fetch_station.py', script);
+    FIX.forEach((f, i) => py.FS.writeFile('/fix/' + f, new Uint8Array(fix[i])));   // Fixtures byte-genau
+    const res = JSON.parse(await py.runPythonAsync(cases));
+    const fails = res.lines.filter((l) => !l.startsWith('OK'));
+    if (res.lines.length && !fails.length) show('ALLE OK (' + res.lines.length + ')', res.lines.join('\n'));
+    else show('FEHLER (' + fails.length + ' von ' + res.lines.length + ')\n' + fails.join('\n'), res.lines.join('\n'));
+  } catch (e) {
+    show('HARNESS-FEHLER: ' + ((e && e.message) || e));
+  }
+})();
+</script></body></html>

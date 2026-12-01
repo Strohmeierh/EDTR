@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "attempted_at_utc": "2026-12-02T10:01:05+00:00",
+  "slot": "<img src=x onerror=alert('slot')>",
+  "error": null,
+  "generated_at_utc": "2026-12-02T10:02:40+00:00",
+  "slot_planned_utc": "\"><script>alert('plan')</script>",
+  "briefing": {
+    "headline": "<img src=x onerror=alert('headline')>",
+    "text": "\"><script>alert('text')</script> Basis 3500 ft MSL",
+    "lage": "<b>gut</b>"
+  },
+  "himmel": {
+    "bedeckung_achtel": "<img src=x onerror=alert('achtel')>",
+    "wolkenbasis_ft": "<img src=x onerror=alert('basis')>",
+    "basis_quelle": "<img src=x onerror=alert('quelle')>",
+    "sicht": "<img src=x onerror=alert('sicht')>",
+    "sicht_km": "' onmouseover='alert(1)",
+    "nebel": "<img src=x onerror=alert('nebel')>",
+    "nebel_obergrenze_ft": "<script>",
+    "schneegrenze_ft": "<script>",
+    "niederschlag": "<img src=x onerror=alert('niederschlag')>",
+    "regionen": [
+      {"region": "platz", "zustand": "<img src=x onerror=alert('region')>"},
+      {"region": "<img src=x onerror=alert('regionname')>", "zustand": "unbekannte Region"}
+    ]
+  },
+  "kameras": [
+    {
+      "titel": "<img src=x onerror=alert('titel')>",
+      "key": "javascript:alert(1)",
+      "bildalter_min": "<img src=x onerror=alert('alter')>",
+      "satz": "\"><script>alert('satz')</script>",
+      "tags": ["<img src=x onerror=alert('tag')>", "in_wolke"],
+      "problem": "<img src=x onerror=alert('problem')>"
+    }
+  ],
+  "dabs": {
+    "ok": true,
+    "datum": "2026-12-02",
+    "version": "<img src=x onerror=alert('version')>",
+    "stand_utc": "2026-12-02T07:45:00+00:00",
+    "filter": "<img src=x onerror=alert('dabsfilter')>",
+    "eintraege_total": 3,
+    "leer": false,
+    "treffer": [
+      {
+        "gebiet": "<img src=x onerror=alert('gebiet')>",
+        "notam": "\"><script>alert('notam')</script>",
+        "zeit": "<img src=x onerror=alert('zeit')>",
+        "unten": "<img src=x onerror=alert('unten')>",
+        "oben": "1350m / 4500ft<script>",
+        "text": "<img src=x onerror=alert('dabstext')>",
+        "karte": false,
+        "unsicher": true,
+        "beendet": false
+      }
+    ]
+  },
+  "edr": {
+    "ok": true,
+    "abgerufen_utc": "2026-12-02T10:01:20+00:00",
+    "filter": "<img src=x onerror=alert('edrfilter')>",
+    "treffer": [
+      {
+        "name": "<img src=x onerror=alert('edrname')>",
+        "zeit": "\"><script>alert('edrzeit')</script>",
+        "unten": "<img src=x onerror=alert('edrunten')>",
+        "oben": "762 m AGL<img src=x onerror=alert('edroben')>",
+        "unsicher": true
+      }
+    ]
+  },
+  "heuberg": {
+    "abgerufen_utc": "2026-12-02T10:01:20+00:00",
+    "a": {
+      "ok": true,
+      "heute": {"datum": "2026-12-02", "von": "<img src=x>", "bis": "16:00", "unsicher": false}
+    },
+    "b": {
+      "ok": true,
+      "heute": ["<img src=x onerror=alert('hbheute')>"],
+      "naechstes": "\"><script>alert('hbnext')</script>"
+    }
+  }
+}
