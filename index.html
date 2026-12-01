@@ -2285,8 +2285,10 @@
     }
 
     // Richtung in ganzen Grad, dreistellig wie in der Luftfahrt: «062», «005», «360»
+    // Nord steht als «360», nie als «000»
     function wxDir3(d) {
-      var s = String(Math.round(d));
+      var n = Math.round(d) % 360;
+      var s = String(n === 0 ? 360 : n);
       return s.length < 3 ? ('00' + s).slice(-3) : s;
     }
 

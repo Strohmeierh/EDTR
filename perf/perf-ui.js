@@ -435,8 +435,10 @@
   function fmtKt(v) { return v > 0 && v < 1 ? fmtDec(v, 1) : fmtInt(v); }
 
   // Richtung in ganzen Grad, dreistellig wie in der Luftfahrt: «062», «005», «360» (Windrichtung, Pistenrichtung)
+  // Nord steht als «360», nie als «000»
   function fmtDir(v) {
-    var s = String(Math.round(v));
+    var n = Math.round(v) % 360;
+    var s = String(n === 0 ? 360 : n);
     return s.length < 3 ? ('00' + s).slice(-3) : s;
   }
 
@@ -944,10 +946,10 @@
   }
 
   // Was ohne Wind beim Gewicht gilt, hinter der Zeile zum Kippfall des Starts (mit Wind ist er mit dem gewählten Gewicht
-  // möglich): «, bis 637 kg möglich.», «, auch mit 550 kg nicht möglich.», sonst der Satz wie in limitText
+  // möglich): « und nur bis 637 kg möglich.», «, auch mit 550 kg nicht möglich.», sonst der Satz wie in limitText
   function noWindMass(N, pN) {
     switch (N ? N.state : null) {
-      case 'limit': return ', bis ' + fmtInt(N.maxKg) + '&nbsp;kg möglich' + (minimumFactor(pN) ? ' (' + TEXT.limitMinimum + ')' : '') + '.';
+      case 'limit': return ' und nur bis ' + fmtInt(N.maxKg) + '&nbsp;kg möglich' + (minimumFactor(pN) ? ' (' + TEXT.limitMinimum + ')' : '') + '.';
       case 'none': return ', auch mit ' + fmtInt(N.lightestKg) + '&nbsp;kg nicht möglich.';
       case 'lowest': return '. ' + TEXT.limitLowest;
       case 'wet-unknown': return '. ' + TEXT.limitWet;
