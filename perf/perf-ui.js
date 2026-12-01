@@ -29,6 +29,11 @@
    Wind (Schalter USE_REMOTE_WIND, Entscheid des Benutzers vom 01.12.2026): Der Wind aus Möhlin wird angerechnet, gezeigt
    wird nur die Piste mit Gegenwind, und die Karte sagt, dass er in Möhlin gemessen ist. Stellung false: Wind nicht
    angerechnet, beide Pisten ohne Wind gerechnet.
+   Ist Gegenwind angerechnet (Befund M1 der Prüfung vom 01.12.2026): Pistenblock «Gegenwind 5 kt (Möhlin)», Kurzzeile
+   «… · Piste 06 · Wind Möhlin», Hinweis «Wind gemessen in Möhlin …» in der Hinweisfarbe. Dazu rechnet die Karte die
+   gezeigte Piste ein zweites Mal ohne Wind: Reicht eine Phase nur mit dem angerechneten Gegenwind (Kippfall), steht im
+   Pistenblock eine Zeile in amber, und die Kurzzeile zeigt die Rollstrecke amber mit «nur mit Gegenwind»; «möglich bis»
+   nennt dann auch das Gewicht ohne Wind.
    Nass gilt die Piste, wenn Möhlin in der letzten Stunde Regen gemessen hat (Stundensumme oder Rate > 0, Vorgabe R12
    vom 01.12.2026); eine Meldung zum Pistenzustand gibt es für EDTR nicht. Fehlt der Regenwert, ist der Pistenzustand
    unbekannt: trocken gerechnet, mit Hinweis.
@@ -89,6 +94,12 @@
     // Wind aus Möhlin (USE_REMOTE_WIND): angerechnet mit Hinweis unter der Messwertzeile, sonst nicht angerechnet
     remoteNote: 'Wind gemessen in Möhlin, 10 km östlich – am Platz kann er abweichen.',
     remoteOff: 'Wind nur in Möhlin gemessen (10 km): nicht angerechnet, beide Pisten ohne Wind gerechnet. Mit Rückenwind länger.',
+    // Gegenwind aus Möhlin angerechnet (Befund M1 vom 01.12.2026): Herkunft im Kopf des Pistenblocks («Gegenwind 5 kt
+    // (Möhlin)») und Zeile zum Kippfall («Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 533 m über 15 m …», siehe
+    // flipText)
+    remoteSrc: 'Möhlin',
+    onlyWind: 'reicht nur mit dem Möhlin-Gegenwind',
+    onlyWindNoValue: 'nur mit dem Möhlin-Gegenwind gerechnet: ohne Wind kein Wert',
     // Pistenzustand EDTR: keine Meldung; nass bei Regen in Möhlin in der letzten Stunde (Vorgabe R12 vom 01.12.2026).
     // dryRate: kein Regen in der Rate, die Stundensumme fehlt
     dry: 'Trocken gerechnet (Möhlin: kein Regen in der letzten Stunde).',
@@ -149,6 +160,10 @@
     nodir: 'ohne Windrichtung',
     cross: 'Wind quer',
     remoteOff: 'Wind nicht angerechnet',
+    // Gegenwind aus Möhlin angerechnet: Wort im Kopf nach der Piste (gleich lang wie «Wind nicht angerechnet» ohne Piste);
+    // Kippfall: hinter der Rollstrecke (amber) der Grund
+    remoteWind: 'Wind Möhlin',
+    onlyWind: 'nur mit Gegenwind',
     afmTag: 'Richtwert AFM',
     // Faustregel (E8): eigenes Element nach dem Kopf; title und Screenreader sagen dasselbe («Faustregel» + ruleSr)
     ruleTag: 'Faustregel',
@@ -169,6 +184,7 @@
   var SURFACE_LABEL = { grass: 'Gras', paved: 'Hartbelag' };
   var SURFACE_WET = { grass: 'nasses Gras', paved: 'nassen Hartbelag' };
   var PHASE_LABEL = { takeoff: 'Start', landing: 'Landung' };
+  var ROLL_LABEL = { takeoff: 'Rollstrecke beim Start', landing: 'Rollstrecke bei der Landung' };
 
   var CSS = [
     '#perf-content { font-size: 0.82rem; line-height: 1.5; color: var(--text); overflow-wrap: break-word; }',
@@ -279,8 +295,10 @@
     // display:block auf dem summary blendet das Dreieck aus (Safari: ::-webkit-details-marker); Flex sitzt im inneren span,
     // weil display:flex direkt auf <summary> in älterem Safari nicht greift.
     '.perf-box { max-width: 1600px; margin: 0 auto 16px; }',
-    // Flach: wenig Innenabstand und enge Zeilenhöhe; am iPhone (375/393 px) zwei Zeilen, mit der Strecke über 15 m
-    // (amber) drei, am Desktop eine
+    // Flach: wenig Innenabstand und enge Zeilenhöhe. Am Desktop eine Zeile. Am iPhone (375/393 px) steht der Kopf auf der
+    // ersten Zeile, «Rollstrecke: …» darunter, und eine Phase mit dem Grund dabei (Strecke über 15 m, «nur mit
+    // Gegenwind») wechselt als Ganzes auf die nächste Zeile. Beim P2008 an EDTR ist die Landung immer amber (Befund B1):
+    // am iPhone sind es darum drei Zeilen, nicht zwei.
     '.perf-teaser { display: block; list-style: none; cursor: pointer; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; padding: 6px 12px; }',
     '.perf-teaser::-webkit-details-marker { display: none; }',
     '.perf-teaser:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
@@ -415,6 +433,12 @@
 
   // Wind: unter 1 kt mit einer Dezimale, sonst ganze kt
   function fmtKt(v) { return v > 0 && v < 1 ? fmtDec(v, 1) : fmtInt(v); }
+
+  // Richtung in ganzen Grad, dreistellig wie in der Luftfahrt: «062», «005», «360» (Windrichtung, Pistenrichtung)
+  function fmtDir(v) {
+    var s = String(Math.round(v));
+    return s.length < 3 ? ('00' + s).slice(-3) : s;
+  }
 
   function fmtClock(ms) {
     return new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
@@ -735,15 +759,15 @@
     return [TEXT.internal];
   }
 
-  // Messwerte: «MeteoSchweiz Möhlin (10 km) 15:30 (vor 5 min): 4,7 °C · QNH 1010,1 hPa · Wind 267°/17,2 kt, Böen 25 kt ·
-  // Druckhöhe 1.212 ft» (die Druckhöhe in m steht im Rechenweg). windOff (USE_REMOTE_WIND false): hinter dem Wind
-  // «(nicht angerechnet)».
+  // Messwerte: «MeteoSchweiz Möhlin (10 km) 15:30 (vor 5 min): 4,7 °C · QNH 1010,1 hPa · Wind 062°/17,2 kt, Böen 25 kt ·
+  // Druckhöhe 1.212 ft» (Richtung dreistellig; die Druckhöhe in m nur im Rechenweg und nur bei Tabellen in m).
+  // windOff (USE_REMOTE_WIND false): hinter dem Wind «(nicht angerechnet)».
   function measHtml(a, res, nowMs, windOff) {
     var w = a.wx;
     var s = (a.srcLabel ? esc(clip(a.srcLabel, LABEL_MAX)) : 'Messwerte') + ' ' + fmtStamp(a.time, nowMs) +
       ' (' + fmtAge(a.ageMin) + '): ' + fmtDec(w.tempC, 1) + '&nbsp;°C · QNH ' + fmtQnh(w.qnhHpa) + '&nbsp;hPa · Wind ';
     if (w.windDirTrue === null) s += fmtWind(w.windKt) + '&nbsp;kt ohne Richtung';
-    else s += fmtInt(w.windDirTrue) + '°/' + fmtWind(w.windKt) + '&nbsp;kt';
+    else s += fmtDir(w.windDirTrue) + '°/' + fmtWind(w.windKt) + '&nbsp;kt';
     if (a.gustKt !== null) s += ', Böen ' + fmtKt(a.gustKt) + '&nbsp;kt';
     if (windOff) s += ' (nicht angerechnet)';
     s += ' · Druckhöhe ' + fmtInt(ceilEps(res.pressureAltitudeFt)) + '&nbsp;ft';
@@ -860,13 +884,103 @@
     return core.PHASES.some(function (ph) { var p = r[ph]; return !!(p && p.ok); });
   }
 
-  // Kopf des Pistenblocks: «Gegenwind 15 kt» bzw. «Gegenwind 15 kt (nicht angerechnet)»;
-  // ohne jeden Wert (z. B. über 40 kt) kein Klammerzusatz
-  function windTitle(r) {
+  // Ist auf dieser gerechneten Piste ein Gegenwind von mindestens 1 kt angerechnet (Mittelwind mit Richtung)?
+  function creditedWind(r) {
+    return !!r && r.computed === true && !!r.wind && r.wind.mode === 'dir' && r.wind.kt >= 1 && windCredited(r);
+  }
+
+  // Kopf des Pistenblocks: «Gegenwind 15 kt», mit dem Wind aus Möhlin (remote, USE_REMOTE_WIND) «Gegenwind 15 kt
+  // (Möhlin)», nicht angerechnet «Gegenwind 15 kt (nicht angerechnet)»; ohne jeden Wert (z. B. über 40 kt) kein
+  // Klammerzusatz
+  function windTitle(r, remote) {
     var w = r.wind;
     if (w.mode !== 'dir' || w.along === 0) return 'ohne Windkorrektur';
-    if (w.kt >= 1) return 'Gegenwind ' + w.kt + '&nbsp;kt' + (windCredited(r) || !anyValue(r) ? '' : ' (nicht angerechnet)');
+    if (w.kt >= 1) {
+      if (windCredited(r)) return 'Gegenwind ' + w.kt + '&nbsp;kt' + (remote ? ' (' + TEXT.remoteSrc + ')' : '');
+      return 'Gegenwind ' + w.kt + '&nbsp;kt' + (anyValue(r) ? ' (nicht angerechnet)' : '');
+    }
     return 'Gegenwind unter 1&nbsp;kt (nicht angerechnet)';
+  }
+
+  /* ── Kippfall: reicht eine Phase nur mit dem angerechneten Gegenwind aus Möhlin? (Befund M1, 01.12.2026) ──
+     Ist auf einer gezeigten Piste Gegenwind angerechnet, rechnet buildModel dieselben Eingaben ein zweites Mal ohne Wind
+     (windKt 0, ohne Richtung; Gewicht, Nässe, Temperatur und QNH gleich). Stufe einer Phase: 0 = beide Strecken passen,
+     1 = nur die Strecke über 15 m ist länger als verfügbar, 2 = die Rollstrecke ist länger; ohne Wert keine Stufe.
+     Kippfall: Die Phase hat mit Wind eine Stufe und ist ohne Wind schwerer (oder hat dann keinen Wert). Der Pistenblock
+     zeigt dazu eine Zeile in amber (flipText); in der Kurzzeile wird eine sonst unauffällige Rollstrecke amber mit «nur
+     mit Gegenwind» (eine schon rote oder amber Phase bleibt, wie sie ist). Beim P2008 an EDTR kippt praktisch nur der
+     Start (Strecke über 15 m); die Landung ist über 15 m immer zu lang (Befund B1) und kippt nur, wenn die Rollstrecke
+     ohne Wind länger ist als verfügbar. */
+  function severity(p) { return p && p.ok ? (p.exceeds.groundRoll ? 2 : (p.exceeds.overObstacle ? 1 : 0)) : null; }
+
+  // Kippfall einer Phase: { from, to, p } mit den Stufen mit und ohne Wind (to null: ohne Wind kein Wert) und der Phase
+  // ohne Wind; null, wenn sie ohne Wind nicht schwerer ist
+  function flipOf(pW, pN) {
+    var a = severity(pW), b = severity(pN);
+    if (a === null || (b !== null && b <= a)) return null;
+    return { from: a, to: b, p: b === null ? null : pN };
+  }
+
+  // Zweite Rechnung ohne Wind. Ergebnis je gerechneter Piste (Reihenfolge wie computed): null ohne angerechneten
+  // Gegenwind, sonst { rw: dieselbe Piste ohne Wind (null, wenn die Rechnung ohne Wind scheitert), takeoff, landing:
+  // Kippfall der Phase oder null }. Scheitert die Rechnung ohne Wind, gilt jede Phase mit Wert als Kippfall «ohne Wind
+  // kein Wert» (lieber eine Warnung zu viel).
+  function windChecks(ac, af, input, computed) {
+    var nw = core.compute(ac, af, { tempC: input.tempC, qnhHpa: input.qnhHpa, windDirTrue: null, windKt: 0,
+      runwayWet: input.runwayWet, massKg: input.massKg });
+    return computed.map(function (rw) {
+      if (!creditedWind(rw)) return null;
+      var rn = null;
+      if (nw && nw.ok && Array.isArray(nw.runways)) {
+        nw.runways.forEach(function (x) { if (x && x.id === rw.id && x.computed) rn = x; });
+      }
+      return { rw: rn, takeoff: flipOf(rw.takeoff, rn ? rn.takeoff : null), landing: flipOf(rw.landing, rn ? rn.landing : null) };
+    });
+  }
+
+  // Ist ein Zuschlag mit minimum: true eingerechnet (nasses Gras «mindestens +20 %», Gras der Super Dimona)?
+  function minimumFactor(p) {
+    return !!p && ((p.factors || []).some(function (f) { return f.minimum === true; }) || !!(p.surface && p.surface.minimum === true));
+  }
+
+  // Was ohne Wind beim Gewicht gilt, hinter der Zeile zum Kippfall des Starts (mit Wind ist er mit dem gewählten Gewicht
+  // möglich): «, bis 637 kg möglich.», «, auch mit 550 kg nicht möglich.», sonst der Satz wie in limitText
+  function noWindMass(N, pN) {
+    switch (N ? N.state : null) {
+      case 'limit': return ', bis ' + fmtInt(N.maxKg) + '&nbsp;kg möglich' + (minimumFactor(pN) ? ' (' + TEXT.limitMinimum + ')' : '') + '.';
+      case 'none': return ', auch mit ' + fmtInt(N.lightestKg) + '&nbsp;kg nicht möglich.';
+      case 'lowest': return '. ' + TEXT.limitLowest;
+      case 'wet-unknown': return '. ' + TEXT.limitWet;
+      case 'unknown': return '. ' + TEXT.limitNoValue;
+      default: return '.';
+    }
+  }
+
+  // Zeile zum Kippfall einer Phase (ph), f aus flipOf, chk aus windChecks:
+  //   über 15 m: «Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 533 m über 15 m (verfügbar 510 m), bis 637 kg
+  //              möglich.» – das Gewicht nur beim Start, wenn er mit Wind mit dem gewählten Gewicht möglich ist
+  //   Rollstrecke: «Rollstrecke bei der Landung reicht nur mit dem Möhlin-Gegenwind: ohne Wind 410 m (verfügbar 405 m).»
+  //   kein Wert: «Start nur mit dem Möhlin-Gegenwind gerechnet: ohne Wind kein Wert.»
+  function flipText(ph, f, rw, chk) {
+    if (f.to === null) return PHASE_LABEL[ph] + ' ' + TEXT.onlyWindNoValue + '.';
+    var av = ' (verfügbar ' + fmtInt(f.p.availableM) + '&nbsp;m)';
+    var s = f.to === 2
+      ? ROLL_LABEL[ph] + ' ' + TEXT.onlyWind + ': ohne Wind ' + fmtInt(f.p.m.groundRoll) + '&nbsp;m' + av
+      : PHASE_LABEL[ph] + ' ' + TEXT.onlyWind + ': ohne Wind ' + fmtInt(f.p.m.overObstacle) + '&nbsp;m über 15&nbsp;m' + av;
+    var L = rw.takeoffLimit;
+    if (ph === 'takeoff' && L && L.state === 'possible' && chk.rw) return s + noWindMass(chk.rw.takeoffLimit, chk.rw.takeoff);
+    return s + '.';
+  }
+
+  // Zusatz zu «bis Y kg möglich» bei angerechnetem Gegenwind (N: «möglich bis» ohne Wind): nur wenn ohne Wind weniger
+  // möglich ist – «ohne Wind bis 637 kg», «ohne Wind auch mit 550 kg nicht»; fehlt die Rechnung ohne Wind oder gibt sie
+  // keine Aussage, «ohne Wind keine Aussage»
+  function noWindLimitNote(L, N) {
+    if (!N) return 'ohne Wind keine Aussage';
+    if (N.state === 'possible') return '';
+    if (N.state === 'limit') return N.maxKg < L.maxKg ? 'ohne Wind bis ' + fmtInt(N.maxKg) + '&nbsp;kg' : '';
+    if (N.state === 'none') return 'ohne Wind auch mit ' + fmtInt(N.lightestKg) + '&nbsp;kg nicht';
+    return 'ohne Wind keine Aussage';
   }
 
   function reasonText(label, p) {
@@ -904,6 +1018,8 @@
                   Die Rechnung mit der Tabelle Y hat dieselben Faktoren wie die mit der gewählten Tabelle (gleiche
                   Korrekturen, gleiche Piste und Nässe; der Kern wendet Faktoren unabhängig von den Tabellenwerten an).
      Bei massRead «linear» ist Y auf ganze kg gesucht (zwischen den Tabellen interpoliert).
+                  Mit angerechnetem Gegenwind aus Möhlin (chk aus windChecks) steht dahinter, was ohne Wind gilt, wenn
+                  es weniger ist: «… bis 643 kg möglich (ohne Wind bis 637 kg).» (noWindLimitNote).
      none:        «Start auch mit Z kg nicht möglich.» (Z: leichteste Tabelle)
      lowest:      keine leichtere Tabelle
      wet-unknown: nass ohne Nässewert im AFM – nie «möglich bis»
@@ -911,15 +1027,18 @@
                   Bei «linear» (noValueFromKg): «…, auch nicht mit W kg. Für weniger Gewicht gibt es keinen Wert.»
                   mit W = leichtestes Gewicht mit Wert; gibt es schon direkt unter X keinen Wert, ohne «auch nicht mit».
      possible, no-value: keine Zeile */
-  function limitText(rw, mass) {
+  function limitText(rw, mass, chk) {
     var L = rw.takeoffLimit, p = rw.takeoff;
     if (!L || !p || !p.ok || !mass) return null;
     var kgUsed = mass.inputKg !== null ? mass.inputKg : mass.maxKg;
     var no = 'Start mit ' + fmtInt(kgUsed) + '&nbsp;kg nicht möglich';
     switch (L.state) {
       case 'limit':
-        var minFactor = p.factors.some(function (f) { return f.minimum === true; }) || !!(p.surface && p.surface.minimum === true);
-        return no + ', bis ' + fmtInt(L.maxKg) + '&nbsp;kg möglich' + (minFactor ? ' (' + TEXT.limitMinimum + ')' : '') + '.';
+        var add = [];
+        if (minimumFactor(p)) add.push(TEXT.limitMinimum);
+        var nw = chk ? noWindLimitNote(L, chk.rw ? chk.rw.takeoffLimit : null) : '';
+        if (nw) add.push(nw);
+        return no + ', bis ' + fmtInt(L.maxKg) + '&nbsp;kg möglich' + (add.length ? ' (' + add.join('; ') + ')' : '') + '.';
       case 'none': return 'Start auch mit ' + fmtInt(L.lightestKg) + '&nbsp;kg nicht möglich.';
       case 'lowest': return no + '. ' + TEXT.limitLowest;
       case 'wet-unknown': return no + '. ' + TEXT.limitWet;
@@ -949,8 +1068,9 @@
     return !!L && L.state !== 'possible' && L.state !== 'no-value';
   }
 
-  function blockHtml(rw, mass) {
-    var phases = [['Start', rw.takeoff], ['Landung', rw.landing]];
+  // Pistenblock; chk: Kippfall-Prüfung dieser Piste (windChecks) oder null; remote: Wind aus Möhlin (USE_REMOTE_WIND)
+  function blockHtml(rw, mass, chk, remote) {
+    var phases = [['Start', rw.takeoff, 'takeoff'], ['Landung', rw.landing, 'landing']];
     var rows = phases.map(function (x) {
       var p = x[1];
       return '<tr><th scope="row">' + x[0] + '</th>' + distCell(p, 'groundRoll') + distCell(p, 'overObstacle') +
@@ -959,7 +1079,7 @@
     var seen = {};
     var findings = [];
     phases.forEach(function (x, k) {
-      var label = x[0], p = x[1], h = null;
+      var label = x[0], p = x[1], ph = x[2], h = null;
       if (p.ok) {
         // Je Phase höchstens eine Feststellung, die schwerere gewinnt
         if (p.exceeds.groundRoll) h = '<div class="perf-finding perf-red">' + label + ': Rollstrecke länger als verfügbar.</div>';
@@ -972,15 +1092,18 @@
       }
       if (h && !seen[h]) { seen[h] = true; findings.push(h); }
       // Nach der Feststellung zum Start: bis zu welchem Gewicht er möglich wäre, in derselben Farbe
-      var lim = k === 0 ? limitText(rw, mass) : null;
+      var lim = k === 0 ? limitText(rw, mass, chk) : null;
       if (lim) findings.push('<div class="perf-finding ' + (p.exceeds.groundRoll ? 'perf-red' : 'perf-amber') + '">' + lim + '</div>');
+      // Kippfall: die Phase reicht nur mit dem angerechneten Gegenwind aus Möhlin – Zeile in amber
+      var fl = chk ? chk[ph] : null;
+      if (fl) findings.push('<div class="perf-finding perf-amber">' + flipText(ph, fl, rw, chk) + '</div>');
       // Belagszuschlag, den das AFM nur als Mindestwert nennt (Super Dimona: Gras «mindestens 20 %»): ohne Aufklappen
       // sichtbar, in der Hinweisfarbe; nicht in der Kurzzeile
       var mn = minimumSurfaceText(label, p);
       if (mn) findings.push('<div class="perf-finding perf-min">' + mn + '</div>');
     });
     return '<section class="perf-block" aria-label="Piste ' + esc(rw.id) + '">' +
-      '<div class="perf-block-title"><span class="perf-rwy">Piste ' + esc(rw.id) + '</span> · <span class="perf-wind">' + windTitle(rw) + '</span></div>' +
+      '<div class="perf-block-title"><span class="perf-rwy">Piste ' + esc(rw.id) + '</span> · <span class="perf-wind">' + windTitle(rw, remote) + '</span></div>' +
       '<table class="perf-table"><thead><tr><th></th><th scope="col">Rollstrecke</th><th scope="col">über 15 m</th><th scope="col">verfügbar</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table>' +
       (findings.length ? '<div class="perf-findings">' + findings.join('') + '</div>' : '') +
@@ -1363,15 +1486,16 @@
       fmtInt(p.m.overObstacle) + '&nbsp;m</td></tr>';
   }
 
-  // Zusatz zur Piste: «(242°) · Gegenwind 9,99 kt → 9 kt» (Komponente abgeschnitten, fmtKt2), ohne Wind kurz der Grund;
-  // windOff (USE_REMOTE_WIND false): der Kern hat ohne Wind gerechnet, weil der Wind aus Möhlin nicht angerechnet wird
+  // Zusatz zur Piste: «(062°) · Gegenwind 9,99 kt → 9 kt» (Richtung dreistellig, Komponente abgeschnitten, fmtKt2), ohne
+  // Wind kurz der Grund; windOff (USE_REMOTE_WIND false): der Kern hat ohne Wind gerechnet, weil der Wind aus Möhlin
+  // nicht angerechnet wird
   function runwayNote(rw, windOff) {
     var w = rw.wind;
     if (windOff) return ' · Wind nicht angerechnet';
     if (w.mode === 'calm') return ' · windstill';
     if (w.mode === 'nodir') return ' · ohne Windrichtung';
     if (w.along === 0) return ' · Wind quer';
-    return ' (' + fmtInt(rw.bearingTrue) + '°) · Gegenwind ' + fmtKt2(w.componentKt) + '&nbsp;kt → ' + w.kt + '&nbsp;kt';
+    return ' (' + fmtDir(rw.bearingTrue) + '°) · Gegenwind ' + fmtKt2(w.componentKt) + '&nbsp;kt → ' + w.kt + '&nbsp;kt';
   }
 
   // Zeile je Starttabelle unter dem Start: Strecke über 15 m mit jeder Tabelle (Grundlage von «möglich bis»). Ohne die
@@ -1432,16 +1556,29 @@
     return s.join(' ');
   }
 
+  // Liest eine Tabelle des Musters die Druckhöhe in m (Achse pressureAltitude in m, E1)? Nur dann steht im Rechenweg zur
+  // Druckhöhe in ft auch der Wert in m (Höhen sonst nur in ft, Vorgabe EDTR).
+  function paAxisInMeters(ac) {
+    return core.PHASES.some(function (ph) {
+      if (phaseAbsent(ac, ph)) return false;
+      var ch = ac.charts[ph];
+      return [ch.table].concat((ch.lowerWeights || []).map(function (e) { return e.table; })).some(function (t) {
+        return !!t && (t.axes || []).some(function (a) { return a.quantity === 'pressureAltitude' && a.unit === 'm'; });
+      });
+    });
+  }
+
   // masses: { takeoff: Gewicht und Starttabelle(n), landing: Landegewicht und Landetabelle(n) oder null };
   // windOff: Wind aus Möhlin nicht angerechnet (USE_REMOTE_WIND false)
   function detailsHtml(ac, af, res, open, masses, windOff) {
     var mass = masses.takeoff;
     var h = ['<details class="perf-details"' + (open ? ' open' : '') + '><summary>Rechenweg und Quellen</summary><div class="perf-calc">'];
-    // «Eingaben: 650 kg, Landung 650 kg · Druckhöhe 1.212 ft = 370 m (QNH 1001,5, Platz 925 ft) · 4,7 °C · nass»
+    // «Eingaben: 650 kg, Landung 650 kg · Druckhöhe 1.212 ft (QNH 1001,5, Platz 925 ft) · 4,7 °C · nass»; liest eine
+    // Tabelle die Druckhöhe in m: «Druckhöhe 1.212 ft = 370 m (…)»
     h.push('<p><span class="perf-calc-h">Eingaben:</span> ' + [
       massEntry(mass, masses.landing),
       'Druckhöhe ' + fmtInt(ceilEps(res.pressureAltitudeFt)) + '&nbsp;ft' +
-        (isNum(res.pressureAltitudeTableM) ? ' = ' + fmtInt(res.pressureAltitudeTableM) + '&nbsp;m' : '') +
+        (isNum(res.pressureAltitudeTableM) && paAxisInMeters(ac) ? ' = ' + fmtInt(res.pressureAltitudeTableM) + '&nbsp;m' : '') +
         ' (QNH ' + fmtQnh(res.input.qnhHpa) + ', Platz ' + fmtInt(af.elevation.value) + '&nbsp;ft)',
       fmtDec(res.input.tempC, 1) + '&nbsp;°C',
       res.input.runwayWet ? 'nass' : 'trocken'
@@ -1478,10 +1615,11 @@
   //        remoteWind (Wind aus Möhlin anrechnen; Vorgabe USE_REMOTE_WIND),
   //        massText (übernommene Eingabe des Gewichtsfelds; fehlt sie oder ist sie null, gilt das Höchstgewicht) }
   // kind: internal | loading | data-error | no-wx | mass-error | calc-error | no-direction | no-runway | result.
-  // core.compute läuft höchstens einmal. notice steht nur in den Zuständen, in denen die Karte ihn zeigt;
-  // selectedId ist ab geladenen Daten die id des geladenen Musters. massError: Fehlertext des Felds (in jedem Zustand mit
-  // geladenem Muster), mass: Gewicht und Starttabelle (mit Rechnung aus deren Feld mass), massLanding: Landegewicht und
-  // Landetabelle(n) (mit Rechnung aus massLandingUsed; null, wenn die Landung im AFM fehlt).
+  // core.compute läuft einmal, ein zweites Mal ohne Wind nur im Zustand result mit angerechnetem Gegenwind aus Möhlin
+  // (windCredited; windCheck je gerechneter Piste, siehe windChecks). notice steht nur in den Zuständen, in denen die
+  // Karte ihn zeigt; selectedId ist ab geladenen Daten die id des geladenen Musters. massError: Fehlertext des Felds
+  // (in jedem Zustand mit geladenem Muster), mass: Gewicht und Starttabelle (mit Rechnung aus deren Feld mass),
+  // massLanding: Landegewicht und Landetabelle(n) (mit Rechnung aus massLandingUsed; null, wenn die Landung im AFM fehlt).
   // Wind nicht angerechnet (remoteWind false): Der Kern bekommt windKt 0 ohne Richtung und rechnet beide Pisten ohne Wind;
   // a.wx behält den gemessenen Wind für die Messwertzeile, hintKind ist 'remote'.
   function buildModel(ctx) {
@@ -1491,7 +1629,7 @@
       notice: null, detailsOpen: !!ctx.detailsOpen, afmTag: typeof ctx.afmTag === 'boolean' ? ctx.afmTag : TEASER_AFM_TAG,
       remoteWind: typeof ctx.remoteWind === 'boolean' ? ctx.remoteWind : USE_REMOTE_WIND,
       ac: null, af: null, a: null, rn: null, ws: null, res: null, hintKind: null, computed: null,
-      mass: null, massLanding: null, massError: null
+      windCredited: false, windCheck: null, mass: null, massLanding: null, massError: null
     };
     if (!core || core.VERSION !== VERSION) return m;
     if (ctx.dataState === 'loading') {
@@ -1540,6 +1678,9 @@
       else if (res.mode === 'nodir') m.hintKind = 'nodir';
       else if (isCross(res)) m.hintKind = 'cross';
       m.computed = res.runways.filter(function (r) { return r.computed; });
+      // Gegenwind aus Möhlin angerechnet (mindestens 1 kt auf einer gezeigten Piste): Kippfall-Prüfung ohne Wind
+      m.windCredited = m.remoteWind && m.computed.some(creditedWind);
+      if (m.windCredited) m.windCheck = windChecks(ac, af, input, m.computed);
       m.kind = 'result';
     }
     return m;
@@ -1564,7 +1705,8 @@
 
   // Karteninhalt unter Auswahl und Gewichtsfeld. Keine Kopfzeile mehr (VERSION 9): Kennzeichen und Höchstgewicht stehen in
   // der Unterzeile, die Bedingungen des AFM im Rechenweg. Mit Ergebnis steht unter der Messwertzeile immer, woher der Wind
-  // stammt: angerechnet TEXT.remoteNote, sonst «(nicht angerechnet)» in der Messwertzeile und TEXT.remoteOff als Hinweis.
+  // stammt: TEXT.remoteNote, in der Hinweisfarbe (gelb), wenn Gegenwind angerechnet ist, sonst (windstill, ohne Richtung,
+  // quer) gedämpft; Stellung false: «(nicht angerechnet)» in der Messwertzeile und TEXT.remoteOff als Hinweis.
   function bodyHtml(m) {
     var foot = footerHtml();
     if (m.kind === 'internal') return stateHtml(TEXT.internal) + foot;
@@ -1583,10 +1725,13 @@
     }
     var hint = m.hintKind ? HINT_TEXT[m.hintKind] : '';
     var windOff = !m.remoteWind;
-    return head + measHtml(m.a, m.res, m.nowMs, windOff) + (windOff ? '' : '<div class="perf-hint">' + TEXT.remoteNote + '</div>') +
+    var remote = windOff ? '' : '<div class="' + (m.windCredited ? 'perf-note' : 'perf-hint') + '">' + TEXT.remoteNote + '</div>';
+    return head + measHtml(m.a, m.res, m.nowMs, windOff) + remote +
       ruleHtml(m.res) + conditionHtml(m.rn, m.ws, m.ac, m.res) +
       (hint ? '<div class="perf-hint">' + hint + '</div>' : '') +
-      '<div class="perf-grid">' + m.computed.map(function (rw) { return blockHtml(rw, m.mass); }).join('') + '</div>' +
+      '<div class="perf-grid">' + m.computed.map(function (rw, i) {
+        return blockHtml(rw, m.mass, m.windCheck ? m.windCheck[i] : null, m.remoteWind);
+      }).join('') + '</div>' +
       factorLineHtml(m.ac) +
       detailsHtml(m.ac, m.af, m.res, m.detailsOpen, { takeoff: m.mass, landing: m.massLanding }, windOff) + foot;
   }
@@ -1608,9 +1753,12 @@
      Hinweiswort für Screenreader: rot hinter der Rollstrecke, amber hinter der Strecke über 15 m. Fehlt einer Piste der
      Wert, steht «kein Wert»; fehlt die Phase im AFM (Landung, E6), «Landung –». Keine Vorbehaltszeilen: Nässe und
      Hinweise stehen nur in der aufgeklappten Karte. Farben nur über Klassen.
-     Umbruch: Eine Phase bricht nicht um (perf-nw). Die Phase mit der Strecke über 15 m ist ein inline-block
-     (perf-t-ph) aus zwei nicht umbrechenden Teilen; sie wechselt als Ganzes auf die nächste Zeile und bricht nur dann
-     zwischen «Landung 279 m,» und «über 15 m 628 m» um, wenn sie allein breiter ist als die Zeile.
+     Kippfall (Gegenwind aus Möhlin angerechnet, siehe windChecks): Ist die Phase sonst weder rot noch amber, reicht sie
+     aber auf einer Piste nur mit dem Gegenwind, wird die Rollstrecke amber, und der Grund steht dabei: «Start 282 m, nur
+     mit Gegenwind» (gleiche Farblogik wie bei der Strecke über 15 m; die Zahlen ohne Wind stehen in der Karte).
+     Umbruch: Eine Phase bricht nicht um (perf-nw). Die Phase mit dem Grund dabei ist ein inline-block (perf-t-ph) aus
+     zwei nicht umbrechenden Teilen; sie wechselt als Ganzes auf die nächste Zeile und bricht nur dann zwischen
+     «Landung 279 m,» und «über 15 m 628 m» um, wenn sie allein breiter ist als die Zeile.
      Für den P2008 an EDTR ist die Landung in jedem Wetter amber: Die Strecke über 15 m ist mit dem AFM-Faktor 1,67 länger
      als die LDA von 405 m (Befund B1 des Plans, dem Benutzer bekannt). */
   // Zeigt diese Phase eine Zahl? Nur wenn jede gerechnete Piste in der Phase einen Wert hat, sonst «kein Wert».
@@ -1619,9 +1767,10 @@
   }
 
   // Eine Phase der Zeile: «Start 449 m», rot mit Hinweiswort, «Start kein Wert», bei amber «Start 375 m, über 15 m 646 m»
-  // (beide Zahlen amber, Hinweiswort hinter der Strecke über 15 m); fehlt die Phase im AFM (Landung, E6): «Landung –»,
-  // Erklärung im title und für Screenreader
-  function teaserPhaseHtml(ph, computed) {
+  // (beide Zahlen amber, Hinweiswort hinter der Strecke über 15 m), im Kippfall «Start 282 m, nur mit Gegenwind» (Zahl
+  // amber); fehlt die Phase im AFM (Landung, E6): «Landung –», Erklärung im title und für Screenreader.
+  // checks: windChecks je gerechneter Piste oder null
+  function teaserPhaseHtml(ph, computed, checks) {
     if (computed.every(function (r) { return r[ph] && r[ph].reason === 'not-in-afm'; })) {
       return '<span class="perf-nw" title="' + TEASER.noLanding + '">' + PHASE_LABEL[ph] + ' –<span class="perf-sr"> (' + TEASER.noLanding + ')</span></span>';
     }
@@ -1636,10 +1785,17 @@
     }
     // amber: Strecken über 15 m der Pisten, bei denen sie länger ist als verfügbar; gezeigt wird die grösste
     var over = ps.filter(function (p) { return p.exceeds.overObstacle; }).map(function (p) { return p.m.overObstacle; });
-    if (!over.length) return '<span class="perf-nw">' + label + '<b>' + fmtInt(v) + '&nbsp;m</b></span>';
-    return '<span class="perf-t-ph"><span class="perf-nw">' + label + '<b class="perf-amber">' + fmtInt(v) + '&nbsp;m</b>,</span> ' +
-      '<span class="perf-nw">über 15&nbsp;m <b class="perf-amber">' + fmtInt(Math.max.apply(null, over)) + '&nbsp;m</b>' +
-      '<span class="perf-sr"> ' + TEASER.srAmber + '</span></span></span>';
+    if (over.length) {
+      return '<span class="perf-t-ph"><span class="perf-nw">' + label + '<b class="perf-amber">' + fmtInt(v) + '&nbsp;m</b>,</span> ' +
+        '<span class="perf-nw">über 15&nbsp;m <b class="perf-amber">' + fmtInt(Math.max.apply(null, over)) + '&nbsp;m</b>' +
+        '<span class="perf-sr"> ' + TEASER.srAmber + '</span></span></span>';
+    }
+    // Kippfall: auf einer Piste reicht die Phase nur mit dem angerechneten Gegenwind aus Möhlin
+    if ((checks || []).some(function (x) { return !!(x && x[ph]); })) {
+      return '<span class="perf-t-ph"><span class="perf-nw">' + label + '<b class="perf-amber">' + fmtInt(v) + '&nbsp;m</b>,</span> ' +
+        '<span class="perf-nw">' + TEASER.onlyWind + '</span></span>';
+    }
+    return '<span class="perf-nw">' + label + '<b>' + fmtInt(v) + '&nbsp;m</b></span>';
   }
 
   function teaserStateText(m) {
@@ -1668,13 +1824,15 @@
   var HEAD_WORD = { calm: TEASER.calm, nodir: TEASER.nodir, cross: TEASER.cross, remote: TEASER.remoteOff };
 
   // Kopf: Muster, das eingegebene Gewicht (nur wenn es vom Höchstgewicht abweicht), «windstill», «ohne Windrichtung»,
-  // «Wind quer» bzw. «Wind nicht angerechnet» (USE_REMOTE_WIND false), die Piste. Zwei gerechnete Pisten ohne Zusatz (Entscheid: «beide Pisten» entfällt, damit die
-  // Kurzzeile am iPhone zweizeilig bleibt; der Grund steht im Wort davor), mehr als zwei (nur Testplätze) mit Anzahl.
+  // «Wind quer» bzw. «Wind nicht angerechnet» (USE_REMOTE_WIND false), die Piste, mit angerechnetem Gegenwind aus Möhlin
+  // danach «Wind Möhlin» («Piste 06 · Wind Möhlin» ist so lang wie «Wind nicht angerechnet»: der Kopf wird nicht länger
+  // als bisher). Zwei gerechnete Pisten ohne Zusatz (Entscheid: «beide Pisten» entfällt, damit der Kopf am iPhone auf
+  // eine Zeile passt; der Grund steht im Wort davor), mehr als zwei (nur Testplätze) mit Anzahl.
   // Mit m.afmTag folgt «Richtwert AFM» als eigenes Element, aber nur, wenn mindestens eine Phase eine Zahl zeigt
   // (nicht bei zweimal «kein Wert»); nie bei einer Rechnung nach Faustregel. Rechnet eine Phase nach Faustregel (E8),
   // folgt nach dem Kopf das Element «Faustregel» (gelb; title und Screenreader: «Faustregel UK CAA, nicht aus dem AFM»).
-  // Als eigenes Element bricht es nach dem Kopf um wie «Richtwert AFM»: Die Kurzzeile bleibt am iPhone (375 px)
-  // zweizeilig, die Zeile «Rollstrecke: …» gleich wie bei den anderen Mustern (Prüfung 20.11.2026).
+  // Als eigenes Element bricht es nach dem Kopf um wie «Richtwert AFM»; die Zeile «Rollstrecke: …» bleibt gleich wie
+  // bei den anderen Mustern (Prüfung 20.11.2026 im Repo HST_01).
   function teaserHtml(m) {
     if (m.kind === 'result') {
       var c = m.computed;
@@ -1683,6 +1841,7 @@
       if (m.hintKind) head.push(HEAD_WORD[m.hintKind]);
       if (c.length === 1) head.push('Piste&nbsp;' + esc(c[0].id));
       else if (c.length > 2) head.push(c.length + ' Pisten');
+      if (m.windCredited) head.push(TEASER.remoteWind);
       var rule = m.res.ruleOfThumb === true;
       var tag = m.afmTag && !rule && core.PHASES.some(function (ph) { return phaseHasValue(ph, c); });
       return '<span class="perf-t-head">' + head.join(' · ') + '</span>' +
@@ -1690,7 +1849,7 @@
         (rule ? '<span class="perf-t-tag perf-t-rule" title="' + TEASER.ruleTitle + '">' + TEASER.ruleTag +
           '<span class="perf-sr"> ' + TEASER.ruleSr + '</span></span>' : '') +
         '<span class="perf-t-row">' + TEASER.roll + ': ' +
-        core.PHASES.map(function (ph) { return teaserPhaseHtml(ph, c); }).join(' · ') + '</span>';
+        core.PHASES.map(function (ph) { return teaserPhaseHtml(ph, c, m.windCheck); }).join(' · ') + '</span>';
     }
     var load = m.kind === 'loading';
     return '<span class="perf-t-head">' + TEASER.title + (m.ac ? ' · ' + esc(clip(m.ac.label, LABEL_MAX)) : '') + '</span>' +

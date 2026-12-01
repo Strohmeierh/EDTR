@@ -3,9 +3,11 @@
 # Fixtures (fixtures/): echte Antworten vom 01.12.2026, 19:27 UTC – api_metar.json und api_taf.json (aviationweather.gov),
 # tgftp_metar.txt und tgftp_taf.txt (tgftp.nws.noaa.gov, der TAF mehrzeilig) – sowie expected_api.json: die Datei, die
 # das Skript aus den beiden API-Antworten schreiben muss (gleich dem Erstinhalt von data/metar_taf.json).
-# Fälle: API ok; API leer/kaputt/tot -> tgftp; beide Quellen tot -> alter Eintrag bleibt, Exit 1; ältere Meldung
-# verdrängt keine neuere; mehrzeiliger TAF; Monatswechsel im TAF-Zeitraum; unlesbare bestehende Datei; dazu Zeiten in
-# der Zukunft, dekodierte Felder, Lauf als Skript (User-Agent, Exit-Code).
+# Fälle: Testgerüst (eine ersetzte Datei ist nach dem Löschen wirklich weg, Pyodide 0.25.1); API ok; API leer/kaputt/tot
+# -> tgftp; beide Quellen tot -> alter Eintrag bleibt, Exit 1; ältere Meldung verdrängt keine neuere; mehrzeiliger TAF;
+# Monatswechsel im TAF-Zeitraum; Gültigkeit nicht bestimmbar; bestehender API-Eintrag gleicher Ausgabezeit bleibt;
+# unlesbare bestehende Datei; dazu Zeiten in der Zukunft, dekodierte Felder, Lauf als Skript (User-Agent, Exit-Code).
+# Erwartet: «ALLE OK (52)».
 import contextlib
 import importlib.util
 import io
@@ -47,7 +49,15 @@ _replace = os.replace
 
 
 def counting_replace(src, dst):
+    """os.replace für die Fälle: zählt die Schreibvorgänge und löscht ein bestehendes Ziel vorher.
+
+    Pyodide 0.25.1 (Emscripten-MEMFS) lässt beim Umbenennen auf eine bestehende Datei deren alten Knoten in der
+    Namenstabelle stehen: Nach einem späteren unlink ist die alte Datei wieder da (is_file() wahr, alter Inhalt), und
+    Fälle «ohne Datei» liefen mit einem Rest des vorigen Falls (Prüfung vom 01.12.2026). Das Skript selbst nutzt weiter
+    os.replace; nur hier im Testgerüst wird das Ziel zuerst gelöscht."""
     REPLACED.append(str(dst))
+    if os.path.lexists(dst):
+        os.unlink(dst)
     return _replace(src, dst)
 
 
@@ -102,6 +112,7 @@ def put(prev):
         return
     if OUT.is_file():
         OUT.unlink()
+    assert not OUT.exists(), "Testgerüst: %s nach dem Löschen noch da (siehe counting_replace)" % OUT
     if prev is not None:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         OUT.write_bytes(prev if isinstance(prev, bytes) else prev.encode("utf-8"))
@@ -140,6 +151,18 @@ def fall_konstanten():
           and M.TGFTP_METAR == "https://tgftp.nws.noaa.gov/data/observations/metar/stations/LFSB.TXT"
           and M.TGFTP_TAF == "https://tgftp.nws.noaa.gov/data/forecasts/taf/stations/LFSB.TXT"
           and M.UA == UA and M.OUT == OUT, (M.API_METAR, M.API_TAF, M.TGFTP_METAR, M.TGFTP_TAF, M.UA, M.OUT))
+
+
+def fall_geruest():
+    """Das Testgerüst selbst: Eine über os.replace ersetzte Datei ist nach put(None) wirklich weg (Pyodide 0.25.1)."""
+    run(merged(API, TG), prev=b"{}")          # ersetzt eine bestehende Datei über os.replace
+    gone = True
+    try:
+        put(None)
+    except AssertionError:
+        gone = False
+    check("Testgerüst: nach os.replace über eine bestehende Datei löscht put(None) sie wirklich",
+          gone and not OUT.exists() and not OUT.is_file(), (gone, OUT.exists()))
 
 
 def fall_api_ok():
@@ -289,17 +312,24 @@ def fall_monatswechsel():
         check("Monatswechsel (" + name + "): " + vf[:13] + " bis " + vt[:13],
               r.rc == 0 and part(r, "taf") == {"rawTAF": body, "issue_utc": issue, "valid_from_utc": vf,
                                                "valid_to_utc": vt, "source": "tgftp.nws.noaa.gov"}, (r.rc, part(r, "taf"), r.err))
+    # Ohne bestehende Datei (taf_case löscht sie; put prüft, dass sie wirklich weg ist): Ausgabezeit 01.12. 17:00Z wie in
+    # den Fixtures. Dass eine tgftp-Kopie gleicher Ausgabezeit einen bestehenden API-Eintrag nicht ersetzt, prüft der Fall
+    # danach (mit expected_api.json als bestehender Datei).
     for name, stamp, body in (
             ("31. im November", t(2026, 11, 30, 17, 20), "TAF LFSB 301700Z 3118/0124 24005KT 9999 BKN030"),
-            # Ausgabezeit 02.12. 05:00Z: neuer als der Eintrag der Ausgangsdatei (01.12. 17:00Z aus der API).
-            # Bei gleicher Ausgabezeit ersetzt die tgftp-Kopie den API-Eintrag absichtlich nicht.
-            ("Zeitraum über 30 h", t(2026, 12, 2, 5, 20), "TAF LFSB 020500Z 0206/0406 24005KT 9999 BKN030"),
-            ("Ende vor Beginn", t(2026, 12, 2, 5, 20), "TAF LFSB 020500Z 0206/0204 24005KT 9999 BKN030"),
-            ("ohne Gültigkeitsgruppe (NIL)", t(2026, 12, 2, 5, 20), "TAF LFSB 020500Z NIL")):
+            ("Zeitraum über 30 h", t(2026, 12, 1, 17, 20), "TAF LFSB 011700Z 0118/0306 24005KT 9999 BKN030"),
+            ("Ende vor Beginn", t(2026, 12, 1, 17, 20), "TAF LFSB 011700Z 0118/0116 24005KT 9999 BKN030"),
+            ("ohne Gültigkeitsgruppe (NIL)", t(2026, 12, 1, 17, 20), "TAF LFSB 011700Z NIL")):
         r = taf_case(stamp, body)
         taf = part(r, "taf") or {}
         check("Gültigkeit nicht sicher bestimmbar (" + name + "): weggelassen, der TAF selbst bleibt",
               r.rc == 0 and list(taf) == ["rawTAF", "issue_utc", "source"] and taf["rawTAF"] == body, (r.rc, taf, r.err))
+    # Bestehender API-Eintrag gleicher Ausgabezeit (expected_api.json: TAF 01.12. 17:00Z mit Gültigkeit aus der API): die
+    # tgftp-Kopie ohne sichere Gültigkeit ersetzt ihn nicht; Gültigkeit und Quelle bleiben, die Datei bleibt unverändert
+    r = run(merged(API_EMPTY, {M.TGFTP_METAR: TG_METAR, M.TGFTP_TAF: tg_text(t(2026, 12, 1, 17, 20), "TAF LFSB 011700Z NIL")}),
+            prev=EXPECTED)
+    check("bestehender API-Eintrag gleicher Ausgabezeit bleibt (tgftp-TAF ohne Gültigkeit ersetzt ihn nicht)",
+          r.rc == 0 and r.raw == EXPECTED and r.writes == 0 and part(r, "taf") == EXP["taf"], (r.rc, part(r, "taf"), r.err))
 
 
 def fall_unlesbar():
@@ -373,8 +403,8 @@ def fall_skript():
     check("als Skript, beide Quellen tot: Exit 1, Datei unverändert", r.code == 1 and r.raw == EXPECTED, (r.code, r.err))
 
 
-for fall in (fall_konstanten, fall_api_ok, fall_api_leer, fall_alles_tot, fall_aeltere, fall_zukunft, fall_dekodiert,
-             fall_mehrzeilig, fall_monatswechsel, fall_unlesbar, fall_skript):
+for fall in (fall_konstanten, fall_geruest, fall_api_ok, fall_api_leer, fall_alles_tot, fall_aeltere, fall_zukunft,
+             fall_dekodiert, fall_mehrzeilig, fall_monatswechsel, fall_unlesbar, fall_skript):
     try:
         fall()
     except Exception:  # noqa: BLE001

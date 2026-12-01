@@ -1084,7 +1084,7 @@
 
       <div class="cam-card">
         <div class="cam-header">
-          <a href="https://baeumlihof.roundshot.com/" target="_blank" rel="noopener">Basel Bäumlihof – Dinkelberg/Hochrheintal</a>
+          <a href="https://baeumlihof.roundshot.com/" target="_blank" rel="noopener">Basel Bäumlihof – Dinkelberg</a>
           <span class="status-dot"></span>
         </div>
         <div class="media-container">
@@ -2245,13 +2245,13 @@
 
     /* ── Messwerte: MeteoSchweiz Möhlin (seit 01.12.2026) ──────────────────────────────
        Am Platz gibt es keine offene Messung (die Wetterstation der LSG Südwest ist nur verlinkt). Hauptquelle ist die
-       MeteoSchweiz-Station Möhlin (MOE, SwissMetNet, 343 m, Ebene im Rheintal), 9,8 km östlich von EDTR (Peilung 82°).
+       MeteoSchweiz-Station Möhlin (MOE, SwissMetNet, 343 m = 1.125 ft, Ebene im Rheintal), 9,8 km östlich von EDTR (Peilung 82°).
        Zehnminutenwerte, Zeitstempel = ENDE des Intervalls (UTC). Zwei öffentliche Dateien (CORS offen, Quellenangabe
        «Quelle: MeteoSchweiz» ist Pflicht):
          MOE_URL  Stationsdatei mit allen Zeilen seit 00:00 UTC; eine Zeile erscheint frühestens rund 9 min nach Intervallende
          SMN_URL  Hauptparameter aller Stationen (VQHA80), nur der jüngste Wert, rund 10 min nach Intervallende
        Beide werden zusammengelegt; es zählt je Messgruppe der jüngste gefüllte Wert.
-       Rückfall nur für die Anzeige: Basel/Binningen (BAS, 316 m, Anhöhe), 12,5 km westlich, nur aus VQHA80 und damit ohne
+       Rückfall nur für die Anzeige: Basel/Binningen (BAS, 316 m = 1.037 ft, Anhöhe), 12,5 km westlich, nur aus VQHA80 und damit ohne
        QNH-Tendenz und Stundenregen. Der Rechner rechnet nur mit Möhlin (window.EDTR_WX.src === 'moe').
        Alle Anzeigen (Wetter-Panel, Pistendiagramm, Ampel) lesen nur das Objekt aus pickWx(). */
     var MOE_URL     = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/moe/ogd-smn_moe_t_now.csv';
@@ -2282,6 +2282,12 @@
           .then(function (t) { clearTimeout(timer); resolve(t); },
                 function (e) { clearTimeout(timer); reject(e); });
       });
+    }
+
+    // Richtung in ganzen Grad, dreistellig wie in der Luftfahrt: «062», «005», «360»
+    function wxDir3(d) {
+      var s = String(Math.round(d));
+      return s.length < 3 ? ('00' + s).slice(-3) : s;
     }
 
     // Zahl aus einer CSV-Zelle; alles andere (leer, «-», Text) ist «kein Wert»
@@ -2507,7 +2513,7 @@
       if (windKtR === 0) {
         windSub = '<span style="white-space: nowrap;">windstill</span>';
       } else if (windKtR !== null && wdir !== null) {
-        windSub = '<span style="white-space: nowrap;">aus ' + Math.round(wdir) + '°</span>';
+        windSub = '<span style="white-space: nowrap;">aus ' + wxDir3(wdir) + '°</span>';
       }
       if (windKtR !== null) windSub += (windSub ? '<br>' : '') + '<span style="white-space: nowrap;">10-min-Mittel</span>';
 
@@ -2592,6 +2598,8 @@
 
       // ─── Kopfzeile und Quellenzeile: Station und Entfernung zum Platz immer ausgewiesen ───
       var warnStyle = 'color:#f59e0b;font-weight:600;';
+      // Stationshöhe in ft (Höhen auf der Seite nur in Fuss): Möhlin 343 m = 1.125 ft, Basel/Binningen 316 m = 1.037 ft
+      function stFt(s) { return aiThousands(Math.round(s.elevM / 0.3048)) + '&nbsp;ft'; }
       var lsgLink = '<a href="' + LSG_WX_LINK + '" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Wetterstation der LSG Südwest&nbsp;↗</a>';
       var late = w.alterMin !== null && w.alterMin > SMN_LATE_MIN;
       var lateTxt = '⚠ Messung über ' + SMN_LATE_MIN + '&nbsp;min alt';
@@ -2604,7 +2612,7 @@
                   : '<span style="color:var(--text-muted);white-space:nowrap;">Zehnminutenwerte</span>') +
           '</div>';
         quelleHtml = '<div class="wx-updated">Quelle: <a href="' + SMN_LINK + 'MOE" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">MeteoSchweiz</a>' +
-          ' · Station Möhlin (343&nbsp;m), 9,8&nbsp;km östlich von EDTR · Messwerte am Platz: ' + lsgLink + '</div>';
+          ' · Station Möhlin (' + stFt(WX_STATIONS.moe) + '), 9,8&nbsp;km östlich von EDTR · Messwerte am Platz: ' + lsgLink + '</div>';
       } else if (bas) {
         stationHeader =
           '<div class="wx-subheader" style="border-color:#f59e0b;">' +
@@ -2612,7 +2620,7 @@
             '<span style="' + warnStyle + '">⚠ Möhlin nicht verfügbar' + (late ? ' · ' + lateTxt.replace('⚠ ', '') : '') + '</span>' +
           '</div>';
         quelleHtml = '<div class="wx-updated">Quelle: <a href="' + SMN_LINK + 'BAS" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">MeteoSchweiz</a>' +
-          ' · Station Basel/Binningen (316&nbsp;m, Anhöhe), 12,5&nbsp;km westlich von EDTR · Messwerte am Platz: ' + lsgLink + '</div>';
+          ' · Station Basel/Binningen (' + stFt(WX_STATIONS.bas) + ', Anhöhe), 12,5&nbsp;km westlich von EDTR · Messwerte am Platz: ' + lsgLink + '</div>';
       } else {
         stationHeader =
           '<div class="wx-subheader" style="border-color:#f87171;">' +
@@ -2762,7 +2770,7 @@
         var wx = cx + textDist * Math.sin(windRad);
         var wy = cy - textDist * Math.cos(windRad);
         
-        svg += '<text x="' + wx.toFixed(1) + '" y="' + (wy - 2).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="' + color + '">' + bearing + '°</text>';
+        svg += '<text x="' + wx.toFixed(1) + '" y="' + (wy - 2).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="' + color + '">' + wxDir3(bearing) + '°</text>';
         svg += '<text x="' + wx.toFixed(1) + '" y="' + (wy + 10).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="bold" fill="' + color + '">' + kt + ' kt</text>';
 
         svg += '<defs><marker id="whead" markerWidth="8" markerHeight="8" ' +
@@ -2891,7 +2899,9 @@
     var METAR_CAT_COLOR = { VFR: '#10b981', MVFR: '#38bdf8', IFR: '#ef4444', LIFR: '#ef4444' };
     var METAR_COVER = { FEW: 'Leicht bewölkt', SCT: 'Aufgelockert', BKN: 'Stark bewölkt', OVC: 'Bedeckt', SKC: 'Wolkenlos',
                         NSC: 'Keine sig. Wolken', NCD: 'Keine Wolken erkannt', CLR: 'Keine Wolken erkannt', CAVOK: 'CAVOK',
-                        VV: 'Vertikalsicht', OVX: 'Himmel verdeckt' };
+                        VV: 'Vertikalsicht', OVX: 'Himmel verdeckt', '///': 'Bewölkung (Menge nicht gemeldet)' };
+    // Angaben ohne Untergrenze (bei ihnen fehlt keine Höhe)
+    var METAR_NO_BASE = { SKC: true, NSC: true, NCD: true, CLR: true, CAVOK: true };
 
     // Nur der Beobachtungsteil des METAR: Trend (TEMPO/BECMG/NOSIG) und RMK sind keine aktuelle Beobachtung
     function metarBody(raw) {
@@ -2902,8 +2912,21 @@
       var vm = metarBody(raw).match(/(?:^|\s)(\d{4})(?:NDV)?(?=\s|$)/);
       return vm ? parseInt(vm[1], 10) : null;
     }
+    // Untergrenze unbekannt (Befund M2 der Prüfung vom 01.12.2026): Der Beobachtungsteil hat eine Wolkenschicht, die
+    // eine Untergrenze sein kann, ohne gemeldete Höhe – BKN///, OVC///, VV///, auch mit CB/TCU dahinter – oder eine
+    // Schicht ohne gemeldete Menge («//////», «//////CB», «///015» im AUTO-METAR). Dann ist eine tiefere Untergrenze
+    // möglich, als die übrigen Schichten zeigen.
+    function metarCeilUnknown(raw) {
+      return /(?:^|\s)(?:(?:BKN|OVC|VV)\/{3}|\/{3}(?:\d{3}|\/{3}))(?:CB|TCU|\/{3})?(?=\s|$)/.test(metarBody(raw));
+    }
+    // Vorsicht bei unbekannter Untergrenze: VFR und MVFR werden zu «–» (neutral, nie grün); IFR und LIFR aus der Sicht
+    // oder einer bekannten Schicht bleiben (schlechter kann es nur werden). Gilt auch für fltCat aus der API.
+    function metarCatGuard(cat, raw) {
+      return (cat === 'VFR' || cat === 'MVFR') && metarCeilUnknown(raw) ? '–' : cat;
+    }
     // Flugregel-Kategorie wie bei aviationweather.gov (LIFR/IFR/MVFR/VFR) aus Sicht und Wolkenuntergrenze
-    // (tiefste BKN/OVC/VV-Schicht, ft über Grund). Ohne lesbare Sicht «–» statt geraten.
+    // (tiefste BKN/OVC/VV-Schicht, ft über Grund). Ohne lesbare Sicht «–» statt geraten; mit unbekannter Untergrenze
+    // siehe metarCatGuard.
     function metarFlightCat(raw) {
       raw = metarBody(raw);
       if (/(?:^|\s)CAVOK(?=\s|$)/.test(raw)) return 'VFR';
@@ -2916,10 +2939,11 @@
       }
       // auf 0,1 SM gerundet: 1600 m = 1 SM, 4800 m = 3 SM, 8000 m = 5 SM wie üblich
       var sm = visM >= 9999 ? 99 : Math.round(visM / 1609.344 * 10) / 10, cf = ceil === null ? 99999 : ceil;
-      if (cf < 500 || sm < 1) return 'LIFR';
-      if (cf < 1000 || sm < 3) return 'IFR';
-      if (cf <= 3000 || sm <= 5) return 'MVFR';
-      return 'VFR';
+      var cat = 'VFR';
+      if (cf < 500 || sm < 1) cat = 'LIFR';
+      else if (cf < 1000 || sm < 3) cat = 'IFR';
+      else if (cf <= 3000 || sm <= 5) cat = 'MVFR';
+      return metarCatGuard(cat, raw);
     }
 
     // Rückfall ohne dekodierte Felder: Werte aus dem Beobachtungsteil des Rohtexts (Schichten auch mit VV und Wolkenart)
@@ -2943,10 +2967,11 @@
       var qm = raw.match(/\bQ(\d{4})\b/);
       if (qm) r.altim = parseInt(qm[1], 10);
 
-      // Schichten auch mit Wolkenart oder «///» dahinter (BKN012CB, SCT030TCU, BKN012/// im AUTO-METAR)
-      var clouds = [], re = /(?:^|\s)(FEW|SCT|BKN|OVC|VV)(\d{3})(?:CB|TCU|\/\/\/)?(?=\s|$)/g, cm;
+      // Schichten auch mit Wolkenart oder «///» dahinter (BKN012CB, SCT030TCU, BKN012/// im AUTO-METAR); Höhe nicht
+      // gemeldet (BKN///, VV///) ergibt base null, Menge nicht gemeldet («//////», «///015») cover «///»
+      var clouds = [], re = /(?:^|\s)(FEW|SCT|BKN|OVC|VV|\/{3})(\d{3}|\/{3})(?:CB|TCU|\/{3})?(?=\s|$)/g, cm;
       while ((cm = re.exec(raw)) !== null) {
-        clouds.push({ cover: cm[1], base: parseInt(cm[2], 10) * 100 });
+        clouds.push({ cover: cm[1], base: cm[2] === '///' ? null : parseInt(cm[2], 10) * 100 });
       }
       if (clouds.length) r.clouds = clouds;
       // keine r.visib: die Sicht in Metern liest die Anzeige selbst aus dem Rohtext (metarVisM)
@@ -2996,9 +3021,11 @@
         return '<div class="wx-stat"><div class="wx-stat-label">' + label + '</div>' +
           '<div class="wx-stat-value" style="white-space: nowrap;' + (farbe ? ' color:' + farbe + ';' : '') + '">' + val + '</div></div>';
       }
-      // Flugregeln: nur bekannte Kategorien aus der Datei, sonst aus dem Rohtext
+      // Flugregeln: nur bekannte Kategorien aus der Datei, sonst aus dem Rohtext; bei unbekannter Untergrenze im Rohtext
+      // auch die der Datei nie VFR/MVFR (metarCatGuard)
       var cat = (typeof dec.fltCat === 'string' && Object.prototype.hasOwnProperty.call(METAR_CAT_COLOR, dec.fltCat)) ? dec.fltCat : metarFlightCat(raw);
       if (cavok) cat = 'VFR';
+      cat = metarCatGuard(cat, raw);
       var html = tile('Flugregeln', cat, METAR_CAT_COLOR[cat] || '#64748b');
       // Sicht: Meter aus dem Rohtext (genau wie gemeldet), sonst Statute Miles aus der Datei (Zahl oder Text wie «6+»);
       // ohne Angabe «nicht gemeldet», nie geraten
@@ -3011,15 +3038,22 @@
         sicht = vis >= 6 ? '≥&nbsp;10&nbsp;km' : aiThousands(Math.round(vis * 1609.344 / 100) * 100) + '&nbsp;m';
       }
       html += tile('Sicht', sicht);
-      // Wolken: Schichten mit Untergrenze in ft über LFSB (METAR: über Grund; LFSB liegt fast so hoch wie EDTR)
+      // Wolken: Schichten mit Untergrenze in ft über LFSB (METAR: über Grund; LFSB liegt fast so hoch wie EDTR). Fehlt
+      // die Höhe einer Schicht: «Bedeckt, Untergrenze nicht gemeldet», «Vertikalsicht nicht gemeldet», «Bewölkung und
+      // Untergrenze nicht gemeldet». Hat der Rohtext eine Schicht mit unbekannter Untergrenze, gelten seine Schichten
+      // (parsRawMetar), nicht die dekodierten der Datei.
       var lines = [];
       if (cavok) lines.push('CAVOK');
       else {
-        (Array.isArray(dec.clouds) ? dec.clouds : []).forEach(function (cl) {
+        var cls = metarCeilUnknown(raw) ? (parsRawMetar({ rawOb: raw }).clouds || []) : (Array.isArray(dec.clouds) ? dec.clouds : []);
+        cls.forEach(function (cl) {
           if (!cl || typeof cl.cover !== 'string') return;
           var txt = Object.prototype.hasOwnProperty.call(METAR_COVER, cl.cover) ? METAR_COVER[cl.cover] : escHtml(cl.cover);
-          var base = (typeof cl.base === 'number' && isFinite(cl.base) && cl.base >= 0) ? ' bei ' + aiThousands(Math.round(cl.base)) + '&nbsp;ft über LFSB' : '';
-          lines.push(txt + base);
+          if (typeof cl.base === 'number' && isFinite(cl.base) && cl.base >= 0) txt += ' bei ' + aiThousands(Math.round(cl.base)) + '&nbsp;ft über LFSB';
+          else if (cl.cover === 'VV') txt = 'Vertikalsicht nicht gemeldet';
+          else if (cl.cover === '///') txt = 'Bewölkung und Untergrenze nicht gemeldet';
+          else if (!Object.prototype.hasOwnProperty.call(METAR_NO_BASE, cl.cover)) txt += ', Untergrenze nicht gemeldet';
+          lines.push(txt);
         });
         var nil = /(?:^|\s)(NSC|NCD|SKC|CLR)(?=\s|$)/.exec(body);
         if (!lines.length && nil) lines.push(METAR_COVER[nil[1]]);
@@ -3971,7 +4005,7 @@ function render(){
   buildTowPairs(allFlights);
   var flights=filterText?allFlights.filter(function(f){return matchesFilter(devs[f.device]||{})}):allFlights;
   var total=allFlights.length,shown=flights.length;
-  var countStr=filterText?'<span class="count">'+shown+'</span> von '+total+' Flügen':total+' Flug'+(total===1?'':'e');
+  var countStr=filterText?'<span class="count">'+shown+'</span> von '+total+' Flügen':total+(total===1?' Flug':' Flüge');
   meta.innerHTML="<b>"+esc(af.name||ICAO)+"</b>"+(af.elevation?" · "+ft(af.elevation):"")+" · "+countStr+(isToday(currentDate)?" · aktualisiert "+pad(now.getHours())+":"+pad(now.getMinutes()):"");
   if(!allFlights.length){content.className="status";content.textContent="Keine Flüge an diesem Tag.";return}
   if(!flights.length){content.className="status";content.textContent='Keine Flüge passen zum Filter „'+filterText+'".';return}

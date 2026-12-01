@@ -185,7 +185,7 @@ test('EDTR_WX Rückfall Basel/Binningen: nur aus VQHA80, ohne Tendenz und Stunde
   p.fns.wxApply(el, '', ohneZeilen(VQ_CSV, /^MOE;/), NOW);
   assert.ok(el.innerHTML.includes('Ersatzquelle MeteoSchweiz Basel/Binningen, 12,5&nbsp;km westlich, Anhöhe:</a>'), el.innerHTML);
   assert.ok(el.innerHTML.includes('⚠ Möhlin nicht verfügbar'));
-  assert.ok(el.innerHTML.includes('Station Basel/Binningen (316&nbsp;m, Anhöhe), 12,5&nbsp;km westlich von EDTR'));
+  assert.ok(el.innerHTML.includes('Station Basel/Binningen (1.037&nbsp;ft, Anhöhe), 12,5&nbsp;km westlich von EDTR'), '316 m = 1.037 ft');
   assert.ok(!el.innerHTML.includes('in 3&nbsp;h') && !el.innerHTML.includes('steigt'), 'keine QNH-Tendenz');
   assert.ok(el.innerHTML.includes('Wind gemessen in Basel/Binningen – am Platz kann er abweichen.'));
 });
@@ -216,10 +216,17 @@ test('Anzeige Möhlin: Entfernung in Kopf-, Diagramm- und Quellenzeile; Rechner 
   assert.ok(h.includes('>Zehnminutenwerte</span>'));
   assert.ok(h.includes('<div class="rwy-note" ') && h.includes('>Wind gemessen in Möhlin – am Platz kann er abweichen.</div>'));
   assert.ok(h.includes('Quelle: <a href="https://www.meteoschweiz.admin.ch/') &&
-    h.includes(' · Station Möhlin (343&nbsp;m), 9,8&nbsp;km östlich von EDTR · Messwerte am Platz: <a href="https://www.lsg-suedwest.de/index.php/webcam"'), h);
+    h.includes(' · Station Möhlin (1.125&nbsp;ft), 9,8&nbsp;km östlich von EDTR · Messwerte am Platz: <a href="https://www.lsg-suedwest.de/index.php/webcam"'), h);
+  // Höhen nur in Fuss (Befund N1): keine Stationshöhe in m
+  assert.ok(!/\d&nbsp;m\)/.test(h) && !/\(\d+&nbsp;m,/.test(h), 'Stationshöhe in m');
   assert.ok(h.includes('Wetterstation der LSG Südwest&nbsp;↗</a>'));
   assert.ok(h.includes('1029&nbsp;hPa'), 'QNH wie im METAR abgerundet');
   assert.ok(h.includes('>3&nbsp;kt</span>') && h.includes('aus 137°') && h.includes('Böenspitze (1&nbsp;s)'), 'Wind 3 kt aus 137°');
+  // Richtung dreistellig (Befund N5): 62° als «aus 062°» in der Kachel und am Pfeil des Diagramms
+  const el62 = { innerHTML: '' }, p62 = page(false);
+  p62.fns.wxApply(el62, edit(MOE_CSV, 'MOE', '01.12.2026 19:20', { dkl010z0: '62' }), edit(VQ_CSV, 'MOE', null, { dkl010z0: '62.00' }), NOW);
+  assert.equal(p62.win.EDTR_WX.windDir, 62, 'Testdaten umgestellt');
+  assert.ok(el62.innerHTML.includes('aus 062°</span>') && el62.innerHTML.includes('">062°</text>'), el62.innerHTML.slice(0, 2000));
   assert.equal(p.calls.length, 1);
   assert.equal(p.calls[0].wx, p.win.EDTR_WX, 'übergeben wird window.EDTR_WX');
   assert.equal(p.sun.textContent.slice(0, 10), '☀ Aufgang ');
@@ -319,6 +326,11 @@ test('Pistendiagramm 06/24: Achse 062° rechtweisend, Beschriftung, Gegen- und S
   assert.ok(Math.abs(Math.atan2(l24.x - l06.x, -(l24.y - l06.y)) * 180 / Math.PI - 62) < 0.5, 'Achse 062°');
   assert.deepEqual([l06.rot, l24.rot], [-28, -28]);
   assert.ok(!/>11<\/text>|>29<\/text>/.test(svg), 'keine Beschriftung 11/29');
+  // Windrichtung am Pfeil dreistellig (Befund N5): «062°», «005°», «242°», «360°»
+  [[62, '062'], [5, '005'], [242, '242'], [360, '360']].forEach(([d, s]) => {
+    assert.ok(D(d, 20, 0).includes('">' + s + '°</text>'), s);
+  });
+  assert.ok(!/">62°<\/text>/.test(D(62, 20, 0)));
   // Hinweis unter dem Diagramm: maskiert, auf die Diagrammbreite begrenzt
   const n = D(62, 20, 0, 'Wind <b>gemessen</b>');
   assert.ok(n.includes('<div class="rwy-note" style="max-width:180px; ') && n.includes('>Wind &lt;b&gt;gemessen&lt;/b&gt;</div>'), n);
@@ -361,7 +373,7 @@ test('Ampel: «Böen 12 kt (Möhlin)», Detail «gemessen in Möhlin, 10 km öst
 /* ── METAR und TAF ── */
 const MT_MAKE = new Function(AI_BASE + AGE_FN + METAR_BLOCK +
   '\nreturn { metarTafHtml: metarTafHtml, tafLines: tafLines, isoUtcMs: isoUtcMs, parsRawMetar: parsRawMetar,' +
-  ' metarFlightCat: metarFlightCat, LFSB_LAGE: LFSB_LAGE };');
+  ' metarFlightCat: metarFlightCat, metarCeilUnknown: metarCeilUnknown, LFSB_LAGE: LFSB_LAGE };');
 const MT = MT_MAKE();
 const OBS = Date.parse(METAR_TAF.metar.obs_utc);          // 01.12.2026 19:30 UTC = 20:30 Uhr in Herten
 const ISSUE = Date.parse(METAR_TAF.taf.issue_utc);        // 19:45 UTC
@@ -474,6 +486,76 @@ test('METAR im Rückfall (tgftp): ohne dekodierte Felder liest parsRawMetar den 
   });
 });
 
+test('Flugregeln: Grenzen LIFR/IFR/MVFR/VFR in Untergrenze und Sicht (Statute Miles auf 0,1 gerundet)', () => {
+  const cat = (groups) => MT.metarFlightCat('LFSB 020350Z AUTO 24005KT ' + groups + ' 02/01 Q1030');
+  // Untergrenze (tiefste BKN/OVC/VV-Schicht) bei guter Sicht: unter 500 ft LIFR, unter 1.000 ft IFR, bis 3.000 ft MVFR
+  [['BKN004', 'LIFR'], ['BKN005', 'IFR'], ['OVC009', 'IFR'], ['BKN010', 'MVFR'], ['OVC030', 'MVFR'], ['BKN031', 'VFR'],
+    ['VV004', 'LIFR'], ['VV005', 'IFR'], ['FEW004 SCT008', 'VFR'], ['SCT008 BKN025', 'MVFR'], ['BKN040 OVC007', 'IFR']].forEach(([g, c]) => {
+    assert.equal(cat('9999 ' + g), c, g);
+  });
+  // Sicht ohne Untergrenze: 1.500 m = 0,9 SM LIFR, 1.600 m = 1,0 SM IFR, 4.700 m = 2,9 SM IFR, 4.800 m = 3,0 SM MVFR,
+  // 8.000 m = 5,0 SM MVFR, 8.200 m = 5,1 SM VFR
+  [['1500', 'LIFR'], ['1600', 'IFR'], ['4700', 'IFR'], ['4800', 'MVFR'], ['8000', 'MVFR'], ['8200', 'VFR'], ['9999', 'VFR']].forEach(([v, c]) => {
+    assert.equal(cat(v + ' NSC'), c, v + ' m');
+  });
+  assert.equal(cat('CAVOK'), 'VFR');
+  assert.equal(cat('//// OVC024'), '–', 'Sicht nicht gemeldet');
+});
+
+test('Flugregeln bei unbekannter Untergrenze (OVC///, //////, BKN///CB, VV///): nie VFR/MVFR, sondern «–»; IFR/LIFR bleiben; Wolken-Kachel «nicht gemeldet»', () => {
+  const raw = (groups) => 'LFSB 020350Z AUTO 00000KT ' + groups + ' 02/02 Q1030';
+  // Beispiel aus der Prüfung (vorher «VFR» grün)
+  assert.equal(MT.metarFlightCat('LFSB 020350Z AUTO 00000KT 9999 OVC/// 02/02 Q1030'), '–');
+  ['9999 OVC///', '9999 BKN///', '9999 //////', '9999 //////CB', '9999 BKN///CB', '9999 BKN///TCU', '9999 OVC///CB', '9999 VV///',
+    '9999 ///015', '6000 OVC///', '9999 BKN040 OVC///', '9999 FEW020 //////'].forEach((g) => {
+    assert.equal(MT.metarCeilUnknown(raw(g)), true, g);
+    assert.equal(MT.metarFlightCat(raw(g)), '–', g);
+  });
+  // schlechtere Stufe aus Sicht oder bekannter Schicht bleibt
+  [['3000 BR OVC///', 'IFR'], ['1200 FG VV///', 'LIFR'], ['9999 BKN008 OVC///', 'IFR'], ['9999 OVC003 //////', 'LIFR']].forEach(([g, c]) => {
+    assert.equal(MT.metarFlightCat(raw(g)), c, g);
+  });
+  // keine Untergrenze unbekannt: Höhe gemeldet (Wolkenart unbekannt «BKN012///»), FEW/SCT ohne Höhe, nur im Trend/RMK
+  [['9999 BKN012///', 'MVFR'], ['9999 FEW///', 'VFR'], ['9999 SCT///', 'VFR'], ['9999 FEW040 TEMPO OVC///', 'VFR'],
+    ['9999 FEW040 RMK OVC///', 'VFR'], ['9999 FEW040 BECMG //////', 'VFR'], ['//// NCD', '–']].forEach(([g, c]) => {
+    assert.equal(MT.metarCeilUnknown(raw(g)), false, g);
+    assert.equal(MT.metarFlightCat(raw(g)), c, g);
+  });
+  // Rückfall (ohne dekodierte Felder): Kachel «–» grau statt «VFR» grün, Wolken-Kachel mit «nicht gemeldet»
+  const rueck = (r) => MT.metarTafHtml({ schema_version: 1, icao: 'LFSB', metar: { rawOb: r, obs_utc: METAR_TAF.metar.obs_utc, source: 'tgftp.nws.noaa.gov' } }, OBS + 5 * MIN);
+  const flug = (h) => /Flugregeln<\/div><div class="wx-stat-value" style="white-space: nowrap; color:(#[0-9a-f]{6});">([^<]*)<\/div>/.exec(h).slice(1);
+  const wolken = (h) => { const m = /Wolken<\/div><div class="wx-stat-sub"[^>]*>(.*?)<\/div><\/div>/.exec(h); return m ? [...m[1].matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((x) => x[1]) : null; };
+  let h = rueck('LFSB 020350Z AUTO 00000KT 9999 OVC/// 02/02 Q1030');
+  assert.deepEqual(flug(h), ['#64748b', '–']);
+  assert.deepEqual(wolken(h), ['Bedeckt, Untergrenze nicht gemeldet']);
+  h = rueck('LFSB 020350Z AUTO 00000KT 9999 FEW020 ////// ///015 BKN///CB 02/02 Q1030');
+  assert.deepEqual(flug(h), ['#64748b', '–']);
+  assert.deepEqual(wolken(h), ['Leicht bewölkt bei 2.000&nbsp;ft über LFSB', 'Bewölkung und Untergrenze nicht gemeldet',
+    'Bewölkung (Menge nicht gemeldet) bei 1.500&nbsp;ft über LFSB', 'Stark bewölkt, Untergrenze nicht gemeldet']);
+  h = rueck('LFSB 020350Z AUTO 00000KT 0150 FG VV/// 02/02 Q1030');
+  assert.deepEqual(flug(h), ['#ef4444', 'LIFR']);
+  assert.deepEqual(wolken(h), ['Vertikalsicht nicht gemeldet']);
+  assert.deepEqual(MT.parsRawMetar({ rawOb: 'LFSB 020350Z AUTO 00000KT 9999 BKN///CB OVC/// VV/// ////// 02/02 Q1030 TEMPO BKN005' }).clouds,
+    [{ cover: 'BKN', base: null }, { cover: 'OVC', base: null }, { cover: 'VV', base: null }, { cover: '///', base: null }]);
+  // mit dekodierten Feldern der API: fltCat VFR/MVFR gilt bei unbekannter Untergrenze im Rohtext nicht, IFR/LIFR schon;
+  // die Wolken-Kachel folgt dann dem Rohtext statt den dekodierten Schichten
+  const api = (rawOb, fltCat, clouds) => {
+    const d = clone(METAR_TAF);
+    Object.assign(d.metar, { rawOb, fltCat, clouds });
+    return MT.metarTafHtml(d, OBS + 5 * MIN);
+  };
+  h = api('METAR LFSB 011930Z AUTO 25002KT 9999 BKN012 OVC/// 04/04 Q1029', 'VFR', [{ cover: 'BKN', base: 1200 }]);
+  assert.deepEqual(flug(h), ['#64748b', '–']);
+  assert.deepEqual(wolken(h), ['Stark bewölkt bei 1.200&nbsp;ft über LFSB', 'Bedeckt, Untergrenze nicht gemeldet']);
+  assert.deepEqual(flug(api('METAR LFSB 011930Z AUTO 25002KT 9999 //////CB 04/04 Q1029', 'MVFR', [])), ['#64748b', '–']);
+  assert.deepEqual(flug(api('METAR LFSB 011930Z AUTO 25002KT 2000 BR OVC/// 04/04 Q1029', 'IFR', [])), ['#ef4444', 'IFR']);
+  assert.deepEqual(flug(api('METAR LFSB 011930Z AUTO 25002KT 9999 OVC024 04/04 Q1029 TEMPO OVC///', 'MVFR', [{ cover: 'OVC', base: 2400 }])),
+    ['#38bdf8', 'MVFR'], 'nur im Trend: keine Vorsicht');
+  // API-Schicht ohne Höhe (base null) auch ohne «///» im Rohtext: «nicht gemeldet»; Angaben ohne Untergrenze ohne Zusatz
+  assert.deepEqual(wolken(api('METAR LFSB 011930Z 25002KT 9999 FEW030 04/04 Q1029', 'VFR', [{ cover: 'FEW', base: null }, { cover: 'NSC', base: null }])),
+    ['Leicht bewölkt, Untergrenze nicht gemeldet', 'Keine sig. Wolken']);
+});
+
 test('TAF: abgelaufen rot und ausgeblendet, Ausgabe über 8 h gelb; im Rückfall ohne Gültigkeit nur die 8-h-Regel', () => {
   const tafHead = (html) => head(html)[1];
   // Ausgabe 19:45 UTC: genau 8 h danach noch ohne Hinweis, danach gelb
@@ -549,7 +631,8 @@ test('METAR/TAF: alles aus der Datei maskiert (Rohtexte, Quelle, Bewölkung); Fl
   ['<img', '<script', '<svg', '<b onmouseover', '<i>', 'onclick="alert'].forEach((bad) => assert.ok(!html.includes(bad), bad + ' in ' + html));
   assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;') && html.includes('&lt;script&gt;alert(5)&lt;/script&gt;'));
   assert.ok(html.includes('<span class="taf-line">TEMPO &quot;&#39;&amp;</span>'), html);
-  assert.ok(html.includes('&lt;svg onload=alert(4)&gt; bei 1.200&nbsp;ft über LFSB') && html.includes('>Bedeckt</span>'), 'Untergrenze kein Zahlwert: ohne Höhe');
+  assert.ok(html.includes('&lt;svg onload=alert(4)&gt; bei 1.200&nbsp;ft über LFSB') && html.includes('>Bedeckt, Untergrenze nicht gemeldet</span>'),
+    'Untergrenze kein Zahlwert: ohne Höhe, «nicht gemeldet»');
   assert.ok(html.includes('color:#38bdf8;">MVFR<'), 'Flugregeln aus dem Rohtext statt aus dem ungültigen fltCat');
   assert.ok(html.includes('Quelle: &lt;script&gt;alert(2)&lt;/script&gt;, a&quot; onclick=&quot;alert(6)'));
   // kaputte oder fehlende Datei
@@ -704,6 +787,13 @@ test('Fluganalyse EDTR an Position 1 des Links-Menüs; Menü laut Plan; Höhen i
   assert.deepEqual([...new Set(blob.match(/\$\{[^}]*\}/g))].sort(), ['${icaoJs}', '${icao}']);
   const ft = new Function('return ' + /function ft\(m\)\{[^\n]*\}/.exec(blob)[0])();
   assert.deepEqual([ft(282), ft(1250), ft('x')], ['925 ft', '4.101 ft', '–']);
+  // Anzahl Flüge (Befund N2): «0 Flüge», «1 Flug», «2 Flüge»; mit Filter «1 von 2 Flügen»
+  const cm = /var countStr=(filterText\?[^;\n]*);/.exec(blob);
+  assert.ok(cm, 'countStr im Blob');
+  const count = new Function('filterText', 'shown', 'total', 'return ' + cm[1]);
+  assert.deepEqual([count('', 0, 0), count('', 1, 1), count('', 2, 2), count('x', 1, 2)],
+    ['0 Flüge', '1 Flug', '2 Flüge', '<span class="count">1</span> von 2 Flügen']);
+  assert.ok(!/Fluge\b/.test(blob) && !blob.includes("' Flug'+(total===1?'':'e')"));
 });
 
 test('Kopf: Titel «EDTR Dashboard», Icons icon-edtr.png, drei Knöpfe, «Briefing» ausgeblendet (auch gegen .top-btn)', () => {
@@ -802,9 +892,18 @@ test('Kameras: 29 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, 
     assert.ok(c.html.includes('<span class="status-dot"></span>'), c.title);
   });
   assert.deepEqual(cams.filter((c) => c.crop).map((c) => c.title),
-    ['Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg/Hochrheintal', 'Flugplatz Schupfart LSZI', 'Flughafen Grenchen LSZG', 'Passwang', 'Weissenstein']);
-  // so liest scripts/update_cam_status.py die Adressen (SRC_PATTERN)
-  const py = [...SRC.matchAll(/data-src="(https:\/\/wsrv\.nl\/\?url=[^"]+)"/g)].map((m) => m[1]);
+    ['Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Flugplatz Schupfart LSZI', 'Flughafen Grenchen LSZG', 'Passwang', 'Weissenstein']);
+  // Titel passen bei 320 px auf eine Zeile (Befund N3: «Basel Bäumlihof – Dinkelberg/Hochrheintal», 41 Zeichen, war
+  // abgeschnitten; die längsten übrigen, «Badenweiler – Schwarzwald-Westrand» und «Wegenstetten – FlueCam (Tafeljura)»,
+  // haben 34 Zeichen)
+  assert.ok(!titles.some((t) => /Hochrheintal/.test(t)), titles.join(', '));
+  titles.forEach((t) => assert.ok(t.length <= 34, t + ' (' + t.length + ' Zeichen)'));
+  // so liest scripts/update_cam_status.py die Adressen: das Muster SRC_PATTERN wird aus dem Skript gelesen, nicht nachgebaut
+  const pySrc = fs.readFileSync(path.join(ROOT, 'scripts', 'update_cam_status.py'), 'utf8');
+  const pm = /^SRC_PATTERN = re\.compile\(r'([^'\n]+)'\)$/m.exec(pySrc);
+  assert.ok(pm, 'SRC_PATTERN in scripts/update_cam_status.py nicht gefunden');
+  assert.ok(!/\(\?P<|\(\?[aiLmsux]|\\[AZ]/.test(pm[1]), 'Muster mit Python-eigener Syntax: ' + pm[1]);
+  const py = [...SRC.matchAll(new RegExp(pm[1], 'g'))].map((m) => m[1]);
   assert.deepEqual(py, srcs);
   assert.ok(!/data-locksrc|data-status-key/.test(SRC), 'keine Sperr- oder Statusschlüssel-Attribute');
   // Colmar braucht https:// in der inneren Adresse (Kamerabericht)

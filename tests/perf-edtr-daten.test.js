@@ -244,6 +244,25 @@ test('Pistenwahl an EDTR: 2–5° hinter quer ist Rückenwind (keine Rechnung), 
   assert.equal(rwy(run(wx(1013, 15, 12.6, 62)), '06').wind.kt, 12);
 });
 
+test('Windstill-Grenze 1 kt: 0,99 kt windstill (beide Pisten ohne Wind), 1,5 kt aus 242° auf Piste 24 mit 1 kt Gegenwind', () => {
+  // 0,99 kt: windstill, beide Pisten 255/443 m wie Fall A
+  let inp = wx(1013.25, 15, 0.99, 242);
+  let r = run(inp);
+  assert.deepEqual([r.mode, r.computedCount, core.CALM_BELOW_KT], ['calm', 2, 1]);
+  assert.deepEqual(meters(rwy(r, '06').takeoff), [255, 443]);
+  sameAsHand(r, inp);
+  // 1,5 kt aus 242°: Richtung zählt, 06 Rückenwind, 24 mit 1 kt: (231,345 − 5) · 1,10 = 248,9795 → 249 |
+  // (402,14 − 5) · 1,10 = 436,854 → 437; Landung (179,105 − 4) · 1,67 = 292,42535 → 293 | (388,105 − 4) · 1,67 = 641,45535 → 642
+  inp = wx(1013.25, 15, 1.5, 242);
+  r = run(inp);
+  assert.deepEqual([r.mode, r.computedCount, rwy(r, '06').computed, rwy(r, '24').wind.kt], ['dir', 1, false, 1]);
+  assert.deepEqual([q('231.345').sub(5).mul(q('1.1')).dec(), q('388.105').sub(4).mul(q('1.67')).dec()], ['248.9795', '641.45535']);
+  assert.deepEqual([meters(rwy(r, '24').takeoff), meters(rwy(r, '24').landing)], [[249, 437], [293, 642]]);
+  sameAsHand(r, inp);
+  // genau 1 kt ohne Richtung: nicht windstill, aber bis 3 kt ohne Richtung beide Pisten ohne Wind
+  assert.equal(run(wx(1013.25, 15, 1, null)).mode, 'nodir');
+});
+
 test('EDTR-Durchlauf: monoton in Temperatur, QNH, Gegenwind, Nässe und Gewicht; nie NaN, nie eine Ausnahme', () => {
   const vals = (r) => {
     const out = [];

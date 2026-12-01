@@ -281,6 +281,13 @@ function checkWorkflow(file, src, repo) {
       checkouts++;
       if (textOf(get(s.with, 'ref')) !== '${{ github.ref }}') p.push(label + ': checkout ohne ref: ${{ github.ref }}');
     }
+    // python-version als Zeichenkette in Anführungszeichen: ohne liest YAML «3.10» als Zahl 3.1
+    if (/^actions\/setup-python@/.test(s.uses)) {
+      const pv = get(s.with, 'python-version');
+      if (!pv || pv.kind !== 'scalar' || pv.style === 'plain' || !/^3\.\d+$/.test(pv.text)) {
+        p.push(label + ': python-version nicht als Zeichenkette in Anführungszeichen (z. B. \'3.11\')');
+      }
+    }
     if (s.run && s.run.kind === 'scalar') {
       if (s.run.style !== 'plain') p.push(label + ': run in Anführungszeichen – als Block-Scalar (run: |) schreiben');
       else if (/^[[\]{}*&!%@`,|>?'"-]/.test(s.run.raw)) p.push(label + ': run beginnt mit einem YAML-Sonderzeichen – als Block-Scalar (run: |) schreiben');
@@ -359,6 +366,32 @@ test('Leser erkennt die Struktur (Schritte, Skripte, Commit-Dateien) – die Pr�
     [{ message: '"METAR/TAF LFSB $(date -u \'+%Y-%m-%d %H:%M\') UTC"', files: ['data/metar_taf.json'] }]);
   assert.deepEqual(metar.steps.flatMap((s) => invokedScripts(s.body)), ['scripts/fetch_metar_taf.py', 'scripts/commit_and_push.sh']);
   assert.equal(textOf(get(get(metar.root, 'concurrency'), 'group')), 'metar-taf');
+});
+
+test('Repo-Dateien: CNAME genau «edtr.strowa.ch», .gitattributes hält alles auf LF und PNG binär', () => {
+  // GitHub Pages liest die eigene Domain aus CNAME: eine Zeile, LF am Schluss, sonst nichts
+  assert.equal(fs.readFileSync(path.join(ROOT, 'CNAME'), 'utf8'), 'edtr.strowa.ch\n');
+  const ga = fs.readFileSync(path.join(ROOT, '.gitattributes'), 'utf8');
+  assert.ok(!ga.includes('\r'), '.gitattributes mit CR');
+  const rules = ga.split('\n').filter((l) => l.trim() && !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
+  const attrs = (pat) => (rules.find((r) => r[0] === pat) || []).slice(1);
+  assert.deepEqual(attrs('*'), ['text=auto', 'eol=lf']);
+  ['*.sh', '*.py', '*.yml', '*.json', '*.js', '*.html', 'CNAME'].forEach((pat) => assert.deepEqual(attrs(pat), ['text', 'eol=lf'], pat));
+  assert.deepEqual(attrs('*.png'), ['binary']);
+  // keine Regel, die irgendwo CRLF verlangt
+  assert.ok(!/eol=crlf/.test(ga));
+});
+
+test('scripts/fetch_metar_taf.py: ICAO LFSB, Adressen mit LFSB, Zieldatei data/metar_taf.json', () => {
+  const py = fs.readFileSync(path.join(ROOT, 'scripts', 'fetch_metar_taf.py'), 'utf8');
+  assert.equal((py.match(/^ICAO = "([A-Z]{4})"$/m) || [])[1], 'LFSB');
+  ['API_METAR = "https://aviationweather.gov/api/data/metar?ids=LFSB&format=json"',
+    'API_TAF = "https://aviationweather.gov/api/data/taf?ids=LFSB&format=json"',
+    'TGFTP_METAR = "https://tgftp.nws.noaa.gov/data/observations/metar/stations/LFSB.TXT"',
+    'TGFTP_TAF = "https://tgftp.nws.noaa.gov/data/forecasts/taf/stations/LFSB.TXT"',
+    'OUT = ROOT / "data" / "metar_taf.json"'].forEach((s) => assert.ok(py.includes('\n' + s + '\n'), 'fehlt: ' + s));
+  // keine andere Station im Skript
+  assert.deepEqual([...new Set(py.match(/\b(?:LF|LS|ED)[A-Z]{2}\b/g))].sort(), ['EDTR', 'LFSB'], 'Stationen im Skript');
 });
 
 test('scripts/commit_and_push.sh ist byte-gleich mit der Vorlage (HST_01 und LSZK-Webcams, 01.12.2026)', () => {
@@ -526,7 +559,10 @@ test('Mutationen Status-Workflow: jede Regel schlägt an', () => {
     ['Skriptname falsch', mutate(cam, 'python scripts/update_cam_status.py', 'python scripts/update_cam_stat.py'),
       [/Skript fehlt: scripts\/update_cam_stat\.py/, /schreibt keines der aufgerufenen Skripte/]],
     ['Einrückung verrutscht', mutate(cam, '        run: python scripts/update_cam_status.py\n', '         run: python scripts/update_cam_status.py\n'),
-      [/Einrückung passt nicht zur Struktur/]]
+      [/Einrückung passt nicht zur Struktur/]],
+    ['python-version ohne Anführungszeichen', mutate(cam, "python-version: '3.11'", 'python-version: 3.11'), [/python-version nicht als Zeichenkette/]],
+    ['python-version 3.10 als Zahl', mutate(cam, "python-version: '3.11'", 'python-version: 3.10'), [/python-version nicht als Zeichenkette/]],
+    ['python-version fehlt', mutate(cam, "        with:\n          python-version: '3.11'\n", ''), [/python-version nicht als Zeichenkette/]]
   ];
   for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, diskRepo), patterns, label);
 });

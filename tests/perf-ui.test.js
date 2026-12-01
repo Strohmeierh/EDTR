@@ -64,7 +64,11 @@ function assertNoResult(html, label) {
   assert.ok(html.includes('class="perf-foot"'), (label || '') + ': Fusszeile fehlt');
 }
 const has = (html, s) => text(html).includes(s);
-const REMOTE_NOTE = '<div class="perf-hint">Wind gemessen in Möhlin, 10 km östlich – am Platz kann er abweichen.</div>';
+// Herkunft des Winds unter der Messwertzeile: mit angerechnetem Gegenwind in der Hinweisfarbe (perf-note, gelb), sonst
+// (windstill, ohne Richtung, quer) gedämpft (perf-hint)
+const REMOTE_TEXT = 'Wind gemessen in Möhlin, 10 km östlich – am Platz kann er abweichen.';
+const REMOTE_NOTE = '<div class="perf-note">' + REMOTE_TEXT + '</div>';
+const REMOTE_MUTED = '<div class="perf-hint">' + REMOTE_TEXT + '</div>';
 
 /* Tabellenausschnitte des Rechenwegs im Kurzformat «Kopf ‖ Spalten ‖ Zeile: Zellen ‖ …»; [x] = blaue Linie, *a/b* =
    Schnittpunkt (fett), ~ = leere blaue Zelle, ~a/b = Tabellenwert auf der blauen Linie, a/b = übriger Tabellenwert (oben
@@ -161,24 +165,27 @@ test('Schalter USE_REMOTE_WIND ausgeliefert true: Wind aus Möhlin angerechnet, 
   } finally {
     core.compute = orig;
   }
-  assert.deepEqual(spy, [[10, 240], [10, 240]], 'der Kern bekommt den Wind aus Möhlin');
+  // je renderParts zwei Rechnungen: mit dem Wind aus Möhlin und (Kippfall-Prüfung) ohne Wind
+  assert.deepEqual(spy, [[10, 240], [0, null], [10, 240], [0, null]], 'der Kern bekommt den Wind aus Möhlin');
   assert.equal(p.body, q.body);
   assert.equal(p.teaser, q.teaser);
   assert.equal(block(p.body, '06'), null, 'Rückenwindpiste nicht gezeigt');
-  assert.ok(has(block(p.body, '24'), 'Piste 24 · Gegenwind 9 kt Rollstrecke über 15 m verfügbar Start 205 m 393 m 575 m Landung 239 m 589 m 405 m'), text(p.body));
-  // woher der Wind stammt: Messwertzeile mit der Station, darunter immer der Hinweis (nicht nur im Rechenweg)
+  assert.ok(has(block(p.body, '24'), 'Piste 24 · Gegenwind 9 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 205 m 393 m 575 m Landung 239 m 589 m 405 m'), text(p.body));
+  // woher der Wind stammt: Messwertzeile mit der Station, darunter immer der Hinweis (nicht nur im Rechenweg), angerechnet
+  // in der Hinweisfarbe
   const meas = /<div class="perf-meas">(.*?)<\/div>/.exec(p.body);
   assert.equal(text(meas[1]).trim(), 'MeteoSchweiz Möhlin (10 km) 10:55 (vor 5 min): 15,0 °C · QNH 1013,3 hPa · Wind 240°/10,0 kt, Böen 16 kt · Druckhöhe 925 ft');
   assert.ok(p.body.includes('<div class="perf-meas">' + meas[1] + '</div>' + REMOTE_NOTE), 'Hinweis direkt unter der Messwertzeile');
   assert.ok(p.body.indexOf(REMOTE_NOTE) < p.body.indexOf('<details'), 'ausserhalb des Rechenwegs');
+  assert.ok(!p.body.includes(REMOTE_MUTED), 'nicht gedämpft');
   assert.ok(!has(p.body, 'nicht angerechnet') && !has(p.teaser, 'angerechnet'), 'kein «nicht angerechnet»');
-  // auch windstill, ohne Richtung und bei Wind quer: Hinweis zur Messung in Möhlin
+  // auch windstill, ohne Richtung und bei Wind quer: Hinweis zur Messung in Möhlin, gedämpft (kein Wind angerechnet)
   [wxMoe({ windKt: 0.6 }), wxMoe({ windDir: null, windKt: 2 }), wxMoe({ windDir: 152, windKt: 12 })].forEach((w) => {
-    assert.ok(parts(w).body.includes(REMOTE_NOTE), JSON.stringify(w));
+    const b = parts(w).body;
+    assert.ok(b.includes(REMOTE_MUTED) && !b.includes(REMOTE_NOTE), JSON.stringify(w));
   });
   // ohne Ergebnis kein Hinweis
-  assert.ok(!parts(wxMoe({ stale: true })).body.includes(REMOTE_NOTE));
-  assert.ok(!parts(wxMoe({ windDir: null, windKt: 6 })).body.includes(REMOTE_NOTE));
+  [wxMoe({ stale: true }), wxMoe({ windDir: null, windKt: 6 })].forEach((w) => assert.ok(!has(parts(w).body, REMOTE_TEXT), JSON.stringify(w)));
 });
 
 test('Schalter USE_REMOTE_WIND false: Kern ohne Wind, beide Pisten, Messwertzeile «(nicht angerechnet)», Hinweis, Kurzzeile und Rechenweg', () => {
@@ -199,7 +206,8 @@ test('Schalter USE_REMOTE_WIND false: Kern ohne Wind, beide Pisten, Messwertzeil
   const meas = /<div class="perf-meas">(.*?)<\/div>/.exec(p.body);
   assert.equal(text(meas[1]).trim(), 'MeteoSchweiz Möhlin (10 km) 10:55 (vor 5 min): 15,0 °C · QNH 1013,3 hPa · Wind 240°/10,0 kt, Böen 16 kt (nicht angerechnet) · Druckhöhe 925 ft');
   assert.ok(p.body.includes('<div class="perf-hint">Wind nur in Möhlin gemessen (10 km): nicht angerechnet, beide Pisten ohne Wind gerechnet. Mit Rückenwind länger.</div>'), p.body);
-  assert.ok(!p.body.includes(REMOTE_NOTE) && !has(p.body, 'Windstill'), 'kein Hinweis «gemessen in Möhlin» und nicht «windstill»');
+  assert.ok(!has(p.body, REMOTE_TEXT) && !has(p.body, 'Windstill'), 'kein Hinweis «gemessen in Möhlin» und nicht «windstill»');
+  assert.ok(!has(p.body, '(Möhlin)') && !has(p.body, 'Möhlin-Gegenwind') && !has(p.teaser, 'Möhlin'), 'keine Herkunft «Möhlin» am Gegenwind');
   assert.ok(has(details(p.body), 'Pisten 06 und 24 · Wind nicht angerechnet'), text(details(p.body)));
   assert.ok(!has(details(p.body), 'Gegenwind'), 'keine Gegenwindzeile im Rechenweg');
   assert.equal(text(p.teaser).replace(/ ,/g, ',').trim(), 'Tecnam P2008JC · Wind nicht angerechnet Rollstrecke: Start 255 m · Landung 300 m, über 15 m 649 m (länger als verfügbar)');
@@ -234,7 +242,8 @@ test('Nässe: nass bei Regen in Möhlin (Stundensumme oder Rate > 0); ohne Regen
   assert.deepEqual(ui.rainState(null), { rain: false, known: false, basis: null, mm: null, mmH: null });
   assert.deepEqual(ui.rainState({ rain1hMm: 0.4, rainMmH: 0 }), { rain: true, known: true, basis: 'hour', mm: 0.4, mmH: 0 });
   assert.deepEqual(ui.rainState({ rain1hMm: null, rainMmH: 1.2 }), { rain: true, known: true, basis: 'rate', mm: null, mmH: 1.2 });
-  // Karte: Rechnung mit runwayWet wie die Nässe
+  // Karte: Rechnung mit runwayWet wie die Nässe (je zwei Rechnungen: mit Wind und ohne Wind für die Kippfall-Prüfung,
+  // beide mit derselben Nässe)
   const spy = [];
   const orig = core.compute;
   try {
@@ -243,7 +252,7 @@ test('Nässe: nass bei Regen in Möhlin (Stundensumme oder Rate > 0); ohne Regen
   } finally {
     core.compute = orig;
   }
-  assert.deepEqual(spy, [false, true, true, false, false]);
+  assert.deepEqual(spy, [false, false, true, true, true, true, false, false, false, false]);
 });
 
 test('Pistenzustand-Texte: trocken gedämpft, nass im gelben Kasten mit der Folge, Regenwert fehlt in der Hinweisfarbe; Zahlen gleich', () => {
@@ -252,7 +261,7 @@ test('Pistenzustand-Texte: trocken gedämpft, nass im gelben Kasten mit der Folg
   let html = render(wxMoe(), { detailsOpen: true });
   let cond = /<div class="perf-cond">([^<]*)<\/div>/.exec(html);
   assert.equal(text(cond[1]), 'Trocken gerechnet (Möhlin: kein Regen in der letzten Stunde). ' + RESERVE);
-  assert.ok(!html.includes('perf-warn') && !html.includes('class="perf-note"'));
+  assert.ok(!html.includes('perf-warn') && !has(html, 'Regenwert fehlt'));
   assert.ok(has(html, '15,0 °C · trocken'));
   // trocken nur aus der Rate (Stundensumme fehlt)
   html = render(wxMoe({ rain1hMm: null, rainMmH: 0 }));
@@ -300,17 +309,42 @@ test('Referenzfall: Zahlen wie die Handrechnung, nur Piste 24, Unterzeile, Einga
   assert.equal(text(m[1]).trim(), 'D-ENNX · max. 650 kg');
   assert.ok(html.endsWith('<div class="perf-foot">' + ui.TEXT.advice + '</div>'), 'Pflichthinweis am Schluss');
   assert.ok(has(html, 'Eingerechnet nach AFM: Faktor für Abweichungen im Betrieb – Start × 1,10 (NOTE, MT5-7), Landung × 1,67 (NOTE, MT5-14).'), text(html));
-  assert.ok(has(html, 'Eingaben: 650 kg, Landung 650 kg · Druckhöhe 925 ft = 282 m (QNH 1013,3, Platz 925 ft) · 15,0 °C · trocken'), text(html));
+  // Druckhöhe nur in ft: die Tabellen des P2008 lesen sie in ft (Höhen in Fuss, Befund N1)
+  assert.ok(has(html, 'Eingaben: 650 kg, Landung 650 kg · Druckhöhe 925 ft (QNH 1013,3, Platz 925 ft) · 15,0 °C · trocken'), text(html));
+  assert.ok(!/Druckhöhe [\d.]+ ft = /.test(text(html)), 'keine Druckhöhe in m');
   assert.ok(has(html, 'AFM: Klappen T/O beim Start und LAND bei der Landung, Geschwindigkeiten nach AFM'));
   assert.ok(has(html, 'Piste 24 (242°) · Gegenwind 9,99 kt → 9 kt'), text(details(html)));
   assert.ok(!has(html, 'Gras +') && !has(html, 'Maximales Abfluggewicht') && !has(html, ' lb)'), 'kein Graszuschlag, keine Kopfzeile');
   // Piste 06 bei Wind aus 062° / 10 kt: 10 kt Gegenwind (Handrechnung: (231,345 − 50) · 1,10 = 199,4795; (402,14 − 50) · 1,10 =
   // 387,354; Landung (179,105 − 40) · 1,67 = 232,30535; (388,105 − 40) · 1,67 = 581,33535)
-  const h06 = render(wxMoe({ windDir: 62 }));
+  const h06 = render(wxMoe({ windDir: 62 }), { detailsOpen: true });
   assert.equal(block(h06, '24'), null);
-  assert.ok(has(block(h06, '06'), 'Piste 06 · Gegenwind 10 kt Rollstrecke über 15 m verfügbar Start 200 m 388 m 510 m Landung 233 m 582 m 405 m'), text(h06));
+  assert.ok(has(block(h06, '06'), 'Piste 06 · Gegenwind 10 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 200 m 388 m 510 m Landung 233 m 582 m 405 m'), text(h06));
   const ex = H.run({ tempC: 15, qnhHpa: 1013.25, windKt: 10, windDir: 62 }).runways[0];
   assert.deepEqual([ex.takeoff.m, ex.landing.m], [[200, 388], [233, 582]]);
+  // Richtungen dreistellig (Befund N5): Messwertzeile «062°/10,0 kt», Rechenweg «Piste 06 (062°)»
+  assert.ok(has(h06, 'Wind 062°/10,0 kt') && has(details(h06), 'Piste 06 (062°) · Gegenwind 10,00 kt → 10 kt'), text(h06));
+  assert.ok(has(render(wxMoe({ windDir: 5, windKt: 2 })), 'Wind 005°/2,0 kt') && has(render(wxMoe({ windDir: 360, windKt: 0.5 })), 'Wind 360°/0,5 kt'));
+});
+
+test('Druckhöhe in m im Rechenweg nur, wenn eine Tabelle des Musters die Druckhöhe in m liest (Testmuster Schema 3)', () => {
+  // P2008 mit Druckhöhenachse in m (Schema 3, E1): 0 … 3.048 m statt 0 … 10.000 ft, sonst gleich
+  const ac = clone(P2008);
+  ac.schema = 3;
+  const mAxis = (t) => { t.axes[0].unit = 'm'; t.axes[0].values = [0, 305, 610, 914, 1219, 1524, 1829, 2134, 2438, 2743, 3048]; };
+  mAxis(ac.charts.takeoff.table);
+  ac.charts.takeoff.lowerWeights.forEach((e) => mAxis(e.table));
+  mAxis(ac.charts.landing.table);
+  assert.deepEqual(core.validateAircraft(ac), { ok: true, errors: [] });
+  // 925 ft × 0,3048 = 281,94 → 282 m
+  assert.ok(has(details(render(wxMoe(), { aircraft: ac, detailsOpen: true })), 'Druckhöhe 925 ft = 282 m (QNH 1013,3, Platz 925 ft)'));
+  // nur die Landung in m: ebenfalls
+  const land = clone(P2008);
+  land.schema = 3;
+  mAxis(land.charts.landing.table);
+  assert.ok(has(details(render(wxMoe(), { aircraft: land, detailsOpen: true })), 'Druckhöhe 925 ft = 282 m'));
+  // alle in ft (P2008): ohne m
+  assert.ok(!has(details(render(wxMoe(), { detailsOpen: true })), '925 ft = '));
 });
 
 test('Rechenweg P2008: Ausschnitt wie im AFM, Gegenwind −5 m bzw. −4 m je kt, Faktor 1,10 bzw. 1,67, Lesehilfe', () => {
@@ -443,8 +477,8 @@ test('Pistenwahl (Wind angerechnet): windstill, ohne Richtung, quer – beide Pi
   html = render(wxMoe({ windDir: 332, windKt: 12 }), { detailsOpen: true });
   assert.ok(has(html, 'Wind quer: beide Pisten ohne Wind gerechnet, mit Rückenwind länger.') && block(html, '06') && block(html, '24'));
   assert.ok(has(html, 'Pisten 06 und 24 · Wind quer'));
-  // Möhlin-Hinweis bleibt
-  assert.ok(html.includes(REMOTE_NOTE));
+  // Möhlin-Hinweis bleibt, gedämpft (kein Gegenwind angerechnet), und kein «(Möhlin)» am Gegenwind
+  assert.ok(html.includes(REMOTE_MUTED) && !html.includes(REMOTE_NOTE) && !has(html, '(Möhlin)'));
 });
 
 test('Zustände ohne Wert: Laden, Datenfehler, alte Messwerte, Messzeit in der Zukunft; Text, Unterzeile, Pflichthinweis', () => {
@@ -491,7 +525,7 @@ test('Formate deutsch wie die Seite: Tausenderpunkt (eine Stelle: THOUSANDS_SEP)
   assert.equal(ui.fmtKt2(9.9939), '9,99');
   // QNH ohne Tausendertrenner, Druckhöhe mit
   const t = text(render(wxMoe({ qnhHpa: 1000 }), { detailsOpen: true }));
-  assert.ok(t.includes('QNH 1000,0 hPa') && t.includes('Druckhöhe 1.289 ft = 393 m (QNH 1000,0, Platz 925 ft)'), t);
+  assert.ok(t.includes('QNH 1000,0 hPa') && t.includes('Druckhöhe 1.289 ft (QNH 1000,0, Platz 925 ft)'), t);
   // alle Tausendertrenner der Anzeige laufen über thousands(): im Code steht der Trenner nur in THOUSANDS_SEP
   const src = fs.readFileSync(path.join(ROOT, 'perf', 'perf-ui.js'), 'utf8');
   assert.equal((src.match(/var THOUSANDS_SEP = '\.';/g) || []).length, 1);
@@ -761,7 +795,7 @@ function evilWx() {
   Object.defineProperty(evil, 'tempC', { enumerable: true, get() { throw new Error('kaputt'); } });
   return evil;
 }
-const REF_TEASER = 'Tecnam P2008JC · Piste 24 Rollstrecke: Start 205 m · Landung 239 m, über 15 m 589 m';
+const REF_TEASER = 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m · Landung 239 m, über 15 m 589 m';
 
 test('boot: Box versteckt bis zum ersten update, dann sofort Zahlen; window.EdtrPerf; nur die drei Datendateien geladen', async (t) => {
   const env = startBrowser(t);
@@ -778,7 +812,7 @@ test('boot: Box versteckt bis zum ersten update, dann sofort Zahlen; window.Edtr
   assert.equal(env.box.style.display, 'block');
   await settle();
   assert.ok(shown(env).includes('Start 205 m 393 m 575 m'), shown(env));
-  assert.ok(shown(env).includes('Wind gemessen in Möhlin, 10 km östlich – am Platz kann er abweichen.'));
+  assert.ok(env.body.innerHTML.includes(REMOTE_NOTE), 'Hinweis in der Hinweisfarbe');
   assert.equal(teaserText(env), REF_TEASER);
   assert.deepEqual(env.timeouts, [], 'kein Warten auf einen Flugplatzstatus');
   assert.ok(!env.fetchUrls.some((u) => u.startsWith('data/')), env.fetchUrls.join(' '));
@@ -891,7 +925,7 @@ test('boot: Gewichtsfeld beim P2008 – Höchstgewicht im Feld, Tippen rechnet n
   const tm = env.timeouts[env.timeouts.length - 1];
   assert.equal(tm.ms, ui.MASS_DEBOUNCE_MS);
   tm.fn();
-  assert.equal(teaserText(env), 'Tecnam P2008JC · 620 kg · Piste 24 Rollstrecke: Start 179 m · Landung 239 m, über 15 m 589 m');
+  assert.equal(teaserText(env), 'Tecnam P2008JC · 620 kg · Piste 24 · Wind Möhlin Rollstrecke: Start 179 m · Landung 239 m, über 15 m 589 m');
   // ungültig: Fehlertext am Feld, keine Zahlen
   el.typed('62.0');
   env.mass.listeners.change({ target: el });
