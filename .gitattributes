@@ -1,0 +1,10 @@
+# Everything LF: the workflows run on Linux runners, and the tests compare bytes
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+CNAME text eol=lf
+*.png binary

@@ -1,0 +1,28 @@
+name: METAR und TAF LFSB aktualisieren
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metar-taf
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: METAR und TAF Basel holen
+        run: python3 scripts/fetch_metar_taf.py
+
+      - name: Commit und Push
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/commit_and_push.sh "METAR/TAF LFSB $(date -u '+%Y-%m-%d %H:%M') UTC" data/metar_taf.json

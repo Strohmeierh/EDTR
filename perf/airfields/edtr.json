@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "icao": "EDTR",
+  "name": "Herten-Rheinfelden",
+  "source": {
+    "title": "AIP VFR Deutschland, Flugplatzkarte und Sichtflugkarte EDTR",
+    "edition": "13 NOV 2025",
+    "transcribed": "2026-12-01, am Seitenbild abgelesen",
+    "lengthsRef": "TORA und LDA laut Flugplatzkarte"
+  },
+  "elevation": { "value": 925, "unit": "ft" },
+  "arp": "47°33,60'N 007°44,90'E",
+  "variation": "4° E",
+  "dimensions": "730 x 30 m",
+  "strength": "2000 kg MPW",
+  "runways": [
+    { "id": "06", "bearingTrue": 62, "bearingMag": 58, "surface": "grass", "takeoffAvailable": { "value": 510, "unit": "m" }, "landingAvailable": { "value": 405, "unit": "m" } },
+    { "id": "24", "bearingTrue": 242, "bearingMag": 238, "surface": "grass", "takeoffAvailable": { "value": 575, "unit": "m" }, "landingAvailable": { "value": 405, "unit": "m" } }
+  ],
+  "remarks": ["Kein Start und keine Landung von Motorflugzeugen, wenn die Warnblinkleuchte der Winde in Betrieb ist (Karte)."]
+}

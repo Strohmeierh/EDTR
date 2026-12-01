@@ -1,0 +1,34 @@
+name: Update cam status
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cam-status
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      # ref: the branch head when the job STARTS (not the commit from dispatch time)
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Refresh cam status
+        run: python scripts/update_cam_status.py
+
+      - name: Commit status files if changed
+        run: |
+          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json
