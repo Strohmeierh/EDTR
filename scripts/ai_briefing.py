@@ -126,17 +126,17 @@ Eigenheiten: Tiefer Horizont mit wenig Fernsicht. Zeitstempel im Bild. Läuft au
     {"title": "Pratteln – Blick zum Dinkelberg", "region": "hochrhein", "wsrv": "cx=0&cy=0&cw=800&ch=450&precrop",
      "vorlaeufig": True, "desc": """\
 Pratteln (Basel-Landschaft), Roundshot-Panoramakamera, rund 6 km südwestlich von EDTR jenseits des Rheins. Das Bild ist der Ausschnitt der Seite aus dem Panorama, laut Kamerabericht Nord bis Nordost mit dem Südhang des Dinkelbergs Richtung Grenzach-Wyhlen und Herten (abgeleitet aus dem Chrischona-Turm am rechten Bildrand, nicht nachgemessen).
-Taugt für: Nebel und Hochnebel im Hochrheintal zwischen Basel und Rheinfelden, Wolkenbasis am Dinkelberg (Kuppen bis ~1750 ft), Bewölkung und Sicht.
+Taugt für: Sicht, Bewölkung, Nebel und Hochnebel im Nahbereich; Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung.
 Eigenheiten: Kein Zeitstempel. Update alle 10 min, nachts Pause; dunkel = keine Information."""},
     {"title": "Basel Bäumlihof – Dinkelberg", "region": "hochrhein", "wsrv": "cx=500&cy=0&cw=800&ch=450&precrop",
      "vorlaeufig": True, "desc": """\
 Basel-Bäumlihof (Kleinbasel, an der Grenze zu Riehen), Roundshot-Panoramakamera, rund 9 km westlich von EDTR. Das Bild ist der Ausschnitt der Seite aus dem Panorama, laut Kamerabericht Ost bis Südost (am Mittagsbild bestimmt): der Dinkelberg mit dem Chrischona-Turm, rechts der Abbruch beim Hornfelsen und die Öffnung des Hochrheintals Richtung Herten.
-Taugt für: Nebel und Hochnebel im Hochrheintal Richtung EDTR, Wolkenbasis am Dinkelberg (Kuppen bis ~1750 ft), Bewölkung und Sicht.
+Taugt für: Sicht, Bewölkung, Nebel und Hochnebel im Nahbereich; Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung.
 Eigenheiten: Kein Zeitstempel. Nachts Pause; dunkel = keine Information."""},
     {"title": "Endenburg – Wiesental/Dinkelberg", "region": "hochrhein", "wsrv": "w=960&h=960&fit=inside", "vorlaeufig": True,
      "desc": """\
 Endenburg (Gemeinde Steinen) am Südrand des Schwarzwalds, Kamera auf rund 2060 ft (Angabe des Betreibers), rund 13 km nördlich von EDTR. Laut Kamerabericht Blick nach Süden über das Wiesental und den Dinkelberg Richtung Jura (Tagesbild; Betreiberangabe: Wiesental, Schweizer Jura, Alpen).
-Taugt für: Nebel und Hochnebel im Wiesental und über dem Hochrhein (Obergrenze im Vergleich zum Dinkelberg mit Kuppen bis ~1750 ft und zur Kamera auf ~2060 ft), Bewölkung, Niederschlag, Fernsicht.
+Taugt für: Sicht, Bewölkung, Nebel und Hochnebel im Nahbereich, Niederschlag; Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung.
 Eigenheiten: Zeitstempel im Bild. Nachts dunkel = keine Information."""},
     {"title": "Flugplatz Schupfart LSZI", "region": "hochrhein", "wsrv": "cx=520&cy=0&cw=1380&ch=450&precrop", "desc": """\
 Flugplatz Fricktal-Schupfart (LSZI, 1790 ft) auf dem Tafeljura südlich des Hochrheins, 17 km OSO von EDTR. Roundshot-Kamera auf dem Flugplatzgebäude (1810 ft). Das Bild ist ein Ausschnitt des 360°-Panoramas: 144° von WNW über N bis ONO, Azimut ≈ 289° + 1,44° × x % der Bildbreite (aus dem Sonnenstand bestimmt, ±2°); N bei 50 %. Horizont bei ~53 % der Bildhöhe. Die Richtung zu EDTR (289°, 17 km) liegt am linken Bildrand; der Platz selbst liegt verdeckt im Rheintal (rechnerisch).
@@ -211,7 +211,7 @@ Grundsätze
 - Messwerte vor Bild: Wind, Böen, Temperatur, Taupunkt, Druck und Niederschlag stammen von den Messstationen. Die Bilder nutzt du für das, was nur sie zeigen: Bewölkung, Wolkenbasis und Untergrenze, Sicht, Nebel und Hochnebel, Schneegrenze, Niederschlag in der Ferne und den Zustand der Piste.
 - Wind: Stehen bei den Messwerten Meldungen der Wetterstation der LSG Südwest am Platz, ist der Wind am Platz gemessen (Momentanwerte, etwa alle 5 Minuten abgerufen). Nenne ihn dann ohne Stationsangabe, zum Beispiel «Wind 250°/8 kt, Böe 14 kt». Nur wenn statt der Platzstation die Station Möhlin bei den Messwerten steht (Ersatz), gilt: Möhlin misst 10 km östlich des Platzes, am Platz können Wind und Böen abweichen; nenne den Wind dann immer mit der Station, zum Beispiel «Wind (Möhlin) 250°/8 kt, Böen 14 kt». Die Zeile «Piste 06/24» ist vom Programm aus diesen Messwerten gerechnet und verbindlich: Übernimm Piste, Gegenwind und Seitenwind mit der Seite (von links oder von rechts) genau so und rechne nichts neu, zum Beispiel «Piste 24: Gegenwind mindestens 7 kt, Seitenwind bis 4 kt von links». Steht dort «Wind unstet» oder «keine Piste mit durchgehendem Gegenwind», nennst du keine Piste mit Gegenwind. Steht bei den Messwerten «Ersatzquelle MeteoSchweiz Basel/Binningen», gilt dasselbe wie für Möhlin mit «(Basel/Binningen)». Fehlt ein Windwert, leitest du den Wind aus dem METAR Basel-Mulhouse ab und nennst ihn als Schätzung, zum Beispiel «Wind geschätzt 240°/5 kt (METAR Basel)».
 - Temperatur, Taupunkt und Spreizung am Platz nimmst du von der Wetterstation am Platz; fehlt sie, von der DWD-Station Rheinfelden (1,8 km östlich, auf Platzhöhe), solange ihre Messung höchstens 60 min alt ist, sonst von Möhlin.
-- Höhen sind immer Höhen in Fuss über Meer und tragen immer den Zusatz «ft MSL», zum Beispiel «Basis 3.500 ft MSL» oder «Höhen ca. 4.600 ft MSL». Schreibe nie eine Höhe in Metern, auch nicht in Klammern. Das gilt für jeden Text, auch für die Regionen- und Kamerasätze; nicht so: «Basis um 1.100 m» oder «Höhen ab 4.300 ft in Wolken». Bei der Wolkenbasis über dem Platz nennst du zusätzlich die Höhe über dem Platz (EDTR liegt auf 925 ft MSL), zum Beispiel «Basis 3.500 ft MSL (rund 2.600 ft über Platz)»; in himmel.wolkenbasis_ft steht nur der MSL-Wert. Die Wolkenbasis leitest du aus Landmarken mit bekannter Höhe ab (siehe Kamerabeschreibungen), mit METAR und TAF als Gegencheck: Wolkenhöhen in METAR und TAF sind Fuss über dem jeweiligen Flugplatz, also Basis MSL = Platzhöhe + Wert (Basel-Mulhouse 885 ft, Zürich-Kloten 1.416 ft, Grenchen 1.411 ft, Bern-Belp 1.674 ft MSL). Basel-Mulhouse liegt nur 40 ft tiefer als EDTR: Eine Schicht 2400 ft über Basel liegt rund 2.350 ft über dem Platz. Die Spreizung Temperatur minus Taupunkt ergibt eine grobe Kumulusbasis: Stationshöhe + 400 ft pro Grad.
+- Höhen sind immer Höhen in Fuss über Meer und tragen immer den Zusatz «ft MSL», zum Beispiel «Basis 3.500 ft MSL» oder «Höhen ca. 4.600 ft MSL». Schreibe nie eine Höhe in Metern, auch nicht in Klammern. Das gilt für jeden Text, auch für die Regionen- und Kamerasätze; nicht so: «Basis um 1.100 m» oder «Höhen ab 4.300 ft in Wolken». Bei der Wolkenbasis über dem Platz nennst du zusätzlich die Höhe über dem Platz (EDTR liegt auf 925 ft MSL), zum Beispiel «Basis 3.500 ft MSL (rund 2.600 ft über Platz)»; in himmel.wolkenbasis_ft steht nur der MSL-Wert. Die Wolkenbasis leitest du aus Landmarken mit bekannter Höhe ab (siehe Kamerabeschreibungen), mit METAR und TAF als Gegencheck: Wolkenhöhen in METAR und TAF sind Fuss über dem jeweiligen Flugplatz, also Basis MSL = Platzhöhe + Wert (Basel-Mulhouse 885 ft, Zürich-Kloten 1.416 ft, Grenchen 1.411 ft, Bern-Belp 1.674 ft MSL). Basel-Mulhouse liegt nur 40 ft tiefer als EDTR: Eine Schicht 2.400 ft über Basel liegt rund 2.350 ft über dem Platz. Die Spreizung Temperatur minus Taupunkt ergibt eine grobe Kumulusbasis: Stationshöhe + 400 ft pro Grad.
 - briefing.lage bewertet das Flugwetter für Sichtflug am Platz und in der Umgebung: Sicht, Wolkenbasis und Untergrenze, Bewölkung, Wind, Seitenwind und Böen, Niederschlag. "schlecht" heisst nicht fliegbar (die Seite zeigt «Nicht fliegbar»): Sichtflug am Platz ist derzeit nicht möglich, zum Beispiel weil der Platz im Nebel oder unter einer tiefen Wolkendecke liegt oder die Sicht stark eingeschränkt ist. Bei einer Regenwahrscheinlichkeit von 50 % oder mehr in den nächsten 3 Stunden ist die Lage höchstens "maessig", auch bei guter Sicht und hoher Basis. Steht bei den Messwerten eine «Obergrenze für briefing.lage», gilt sie.
 - himmel.sicht_km ist die Distanz der fernsten Landmarke, die auf einem brauchbaren Bild vom Platz oder vom Hochrhein klar und mit Konturen erkennbar ist (Distanz gemäss Kamerabeschreibung, ab Kamerastandort). Schätze nicht darüber hinaus. Die Sichtweite in briefing.text ist genau dieselbe Zahl, zum Beispiel «Sicht 30 km (Belchen)». Ist keine Landmarke beurteilbar, setze null und nenne keine Zahl; die Sicht aus dem METAR Basel-Mulhouse darfst du dann mit Quelle nennen, zum Beispiel «Sicht Basel 7 km».
 - Ehrlich bei Unsicherheit: Lässt sich etwas aus den Daten nicht sicher bestimmen, setze null bzw. "unbekannt" und erfinde nichts. Gegenlicht, Dunst über der Rheinebene, Schatten und Spiegelungen sind keine Wolken.
@@ -514,16 +514,18 @@ def slot_start(label, now: datetime):
 
 # ── Key lock (EDTR, 02.12.2026) ──────────────────────────────────────────────
 # The check step of the workflow gets KI_KEY_SET = "true" or "false": only whether the repo secret ANTHROPIC_API_KEY is
-# set, never the key itself. With "false" no attempt is reserved, booked or started: briefing_due() says "not due" with
-# KEY_LOCK_REASON (--check prints due=false and logs the reason, data/ai_status.json stays untouched). Without the
-# variable (local run, tests, every other step) nothing changes. briefing_due() above is a verbatim block of HST_01, so
-# the lock wraps it here instead of changing it.
+# set, never the key itself. Unless it is exactly "true" (also when empty or spelled differently, review of 02.12.2026)
+# no attempt is reserved, booked or started: briefing_due() says "not due" with KEY_LOCK_REASON (--check prints
+# due=false and logs the reason, data/ai_status.json stays untouched). Without the variable (local run, tests, every
+# other step) nothing changes. briefing_due() above is a verbatim block of HST_01, so the lock wraps it here instead of
+# changing it.
 KEY_LOCK_REASON = "kein API-Schlüssel hinterlegt: kein Versuch"
 
 
 def key_missing() -> bool:
-    """True if the workflow says that the secret ANTHROPIC_API_KEY is not set (KI_KEY_SET exactly "false")."""
-    return os.environ.get("KI_KEY_SET") == "false"
+    """True if the workflow sets KI_KEY_SET (even empty) to anything but exactly "true"; False without the variable."""
+    value = os.environ.get("KI_KEY_SET")
+    return value is not None and value != "true"
 
 
 def with_key_lock(due_fn):
@@ -978,11 +980,41 @@ def _platz_wind(r: dict) -> str:
     return f"{when} {_deg(r['dir_deg'])}/{_half_up(r['wind_kt'])} kt"
 
 
+PLATZ_LOCK_KT = 3.0          # reports up to this strength never lock a runway (as on the page, perf/perf-ui.js)
+PLATZ_LOCK_TAIL_KT = 1.0     # a stronger report locks a runway from this tailwind component on
+
+
+def platz_locked(window: list) -> set:
+    """Runways locked as on the page (perf/perf-ui.js, review of 02.12.2026, finding M1): a report of the window over
+    PLATZ_LOCK_KT with a tailwind component of at least PLATZ_LOCK_TAIL_KT on a runway locks it; so does the largest
+    strength of the window with the 10-min direction of the newest report (if that strength is over PLATZ_LOCK_KT). A
+    report over PLATZ_LOCK_KT without direction locks every runway. Reports up to PLATZ_LOCK_KT and gusts never lock.
+    window: newest first."""
+    strong = [r for r in window if r["wind_kt"] > PLATZ_LOCK_KT]
+    if not strong:
+        return set()
+    if any(r["dir_deg"] is None for r in strong):
+        return {rwy for rwy, _ in RUNWAYS}
+    cands = [(r["wind_kt"], r["dir_deg"]) for r in strong]
+    if window[0]["dir10_deg"] is not None:
+        cands.append((max(r["wind_kt"] for r in window), window[0]["dir10_deg"]))
+    return {rwy for rwy, hdg in RUNWAYS
+            if any(-wind_components(d, kt, hdg)[0] >= PLATZ_LOCK_TAIL_KT - 1e-9 for kt, d in cands)}
+
+
+def _ceil_kt(x: float) -> int:
+    """Rounded up to whole kt (on the safe side); 1e-9 only against floating-point remainders."""
+    return int(math.ceil(x - 1e-9))
+
+
 def platz_piste_text(window: list) -> str:
     """Binding runway wind line from the reports of the window (computed here, the model must not compute it again).
     The runway with headwind of at least 1 kt in every report gets the smallest headwind (rounded down) and the largest
     crosswind with its side; the highest gust of the window gives the crosswind from the least favourable direction of the
-    window. A report under 1 kt counts as calm (no headwind); a sign change means no runway with headwind throughout."""
+    window. A report under 1 kt counts as calm (no headwind); a sign change means no runway with headwind throughout.
+    Runways locked like on the page (platz_locked) are never named with headwind; with every runway locked the line says
+    «Wind über 3 kt aus wechselnden Richtungen». Without a runway with headwind throughout the gust crosswind is rounded up
+    (review of 02.12.2026, K3)."""
     head = f"{RWY_TEXT}, vom Programm aus den Meldungen am Platz gerechnet (verbindlich)"
     n = len(window)
     one = "Einzelwert, " if n == 1 else ""
@@ -994,8 +1026,10 @@ def platz_piste_text(window: list) -> str:
     windy = [r for r in window if r["wind_kt"] >= 1]
     along = [wind_components(r["dir_deg"], r["wind_kt"], hdg_a)[0] if r["wind_kt"] >= 1 else 0.0 for r in window]
     cross = max(abs(wind_components(r["dir_deg"], r["wind_kt"], hdg_a)[1]) for r in windy)
-    if all(h >= 1 for h in along) or all(h <= -1 for h in along):
-        rwy, hdg = (rwy_a, hdg_a) if along[0] > 0 else (rwy_b, hdg_b)
+    locked = platz_locked(window)
+    rwy, hdg = (rwy_a, hdg_a) if along[0] > 0 else (rwy_b, hdg_b)
+    # a runway with headwind in every report is locked only together with the other one (by the 10-min direction)
+    if (all(h >= 1 for h in along) or all(h <= -1 for h in along)) and rwy not in locked:
         comps = [wind_components(r["dir_deg"], r["wind_kt"], hdg) for r in window]
         hmin = int(math.floor(min(h for h, _ in comps) + 1e-9))
         big = max(comps, key=lambda c: abs(c[1]))[1]
@@ -1015,11 +1049,20 @@ def platz_piste_text(window: list) -> str:
                 txt += f", mit der höchsten Böe ({_half_up(g)} kt) Seitenwind bis {z} kt"
         return txt + "."
     y = _half_up(cross)
+    side = (f"Seitenwind {y} kt" if n == 1 else f"Seitenwind bis {y} kt") if y else "kein Seitenwind"
+    gusts = [r["gust_kt"] for r in window if r["gust_kt"] is not None]
+    if gusts:
+        g = max(gusts)
+        z = _ceil_kt(g * max(abs(math.sin(math.radians(r["dir_deg"] - hdg_a))) for r in windy))
+        if z > y:
+            side += f", mit der höchsten Böe ({_half_up(g)} kt) " + (f"bis {z} kt" if y else f"Seitenwind bis {z} kt")
+    if len(locked) == len(RUNWAYS):
+        return f"{head}: {one}Wind über 3 kt aus wechselnden Richtungen, keine Piste mit durchgehendem Gegenwind; {side}."
     if any(h >= 1 for h in along) and any(h <= -1 for h in along):
-        return f"{head}: Wind unstet, keine Piste mit durchgehendem Gegenwind; Seitenwind bis {y} kt."
+        return f"{head}: Wind unstet, keine Piste mit durchgehendem Gegenwind; {side}."
     if n == 1:
-        return f"{head}: Einzelwert, kein Gegenwind von mindestens 1 kt; Seitenwind {y} kt."
-    return f"{head}: keine Piste mit durchgehendem Gegenwind von mindestens 1 kt; Seitenwind bis {y} kt."
+        return f"{head}: Einzelwert, kein Gegenwind von mindestens 1 kt; {side}."
+    return f"{head}: keine Piste mit durchgehendem Gegenwind von mindestens 1 kt; {side}."
 
 
 def platz_text(raw, rows, now: datetime) -> str:

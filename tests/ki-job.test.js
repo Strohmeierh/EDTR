@@ -221,6 +221,57 @@ test('keine Thermik ausser in den wörtlichen Blöcken und der Aufräumzeile; Pr
   assert.ok(!/\d\s?m\s?(?:MSL|über|\))/.test(camsBody), (camsBody.match(/.{30}\d\s?m\s?(?:MSL|über|\)).{5}/) || [''])[0]);
 });
 
+// Wert einer Konstante auf Modulebene (ohne Kommentar); genau eine Zuweisung im ganzen Skript
+function konst(name) {
+  const all = [...PY.matchAll(new RegExp('^\\s*' + name + ' = ', 'gm'))];
+  assert.equal(all.length, 1, name + ': nicht genau eine Zuweisung');
+  return new RegExp('^' + name + ' = (.+?)(?:\\s+#.*)?$', 'm').exec(PY)[1].trim();
+}
+// Rumpf einer Funktion auf Modulebene (ohne Docstring-Zeilen)
+function rumpf(sig) {
+  const a = PY.indexOf('\ndef ' + sig);
+  assert.ok(a >= 0 && PY.indexOf('\ndef ' + sig, a + 1) < 0, sig);
+  const body = PY.slice(PY.indexOf('\n', a + 1) + 1, PY.indexOf('\n\n\n', a));
+  return body.split('\n').filter((l) => !/^\s*"""/.test(l)).join('\n');
+}
+
+test('Konstanten wie die EDSF-Vorlage bzw. die Vorgaben, Schlüssel-Sperre im Wortlaut (K1/K2 der Prüfung vom 02.12.2026)', () => {
+  // Werte der Vorlage HST_01 scripts/ai_briefing.py (01.12.2026, einmal abgelesen; gelesen wird die Vorlage nicht):
+  // Modell, Aufwand, Tokenbudget, Versuche je Tag, Reserve, Ausweich-Beta, Preise; Monatsdeckel 40 USD laut Benutzer
+  assert.deepEqual(['MODEL', 'BRIEFING_EFFORT', 'MAX_TOKENS', 'MAX_ATTEMPTS_PER_DAY', 'RESERVE_USD', 'FALLBACK_BETA', 'PRICE_OPUS_5_5',
+    'MONTHLY_BUDGET_USD'].map(konst),
+  ['"claude-opus-5-5"', '"medium"', '24000', '3', '0.40', '"server-side-fallback-2026-07-01"', '(4.0, 20.0, 5.0, 0.2)', '40.0']);
+  // Sperre: greift, sobald KI_KEY_SET gesetzt und nicht genau "true" ist (auch leer); ohne Variable nie
+  assert.equal(rumpf('key_missing() -> bool:'), '    value = os.environ.get("KI_KEY_SET")\n    return value is not None and value != "true"');
+  assert.equal(rumpf('with_key_lock(due_fn):'), '    def due(prev: dict, now: datetime):\n        if key_missing():\n' +
+    '            return False, KEY_LOCK_REASON, None\n        return due_fn(prev, now)\n    due.__doc__ = due_fn.__doc__\n    return due');
+  assert.equal(konst('KEY_LOCK_REASON'), '"kein API-Schlüssel hinterlegt: kein Versuch"');
+  // die Hülle liegt genau einmal auf Modulebene, nach der Fälligkeit und vor allen Aufrufen in main()
+  const wrap = '\nbriefing_due = with_key_lock(briefing_due)\n';
+  assert.equal(PY.split(wrap).length, 2);
+  assert.ok(PY.indexOf('\ndef briefing_due(') < PY.indexOf(wrap) && PY.indexOf(wrap) < PY.indexOf('\ndef main('));
+});
+
+test('Prompt: vorläufige Kameras ohne Zuordnung zu Landmarken im «Taugt für», Höhen mit Tausenderpunkt (K4 der Prüfung vom 02.12.2026)', () => {
+  const camsBody = /^CAMS = \[\n([\s\S]*?)\n\]\n/m.exec(PY)[1];
+  const desc = (title) => {
+    const a = camsBody.indexOf('{"title": "' + title + '"');
+    assert.ok(a >= 0, title);
+    return camsBody.slice(a, camsBody.indexOf('"""}', a));
+  };
+  const taugt = (title) => /\nTaugt für: ([^\n]*)/.exec(desc(title))[1];
+  const NAH = 'Sicht, Bewölkung, Nebel und Hochnebel im Nahbereich';
+  const HOEHE = 'Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung.';
+  assert.equal(taugt('Pratteln – Blick zum Dinkelberg'), NAH + '; ' + HOEHE);
+  assert.equal(taugt('Basel Bäumlihof – Dinkelberg'), NAH + '; ' + HOEHE);
+  assert.equal(taugt('Endenburg – Wiesental/Dinkelberg'), NAH + ', Niederschlag; ' + HOEHE);
+  // keine vorläufige Kamera verlangt im «Taugt für» eine Höhe an einer Landmarke
+  cams().filter((c) => c.vorlaeufig).forEach((c) => assert.ok(!/Kuppen|~\d+ ft|Dinkelberg|Richtung EDTR/.test(taugt(c.title)), c.title));
+  const prompt = /^SYSTEM_BRIEFING = """([\s\S]*?)"""/m.exec(PY)[1];
+  assert.ok(prompt.includes('Eine Schicht 2.400 ft über Basel liegt rund 2.350 ft über dem Platz.'));
+  assert.ok(!/[^\d.,]\d{4,} ?ft/.test(prompt), 'Höhe ab 1.000 ft ohne Tausenderpunkt im Prompt');
+});
+
 test('Mutationsproben: Änderung in einem wörtlichen Block wird bemerkt, das neue Gebiet ausserhalb der Blöcke nicht', () => {
   const probes = [
     ['DABS-Marge 10 -> 20 km', 'DABS_MARGIN_KM = 10.0', 'DABS_MARGIN_KM = 20.0', 'dabs_kopf'],

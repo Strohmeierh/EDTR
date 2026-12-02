@@ -73,14 +73,16 @@ function page(perf) {
 }
 const W = page(false).fns;
 
-// Feldliste der Schnittstelle; seit der Platzstation (02.12.2026) mit windDir10, windSamples, rainSrc, qnhSrc, qnhCheck
+// Feldliste der Schnittstelle; seit der Platzstation (02.12.2026) mit windDir10, windSamples, rainSrc, qnhSrc, qnhCheck,
+// seit der Nachprüfung (Befund N3) mit qnhTime (Messzeit des QNH in ms)
 const EMPTY = {
   src: null, srcLabel: null, time: null, ageMin: null, stale: true, windKt: null, windDir: null, gustKt: null,
   windDir10: null, windSamples: null,
   tempC: null, dewC: null, humPct: null, qnhHpa: null, qfeHpa: null, rainMmH: null, rain1hMm: null,
-  rainSrc: null, qnhSrc: null, qnhCheck: null
+  rainSrc: null, qnhSrc: null, qnhCheck: null, qnhTime: null
 };
-const NUM_FIELDS = ['ageMin', 'windKt', 'windDir', 'gustKt', 'windDir10', 'tempC', 'dewC', 'humPct', 'qnhHpa', 'qfeHpa', 'rainMmH', 'rain1hMm'];
+const NUM_FIELDS = ['ageMin', 'windKt', 'windDir', 'gustKt', 'windDir10', 'tempC', 'dewC', 'humPct', 'qnhHpa', 'qfeHpa', 'rainMmH', 'rain1hMm',
+  'qnhTime'];
 function numOrNull(wx, what) {
   NUM_FIELDS.concat(['time']).forEach((k) => {
     assert.ok(wx[k] === null || (typeof wx[k] === 'number' && Number.isFinite(wx[k])), what + ': ' + k + ' = ' + wx[k]);
@@ -113,7 +115,7 @@ test('EDTR_WX Möhlin: Stationsdatei und VQHA80 zusammen; Felder, Einheiten, Mes
     src: 'moe', srcLabel: 'MeteoSchweiz Möhlin (10 km)', time: T1920, ageMin: 5, stale: false,
     windKt: 6.1 / 1.852, windDir: 137, gustKt: 9 / 1.852, tempC: 4.6, dewC: 2.6, humPct: 86.7,
     qnhHpa: 1029.5, qfeHpa: 988.3, rainMmH: 0, rain1hMm: 0,
-    windDir10: null, windSamples: null, rainSrc: 'moe', qnhSrc: 'moe', qnhCheck: null
+    windDir10: null, windSamples: null, rainSrc: 'moe', qnhSrc: 'moe', qnhCheck: null, qnhTime: T1920
   });
   numOrNull(wx, 'moe');
   assert.deepEqual([W.STALE, W.MAX_AGE, W.LATE], [45, 60, 30]);
@@ -173,7 +175,7 @@ test('EDTR_WX Rückfall Basel/Binningen: nur aus VQHA80, ohne Tendenz und Stunde
     src: 'bas', srcLabel: 'MeteoSchweiz Basel/Binningen (Ersatz)', time: T1920, ageMin: 5, stale: false,
     windKt: 1.4 / 1.852, windDir: 237, gustKt: 2.5 / 1.852, tempC: 4.6, dewC: 2.8, humPct: 87.9,
     qnhHpa: 1029.4, qfeHpa: 991.3, rainMmH: 0, rain1hMm: null,
-    windDir10: null, windSamples: null, rainSrc: 'bas', qnhSrc: 'bas', qnhCheck: null
+    windDir10: null, windSamples: null, rainSrc: 'bas', qnhSrc: 'bas', qnhCheck: null, qnhTime: T1920
   });
   numOrNull(bas, 'bas');
   // Möhlin ohne Wind (Mast ausgefallen): Basel mit Wind; ohne Wind auch dort bleibt Möhlin
@@ -454,7 +456,7 @@ test('EDTR_WX Platzstation: Momentanwert, höchste Böe des Fensters (12 min), 1
     windKt: 6, windDir: 70, gustKt: 11, windDir10: 65,
     windSamples: [{ time: T_P, windKt: 6, windDir: 70 }, { time: T_P - 5 * MIN, windKt: 5, windDir: 55 }, { time: T_P - 10 * MIN, windKt: 7, windDir: 80 }],
     tempC: 5, dewC: 2, humPct: 81, qnhHpa: W.qnhFromQfe(996.6), qfeHpa: 996.6, rainMmH: 0, rain1hMm: 0,
-    rainSrc: 'moe', qnhSrc: 'platz', qnhCheck: 'ok'
+    rainSrc: 'moe', qnhSrc: 'platz', qnhCheck: 'ok', qnhTime: T_P
   });
   numOrNull(wx, 'platz');
   // Alter: 19 min Platz, 20 min noch Platz, 21 min Rückfall auf Möhlin
@@ -510,6 +512,44 @@ test('QNH: 996,6 hPa am Platz -> 1030,48; Abweichung bis 2,0 hPa Platz, darüber
   assert.deepEqual(tile(stationTxt(T_P, ST_LIST), '', ohneZeilen(VQ_CSV, /^MOE;/)), ['1030&nbsp;hPa',
     '<span style="white-space: nowrap;">Platzstation</span> <span style="white-space: nowrap;">(996,6&nbsp;hPa am Platz)</span><br><span style="white-space: nowrap;">ohne Vergleichswert</span>']);
   assert.deepEqual(tile(stationTxt(T_P, [{ qfe_hpa: null }]))[1].split('<br>')[0], '<span style="white-space: nowrap;">QNH aus Möhlin</span>');
+});
+
+test('QNH-Messzeit qnhTime (Befund N3): Platz-QNH = jüngste Meldung, QNH aus Möhlin = dessen Zeile; der Rechner rechnet damit nur bis 45 min', () => {
+  // Platz-QNH (geprüft oder ohne Vergleich): Zeit der jüngsten Meldung
+  assert.equal(platzPage(stationTxt(T_P, ST_LIST)).wx.qnhTime, T_P);
+  const ohneMoe = platzPage(stationTxt(T_P, ST_LIST), '', ohneZeilen(VQ_CSV, /^MOE;/)).wx;
+  assert.deepEqual([ohneMoe.qnhSrc, ohneMoe.qnhCheck, ohneMoe.qnhTime], ['platz', 'ungeprueft', T_P]);
+  // 998,0 hPa am Platz (2,4 hPa neben Möhlin) bzw. ohne Platzdruck: QNH aus Möhlin mit der Zeit seiner Zeile (19:20 UTC)
+  const dev = platzPage(stationTxt(T_P, [{ qfe_hpa: 998 }])).wx;
+  assert.deepEqual([dev.qnhSrc, dev.qnhCheck, dev.qnhHpa, dev.qnhTime], ['moe', 'abweichung', 1029.5, T1920]);
+  const noQfe = platzPage(stationTxt(T_P, [{ qfe_hpa: null }])).wx;
+  assert.deepEqual([noQfe.qnhSrc, noQfe.qnhTime], ['moe', T1920]);
+  // ohne jeden QNH: null; Möhlin als Quelle: Zeit der QNH-Zeile, auch wenn sie älter ist als der Wind
+  const keiner = platzPage(stationTxt(T_P, [{ qfe_hpa: null }]), '', ohneZeilen(VQ_CSV, /^MOE;/)).wx;
+  assert.deepEqual([keiner.src, keiner.qnhHpa, keiner.qnhSrc, keiner.qnhTime], ['platz', null, null, null]);
+  let moe2 = MOE_CSV;
+  ['19:00', '19:10', '19:20'].forEach((z) => { moe2 = edit(moe2, 'MOE', '01.12.2026 ' + z, { pp0qnhs0: '' }); });
+  assert.equal(wxFrom(moe2, edit(VQ_CSV, 'MOE', null, { pp0qnhs0: '-' }), NOW).qnhTime, T1920 - 30 * MIN);
+  // Ende zu Ende mit dem Rechner (perf/perf-ui.js): QNH aus Möhlin (Zeile 19:20 UTC) beim Laden 44 min alt, Meldung am
+  // Platz 1 min alt; der Rechner rechnet bis 45 min und danach nicht mehr, obwohl die Meldung am Platz frisch ist
+  const UI = require(path.join(ROOT, 'perf', 'perf-ui.js'));
+  const rd = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+  const ctx = { dataState: 'ready', list: UI.parseIndex(rd('perf/aircraft/index.json')).list, aircraft: rd('perf/aircraft/p2008.json'),
+    airfield: rd('perf/airfields/edtr.json') };
+  const load = T1920 + 44 * MIN;
+  const wx = platzPage(stationTxt(load - MIN, [{ qfe_hpa: 998 }]), MOE_CSV, VQ_CSV, load).wx;
+  assert.deepEqual([wx.src, wx.qnhSrc, wx.qnhTime, wx.stale], ['platz', 'moe', T1920, false]);
+  const card = (now) => UI.renderParts(Object.assign({ wx, nowMs: now }, ctx));
+  const a = card(load);
+  assert.equal(a.kind, 'result');
+  assert.ok(a.body.includes('QNH 1029,5&nbsp;hPa (Möhlin) · Wind'), a.body.slice(0, 700));
+  assert.equal(card(T1920 + 45 * MIN).kind, 'result');
+  const c = card(T1920 + 45 * MIN + 1000);
+  assert.equal(c.kind, 'no-wx');
+  assert.ok(c.body.includes('Messwert fehlt (QNH) – keine Berechnung.'), c.body.slice(0, 700));
+  // Platz-QNH ohne Möhlin: Zusatz «(ohne Vergleichswert)» in der Messwertzeile des Rechners
+  const solo = platzPage(stationTxt(T_P, ST_LIST), '', ohneZeilen(VQ_CSV, /^MOE;/)).wx;
+  assert.ok(UI.renderParts(Object.assign({ wx: solo, nowMs: NOW }, ctx)).body.includes('&nbsp;hPa (ohne Vergleichswert) · Wind'));
 });
 
 test('Anzeige Platzstation: Kopfzeile, Wind-, Böen-, QNH- und Regenkachel, Wolkenbasis ab 282 m, Diagramm, Quellenzeile; kein «10-min-Mittel»; 320 px', () => {

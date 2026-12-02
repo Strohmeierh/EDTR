@@ -2394,6 +2394,8 @@
     //   qnhSrc, qnhCheck, qnhDiff         Station des QNH; am Platz die Prüfung gegen Möhlin ('ok', 'abweichung',
     //                                     'ungeprueft') und die Abweichung Platz − Möhlin in hPa
     //   qfePlatz, qnhAlterMin             Absolutdruck am Platz (Anzeige); Alter des QNH-Werts (Möhlin, für die Prüfung)
+    //   qnhZeit                           Messzeit des QNH (Date): Möhlin/Basel die Zeile des QNH, am Platz die jüngste
+    //                                     Meldung bzw. die Zeile von Möhlin, wenn deren QNH gilt (für window.EDTR_WX.qnhTime)
     //   qnhDelta3h, qnhTrend              Änderung in 3 h und Klasse -2 … +2 (nur mit der Stationsdatei von Möhlin)
     //   rain10, rainMmH, rainZeit         Summe 10 min in mm, daraus die Rate in mm/h, Messzeit des Regenwerts
     //   rain1h                            Summe der letzten 60 min in mm (nur mit allen sechs Zehnminutenwerten)
@@ -2406,7 +2408,7 @@
                windKt: null, windDir: null, gustKt: null, windDir10: null, windSamples: null,
                tempC: null, dewC: null, humPct: null,
                qnh: null, qfe: null, qnhSrc: smn ? quelle : null, qnhCheck: null, qnhDiff: null, qfePlatz: null,
-               qnhAlterMin: null, qnhDelta3h: null, qnhTrend: null,
+               qnhAlterMin: null, qnhZeit: null, qnhDelta3h: null, qnhTrend: null,
                rain10: null, rainMmH: null, rainZeit: null, rain1h: null, rainSrc: smn ? quelle : null,
                platzHinweis: null };
     }
@@ -2454,6 +2456,7 @@
         o.qnh = cell(qRow, 'pp0qnhs0', 900, 1100);
         o.qfe = cell(qRow, 'prestas0', 800, 1100);
         o.qnhAlterMin = (nowMs - qRow.t) / 60000;
+        o.qnhZeit = new Date(qRow.t);
         for (i = 0; i < rows.length; i++) {        // Tendenz: Zeile genau 3 h früher (fehlt nach dem Tageswechsel der Datei)
           if (rows[i].t !== qRow.t - 10800000) continue;
           var q0 = cell(rows[i], 'pp0qnhs0', 900, 1100);
@@ -2534,7 +2537,8 @@
     // null, wenn die jüngste Meldung älter als PLATZ_FRESH_MIN ist oder Wind oder Temperatur fehlt. Wind, Richtung und
     // 10-min-Richtung aus der jüngsten Meldung, die Böe als höchste des Fensters. QNH aus dem Platzdruck, wenn er höchstens
     // QNH_CHECK_HPA vom QNH in Möhlin abweicht (Möhlin höchstens WX_STALE_MIN alt), ohne Möhlin ungeprüft; weicht er mehr
-    // ab oder fehlt der Platzdruck, der QNH von Möhlin. QNH-Tendenz und Regen immer aus Möhlin.
+    // ab oder fehlt der Platzdruck, der QNH von Möhlin, mit dessen Messzeit (qnhZeit: der Rechner rechnet nur, solange
+    // dieser QNH höchstens 45 min alt ist, Befund N3 vom 02.12.2026). QNH-Tendenz und Regen immer aus Möhlin.
     function platzObj(pl, moe) {
       if (!pl || !pl.samples.length || pl.ageMin === null || pl.ageMin > PLATZ_FRESH_MIN) return null;
       var s0 = pl.samples[0];
@@ -2559,12 +2563,12 @@
         o.qfePlatz = s0.qfe;
         o.qnhDiff = mq === null ? null : q - mq;
         if (mq !== null && Math.abs(q - mq) > QNH_CHECK_HPA) {
-          o.qnh = mq; o.qfe = moe.qfe; o.qnhSrc = 'moe'; o.qnhCheck = 'abweichung';
+          o.qnh = mq; o.qfe = moe.qfe; o.qnhSrc = 'moe'; o.qnhCheck = 'abweichung'; o.qnhZeit = moe.qnhZeit || null;
         } else {
-          o.qnh = q; o.qfe = s0.qfe; o.qnhSrc = 'platz'; o.qnhCheck = mq === null ? 'ungeprueft' : 'ok';
+          o.qnh = q; o.qfe = s0.qfe; o.qnhSrc = 'platz'; o.qnhCheck = mq === null ? 'ungeprueft' : 'ok'; o.qnhZeit = o.zeit;
         }
       } else if (mq !== null) {
-        o.qnh = mq; o.qfe = moe.qfe; o.qnhSrc = 'moe';
+        o.qnh = mq; o.qfe = moe.qfe; o.qnhSrc = 'moe'; o.qnhZeit = moe.qnhZeit || null;
       }
       if (moe) {
         o.qnhDelta3h = moe.qnhDelta3h;
@@ -2609,6 +2613,8 @@
     //   gustKt = höchste Böe des Fensters, windDir10 = Richtung im 10-min-Mittel, windSamples = Meldungen des Fensters
     //   [{ time, windKt, windDir }], jüngste zuerst (sonst null); der QNH kann aus Möhlin stammen (qnhSrc, qnhCheck
     //   'ok' | 'abweichung' | 'ungeprueft' | null), der Regen immer (rainSrc 'moe' oder null).
+    //   qnhTime = Messzeit des QNH in ms (null ohne QNH); bei der Platzstation rechnet der Rechner nur mit einem QNH, dessen
+    //   Messzeit höchstens 45 min alt ist (geprüft bei jedem Takt, Befund N3 vom 02.12.2026).
     //   Bei src 'bas' (Ersatz, Anhöhe 12,5 km westlich) rechnet der Rechner nicht.
     function wxPublic(w) {
       var st = WX_STATIONS[w.quelle] || null, platz = w.quelle === 'platz';
@@ -2630,7 +2636,8 @@
         rainMmH: w.rainMmH, rain1hMm: w.rain1h,
         rainSrc: (st && rainOk && WX_STATIONS[w.rainSrc]) ? w.rainSrc : null,
         qnhSrc: (st && w.qnh !== null && WX_STATIONS[w.qnhSrc]) ? w.qnhSrc : null,
-        qnhCheck: platz ? w.qnhCheck : null
+        qnhCheck: platz ? w.qnhCheck : null,
+        qnhTime: (st && w.qnh !== null && w.qnhZeit && isFinite(w.qnhZeit.getTime())) ? w.qnhZeit.getTime() : null
       };
     }
 

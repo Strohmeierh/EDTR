@@ -47,6 +47,15 @@
    (Platz)», Kippfall «… reicht nur mit dem gemessenen Gegenwind», Hinweis «Gegenwind vorsichtig angerechnet: …», kein
    Zusatz in der Kurzzeile, Messwertzeile «Wind 025°/1,0 kt (Momentanwert), Böe 2 kt». Der Schalter USE_REMOTE_WIND
    gilt nur für Möhlin. Der Regen kommt auch bei der Platzstation aus Möhlin (sonst Regenwert fehlt).
+   Nachbesserung der Prüfung vom 02.12.2026 (noch VERSION 2): Sperre (Befund M1): Eine Meldung des Fensters über
+   PLATZ_LOCK_KT (3 kt) mit mindestens PLATZ_LOCK_TAIL_KT (1 kt) Rückenwind auf einer Piste sperrt diese, ebenso die
+   grösste Stärke des Fensters mit der 10-min-Richtung; fehlt einer Meldung über 3 kt die Richtung, sind beide gesperrt.
+   Gesperrte Pisten erscheinen nicht (auch ohne Gutschrift und bei nur einer Meldung); sind beide gesperrt, rechnet die
+   Karte nicht («Wind über 3 kt aus wechselnden Richtungen: keine Berechnung.» bzw. «Windrichtung fehlt …»). Ist die
+   jüngste Meldung PLATZ_CREDIT_MAX_AGE_MIN (12 min) oder älter, gibt es keine Gutschrift (Befund N1). Der Hinweis zur
+   Gutschrift sagt, dass die Ausrichtung des Windmessers nicht überprüft ist (M2). Die Messwertzeile nennt einen QNH aus
+   Möhlin und einen ungeprüften Platz-QNH (N2); ein QNH ohne Messzeit qnhTime oder älter als STALE_MIN gilt bei der
+   Platzstation als fehlend (N3), ebenso eine unbrauchbare Liste der Meldungen (windSamples).
    Browser: window.EdtrPerf = { update, version, _tick }. Node: reine Funktionen für die Tests.
    VERSION gleich dem ?v= in index.html und in perf/perf.js halten.
    Browsercode in ES2015, ohne Optional Chaining, Nullish Coalescing und Lookbehind. */
@@ -68,6 +77,12 @@
   var PLATZ_STALE_MIN = 20;
   var PLATZ_WINDOW_MIN = 12;
   var PLATZ_MIN_SAMPLES = 2;
+  // Gutschrift nur, solange die jüngste Meldung jünger ist als PLATZ_CREDIT_MAX_AGE_MIN (Befund N1 vom 02.12.2026)
+  var PLATZ_CREDIT_MAX_AGE_MIN = 12;
+  // Sperre (Befund M1 vom 02.12.2026): Eine Meldung über PLATZ_LOCK_KT mit einer Rückenwindkomponente von mindestens
+  // PLATZ_LOCK_TAIL_KT sperrt die Piste; Meldungen bis PLATZ_LOCK_KT sperren nie
+  var PLATZ_LOCK_KT = 3;
+  var PLATZ_LOCK_TAIL_KT = 1;
   var RETRY_MS = 60000;        // neuer Ladeversuch der Daten frühestens nach 60 s
   var TICK_MS = 60000;         // Alter neu rechnen
   var STORE_KEY = 'edtr-perf-aircraft';
@@ -115,13 +130,23 @@
     onlyWind: 'reicht nur mit dem Möhlin-Gegenwind',
     onlyWindNoValue: 'nur mit dem Möhlin-Gegenwind gerechnet: ohne Wind kein Wert',
     // Wetterstation am Platz (src 'platz', VERSION 2): Herkunft im Pistenblock («Gegenwind 5 kt (Platz)»), Kippfall,
-    // Hinweis zum angerechneten Gegenwind (Zahl der Meldungen eingesetzt, platzCreditText) und die zwei Fälle ohne Gutschrift
+    // Hinweis zum angerechneten Gegenwind (Zahl der Meldungen eingesetzt, platzCreditText) und die Fälle ohne Gutschrift:
+    // zu wenige Meldungen, kein durchgehender Gegenwind (je mit beiden Pisten oder, wenn eine gesperrt ist, mit einer;
+    // Befund M1 vom 02.12.2026) und die jüngste Meldung zu alt (platzOldText, Befund N1); beide Pisten gesperrt:
+    // platzVariable (Rückenwind auf beiden) bzw. noDirection (Meldung über 3 kt ohne Richtung)
     platzSrc: 'Platz',
     platzOnlyWind: 'reicht nur mit dem gemessenen Gegenwind',
     platzOnlyWindNoValue: 'nur mit dem gemessenen Gegenwind gerechnet: ohne Wind kein Wert',
-    platzCredit: 'Gegenwind vorsichtig angerechnet: kleinster Wert aus {n} Meldungen der letzten 10 min, Böen nie.',
+    platzCredit: 'Gegenwind vorsichtig angerechnet: kleinster Wert aus {n} Meldungen der letzten 10 min, Böen nie. Ausrichtung des Windmessers am Platz nicht überprüft.',
     platzFew: 'Erst eine Meldung der Platzstation in den letzten 10 min: Wind nicht angerechnet, beide Pisten ohne Wind gerechnet. Mit Rückenwind länger.',
+    platzFewOne: 'Erst eine Meldung der Platzstation in den letzten 10 min: Wind nicht angerechnet, Piste ohne Wind gerechnet. Mit Rückenwind länger.',
     platzNone: 'Kein durchgehender Gegenwind in den letzten 10 min: beide Pisten ohne Wind gerechnet. Mit Rückenwind länger.',
+    platzNoneOne: 'Kein durchgehender Gegenwind in den letzten 10 min: Piste ohne Wind gerechnet. Mit Rückenwind länger.',
+    platzOld: 'Letzte Meldung der Platzstation {age}: Wind nicht angerechnet.',
+    platzVariable: 'Wind über 3 kt aus wechselnden Richtungen: keine Berechnung.',
+    // Zusatz zum QNH in der Messwertzeile bei der Platzstation (Befund N2): QNH aus Möhlin bzw. Platz-QNH ohne Vergleich
+    qnhMoe: 'Möhlin',
+    qnhUnchecked: 'ohne Vergleichswert',
     // Pistenzustand EDTR: keine Meldung; nass bei Regen in Möhlin in der letzten Stunde (Vorgabe R12 vom 01.12.2026).
     // dryRate: kein Regen in der Rate, die Stundensumme fehlt
     dry: 'Trocken gerechnet (Möhlin: kein Regen in der letzten Stunde).',
@@ -177,6 +202,8 @@
     aboveRange: 'Über dem Tabellenbereich des AFM – kein Wert',
     noDirection: 'Windrichtung fehlt – keine Berechnung',
     noRunway: 'Keine Piste mit Gegenwind – keine Berechnung',
+    // Platzstation: beide Pisten wegen Rückenwind gesperrt (Befund M1 vom 02.12.2026)
+    platzVariable: 'Wind dreht – keine Berechnung',
     massError: 'Gewicht ungültig – keine Berechnung',
     calm: 'windstill',
     nodir: 'ohne Windrichtung',
@@ -200,7 +227,8 @@
 
   // Feldnamen stammen aus dem Adapter bzw. dem Kern, nie aus Daten; unbekannte heissen «Messwert»
   var FIELD_LABEL = {
-    tempC: 'Temperatur', qnhHpa: 'QNH', windKt: 'Wind', windDir: 'Windrichtung', windDirTrue: 'Windrichtung', massKg: 'Abfluggewicht'
+    tempC: 'Temperatur', qnhHpa: 'QNH', windKt: 'Wind', windDir: 'Windrichtung', windDirTrue: 'Windrichtung', massKg: 'Abfluggewicht',
+    windSamples: 'Windmeldungen'
   };
   function fieldLabel(f) { return Object.prototype.hasOwnProperty.call(FIELD_LABEL, f) ? FIELD_LABEL[f] : 'Messwert'; }
   var SURFACE_LABEL = { grass: 'Gras', paved: 'Hartbelag' };
@@ -501,9 +529,21 @@
      westlich auf einer Anhöhe) zeigt die Seite an; die Karte rechnet damit nicht (code 'source-bas'). Regen: Rate aus dem
      letzten Zehnminutenwert (rainMmH) und Summe der letzten 60 min (rain1hMm), je eine Zahl ≥ 0 oder null; bei der
      Platzstation nur, wenn er aus Möhlin stammt (rainSrc 'moe'; die Texte nennen Möhlin), sonst unbekannt.
-     Platzstation dazu: samples = Meldungen des Fensters aus windSamples (geprüft, jüngste zuerst; null bei einem
-     unbrauchbaren Eintrag, dann rechnet calcWindPlatz keinen Wind an) und dir10 = Richtung im 10-min-Mittel oder null. */
+     Platzstation dazu: samples = Meldungen des Fensters aus windSamples (geprüft, jüngste zuerst) und dir10 = Richtung im
+     10-min-Mittel oder null; qnhSrc ('platz' | 'moe') und qnhCheck ('ok' | 'abweichung' | 'ungeprueft') für den Zusatz in
+     der Messwertzeile (Befund N2). Strenger als bei Möhlin (Prüfung vom 02.12.2026): Ein QNH ohne Messzeit qnhTime oder mit
+     einer Messzeit älter als STALE_MIN (bzw. mehr als FUTURE_MIN in der Zukunft) gilt als fehlend (code 'missing', QNH;
+     Befund N3: ein aus Möhlin übernommener QNH altert, während die Meldung am Platz noch frisch ist; geprüft bei jedem
+     Tick). Eine unbrauchbare Liste der Meldungen gilt ebenso als fehlend (Windmeldungen): Ohne das Fenster lässt sich nicht
+     prüfen, ob eine Piste Rückenwind hat (Sperre, Befund M1). */
   function rainValue(v) { return isNum(v) && v >= 0 ? v : null; }
+
+  // Messzeit eines QNH (ms): bekannt, höchstens STALE_MIN alt und nicht mehr als FUTURE_MIN in der Zukunft
+  function qnhFresh(t, nowMs) {
+    if (!isNum(t)) return false;
+    var age = (nowMs - t) / 60000;
+    return age <= STALE_MIN && age >= -FUTURE_MIN;
+  }
 
   function adaptEdtrWx(w, nowMs) {
     if (!w || typeof w !== 'object') return { ok: false, code: 'no-data' };
@@ -538,6 +578,12 @@
     var dir = w.windDir;
     if (dir === undefined || dir === null) dir = null;          // Richtung unbestimmt
     else if (!isNum(dir)) missing.push('windDir');
+    var samples = null;
+    if (w.src === 'platz') {
+      if (isNum(w.qnhHpa) && !qnhFresh(w.qnhTime, nowMs)) missing.push('qnhHpa');
+      samples = platzSamples(w.windSamples);
+      if (!samples) missing.push('windSamples');
+    }
     if (missing.length) return { ok: false, code: 'missing', fields: missing, time: w.time, ageMin: ageMin };
     var a = {
       ok: true, src: w.src, time: w.time, ageMin: ageMin,
@@ -548,8 +594,10 @@
       rainMmH: rainValue(w.rainMmH)
     };
     if (w.src === 'platz') {
-      a.samples = platzSamples(w.windSamples);
+      a.samples = samples;
       a.dir10 = isNum(w.windDir10) && w.windDir10 >= 0 && w.windDir10 <= 360 ? w.windDir10 : null;
+      a.qnhSrc = w.qnhSrc === 'platz' || w.qnhSrc === 'moe' ? w.qnhSrc : null;
+      a.qnhCheck = w.qnhCheck === 'ok' || w.qnhCheck === 'abweichung' || w.qnhCheck === 'ungeprueft' ? w.qnhCheck : null;
       if (w.rainSrc !== 'moe') { a.rain1hMm = null; a.rainMmH = null; }
     }
     return a;
@@ -557,29 +605,51 @@
 
   /* ── Regel V4: Gegenwind der Wetterstation am Platz für den Kern (Plan Platzstation, Abschnitt 2) ──
      1. Fenster: die Meldungen bis PLATZ_WINDOW_MIN (12 min) vor der jüngsten.
-     2. Weniger als PLATZ_MIN_SAMPLES (2) Meldungen im Fenster: keine Gutschrift (kind 'few').
-     3. Je Piste (Richtungen aus der Platzdatei): Gegenwindkomponente jeder Meldung mit ihrer Momentanrichtung; eine Meldung
+     2. Sperre (Befund M1 der Prüfung vom 02.12.2026; gilt in jedem Fall, auch ohne Gutschrift und bei nur einer Meldung,
+        solange die Platzstation Quelle ist): Eine Meldung des Fensters über PLATZ_LOCK_KT (3 kt) sperrt eine Piste, wenn
+        ihre Rückenwindkomponente dort mindestens PLATZ_LOCK_TAIL_KT (1 kt) beträgt. Dasselbe gilt für die grösste Stärke
+        des Fensters mit der 10-min-Richtung der jüngsten Meldung, wenn diese Stärke über 3 kt liegt (fehlt die
+        10-min-Richtung, entfällt nur dieser Kandidat). Fehlt einer Meldung über 3 kt die Richtung, sind alle Pisten
+        gesperrt (blockReason 'nodir'). Meldungen bis 3 kt sperren nie, Böen nie. Gesperrte Pisten rechnet und zeigt die
+        Karte nicht; sind alle gesperrt, rechnet sie gar nicht (platzLock).
+     3. Jüngste Meldung PLATZ_CREDIT_MAX_AGE_MIN (12 min) alt oder älter: keine Gutschrift (kind 'old', Befund N1).
+     4. Weniger als PLATZ_MIN_SAMPLES (2) Meldungen im Fenster: keine Gutschrift (kind 'few').
+     5. Je Piste (Richtungen aus der Platzdatei): Gegenwindkomponente jeder Meldung mit ihrer Momentanrichtung; eine Meldung
         unter 1 kt zählt 0, eine Meldung ab 1 kt ohne Richtung verhindert die Gutschrift. Dazu als weiterer Kandidat die
         kleinste Stärke des Fensters mit der 10-min-Richtung der jüngsten Meldung (fehlt sie: keine Gutschrift).
         H = kleinster Kandidat: Rückenwind in einer einzigen Meldung löscht die Gutschrift.
-     4. Grösstes H ≥ 1 kt: Der Kern bekommt windDirTrue = Richtung dieser Piste und windKt = H; er rechnet dann nur diese
-        Piste, mit floor(H) (kind 'credit').
-     5. Sonst windKt 0 ohne Richtung: beide Pisten ohne Wind (kind 'calm', wenn alle Meldungen unter 1 kt sind, sonst
-        'none').
-     Böen zählen nie. Ergebnis { kind, n (Meldungen im Fenster), windDirTrue, windKt, runway, h (H der besten Piste) }. */
+     6. Grösstes H ≥ 1 kt: Der Kern bekommt windDirTrue = Richtung dieser Piste und windKt = H; er rechnet dann nur diese
+        Piste, mit floor(H) (kind 'credit'). Eine Piste mit Gutschrift ist nie gesperrt: Jeder ihrer Kandidaten ist
+        mindestens 1 kt Gegenwind, eine sperrende Meldung oder 10-min-Richtung hätte dort einen Kandidaten unter 0.
+     7. Sonst windKt 0 ohne Richtung: die nicht gesperrten Pisten ohne Wind (kind 'calm', wenn alle Meldungen unter 1 kt
+        sind, sonst 'none').
+     Böen zählen nie. Ergebnis { kind, n (Meldungen im Fenster), windDirTrue, windKt, runway, h (H der besten Piste),
+     blocked (ids der gesperrten Pisten), blockReason ('tail', 'nodir', 'nodata' ohne Meldungen, sonst null), blockedAll,
+     ageMin (Alter der jüngsten Meldung) }. */
   function calcWindPlatz(a, af) {
-    function none(kind, n, h) { return { kind: kind, n: n, windDirTrue: null, windKt: 0, runway: null, h: h }; }
+    var rws = ((af && af.runways) || []).filter(function (rw) { return rw && isNum(rw.bearingTrue); });
+    function result(kind, n, h, lock, ageMin, best) {
+      return {
+        kind: kind, n: n, windDirTrue: best ? best.rw.bearingTrue : null, windKt: best ? best.h : 0,
+        runway: best ? best.rw.id : null, h: h, blocked: lock.ids, blockReason: lock.reason,
+        blockedAll: rws.length > 0 && lock.ids.length >= rws.length, ageMin: ageMin
+      };
+    }
     var list = a && Array.isArray(a.samples) ? a.samples : null;
-    if (!list || !list.length) return none('none', 0, null);
+    // ohne Meldungen lässt sich die Sperre nicht prüfen: alle Pisten gesperrt (der Adapter lässt das nicht durch)
+    if (!list || !list.length) return result('none', 0, null, { ids: rws.map(rwId), reason: 'nodata' }, null, null);
     var t0 = list[0].time;
     var win = list.filter(function (s) { return t0 - s.time <= PLATZ_WINDOW_MIN * 60000; });
-    if (win.length < PLATZ_MIN_SAMPLES) return none('few', win.length, null);
-    if (win.every(function (s) { return s.windKt < 1; })) return none('calm', win.length, null);
-    var vmin = Math.min.apply(null, win.map(function (s) { return s.windKt; }));
     var dir10 = a && isNum(a.dir10) ? a.dir10 : null;
+    var lock = platzLock(win, dir10, rws);
+    // Alter der jüngsten Meldung: aus time und aus der Liste, das grössere (ohne Zeitangabe: zu alt)
+    var ageMin = a && isNum(a.ageMin) && isNum(a.time) ? Math.max(a.ageMin, a.ageMin + (a.time - t0) / 60000) : Infinity;
+    if (!(ageMin < PLATZ_CREDIT_MAX_AGE_MIN)) return result('old', win.length, null, lock, ageMin, null);
+    if (win.length < PLATZ_MIN_SAMPLES) return result('few', win.length, null, lock, ageMin, null);
+    if (win.every(function (s) { return s.windKt < 1; })) return result('calm', win.length, null, lock, ageMin, null);
+    var vmin = Math.min.apply(null, win.map(function (s) { return s.windKt; }));
     var best = null;
-    ((af && af.runways) || []).forEach(function (rw) {
-      if (!rw || !isNum(rw.bearingTrue)) return;
+    rws.forEach(function (rw) {
       var c = win.map(function (s) {
         if (s.windKt < 1) return 0;
         if (s.windDir === null) return -Infinity;
@@ -589,13 +659,39 @@
       var h = Math.min.apply(null, c);
       if (!best || h > best.h) best = { rw: rw, h: h };
     });
-    if (best && best.h >= 1) {
-      return { kind: 'credit', n: win.length, windDirTrue: best.rw.bearingTrue, windKt: best.h, runway: best.rw.id, h: best.h };
-    }
-    return none('none', win.length, best ? best.h : null);
+    // eine gesperrte Piste bekommt nie eine Gutschrift (nach Punkt 6 ausgeschlossen; hier zusätzlich abgesichert)
+    if (best && best.h >= 1 && lock.ids.indexOf(best.rw.id) < 0) return result('credit', win.length, best.h, lock, ageMin, best);
+    return result('none', win.length, best ? best.h : null, lock, ageMin, null);
+  }
+
+  function rwId(rw) { return rw.id; }
+
+  // Sperre nach Punkt 2 (win: Meldungen des Fensters, jüngste zuerst; rws: Pisten mit Richtung) -> { ids, reason }
+  function platzLock(win, dir10, rws) {
+    var strong = win.filter(function (s) { return s.windKt > PLATZ_LOCK_KT; });
+    if (!strong.length) return { ids: [], reason: null };
+    if (strong.some(function (s) { return s.windDir === null; })) return { ids: rws.map(rwId), reason: 'nodir' };
+    var cand = strong.map(function (s) { return { kt: s.windKt, dir: s.windDir }; });
+    if (dir10 !== null) cand.push({ kt: Math.max.apply(null, win.map(function (s) { return s.windKt; })), dir: dir10 });
+    var ids = rws.filter(function (rw) {
+      return cand.some(function (c) {
+        // Rückenwindkomponente; 1e-9 nur gegen Gleitkommareste (eine Komponente von genau 1 kt sperrt)
+        return -c.kt * Math.cos((c.dir - rw.bearingTrue) * Math.PI / 180) >= PLATZ_LOCK_TAIL_KT - 1e-9;
+      });
+    }).map(rwId);
+    return { ids: ids, reason: ids.length ? 'tail' : null };
   }
 
   function platzCreditText(n) { return TEXT.platzCredit.replace('{n}', String(n)); }
+  function platzOldText(ageMin) { return TEXT.platzOld.replace('{age}', fmtAge(ageMin)); }
+
+  // Platzdaten ohne die gesperrten Pisten (flache Kopie; die Platzdatei selbst bleibt unverändert)
+  function withoutRunways(af, ids) {
+    var c = {};
+    for (var k in af) if (Object.prototype.hasOwnProperty.call(af, k)) c[k] = af[k];
+    c.runways = af.runways.filter(function (rw) { return ids.indexOf(rw.id) < 0; });
+    return c;
+  }
 
   /* ── Regen und Nässe ───────────────────────────────────────── */
   // Regen in Möhlin: Stundensumme > 0 oder Rate aus dem letzten Zehnminutenwert > 0. Bekannt, wenn mindestens einer der
@@ -856,11 +952,15 @@
   // Messwerte: «MeteoSchweiz Möhlin (10 km) 15:30 (vor 5 min): 4,7 °C · QNH 1010,1 hPa · Wind 062°/17,2 kt, Böen 25 kt ·
   // Druckhöhe 1.212 ft» (Richtung dreistellig; die Druckhöhe in m nur im Rechenweg und nur bei Tabellen in m).
   // windOff (USE_REMOTE_WIND false): hinter dem Wind «(nicht angerechnet)». Platzstation: der Wind der jüngsten Meldung
-  // mit «(Momentanwert)», die höchste Böe des Fensters als «Böe 2 kt»: «… · Wind 025°/1,0 kt (Momentanwert), Böe 2 kt ·».
+  // mit «(Momentanwert)», die höchste Böe des Fensters als «Böe 2 kt»: «… · Wind 025°/1,0 kt (Momentanwert), Böe 2 kt ·»;
+  // ein QNH aus Möhlin mit «(Möhlin)», ein Platz-QNH ohne Vergleich mit Möhlin mit «(ohne Vergleichswert)» (Befund N2)
   function measHtml(a, res, nowMs, windOff) {
     var w = a.wx, platz = a.src === 'platz';
+    var qnhNote = '';
+    if (platz && a.qnhSrc === 'moe') qnhNote = ' (' + TEXT.qnhMoe + ')';
+    else if (platz && a.qnhCheck === 'ungeprueft') qnhNote = ' (' + TEXT.qnhUnchecked + ')';
     var s = (a.srcLabel ? esc(clip(a.srcLabel, LABEL_MAX)) : 'Messwerte') + ' ' + fmtStamp(a.time, nowMs) +
-      ' (' + fmtAge(a.ageMin) + '): ' + fmtDec(w.tempC, 1) + '&nbsp;°C · QNH ' + fmtQnh(w.qnhHpa) + '&nbsp;hPa · Wind ';
+      ' (' + fmtAge(a.ageMin) + '): ' + fmtDec(w.tempC, 1) + '&nbsp;°C · QNH ' + fmtQnh(w.qnhHpa) + '&nbsp;hPa' + qnhNote + ' · Wind ';
     if (w.windDirTrue === null) s += fmtWind(w.windKt) + '&nbsp;kt ohne Richtung';
     else s += fmtDir(w.windDirTrue) + '°/' + fmtWind(w.windKt) + '&nbsp;kt';
     if (platz) s += ' (Momentanwert)';
@@ -1715,7 +1815,8 @@
   //        wx (window.EDTR_WX), nowMs, detailsOpen, afmTag (Vorgabe TEASER_AFM_TAG),
   //        remoteWind (Wind aus Möhlin anrechnen; Vorgabe USE_REMOTE_WIND; gilt nicht für die Platzstation),
   //        massText (übernommene Eingabe des Gewichtsfelds; fehlt sie oder ist sie null, gilt das Höchstgewicht) }
-  // kind: internal | loading | data-error | no-wx | mass-error | calc-error | no-direction | no-runway | result.
+  // kind: internal | loading | data-error | no-wx | mass-error | calc-error | no-direction | no-runway | wind-variable |
+  //       result.
   // core.compute läuft einmal, ein zweites Mal ohne Wind nur im Zustand result mit angerechnetem Gegenwind aus Möhlin
   // (windCredited; windCheck je gerechneter Piste, siehe windChecks). notice steht nur in den Zuständen, in denen die
   // Karte ihn zeigt; selectedId ist ab geladenen Daten die id des geladenen Musters. massError: Fehlertext des Felds
@@ -1725,7 +1826,10 @@
   // Pisten ohne Wind; a.wx behält den gemessenen Wind für die Messwertzeile, hintKind ist 'remote'.
   // Platzstation (a.src 'platz', VERSION 2): Der Kern bekommt den Wind aus calcWindPlatz (platzWind; Regel V4, in jeder
   // Stellung von remoteWind); ohne Gutschrift hintKind 'platzFew' (zu wenige Meldungen) bzw. 'platzNone' (kein
-  // durchgehender Gegenwind), bei Windstille 'calm'. windSrc: Quelle des Winds im Kern ('platz', 'moe') oder null.
+  // durchgehender Gegenwind), mit einer gesperrten Piste 'platzFewOne' bzw. 'platzNoneOne', jüngste Meldung zu alt
+  // 'platzOld', bei Windstille 'calm'. Gesperrte Pisten (Befund M1) bekommt der Kern nicht (Platzdaten ohne sie); sind
+  // alle gesperrt, rechnet er nicht: kind 'wind-variable' (Rückenwind auf allen) bzw. 'no-direction' (Meldung über
+  // 3 kt ohne Richtung). windSrc: Quelle des Winds im Kern ('platz', 'moe') oder null.
   function buildModel(ctx) {
     ctx = ctx || {};
     var m = {
@@ -1768,13 +1872,25 @@
     }
     m.rn = rainState(a);
     m.ws = wetState(m.rn);
-    // Wind für den Kern: Platzstation nach Regel V4; Möhlin nur mit remoteWind (USE_REMOTE_WIND), sonst ohne Wind
-    var windDir = null, windKt = 0;
+    // Wind für den Kern: Platzstation nach Regel V4 mit Sperre; Möhlin nur mit remoteWind (USE_REMOTE_WIND), sonst ohne
+    // Wind
+    var windDir = null, windKt = 0, afCalc = af;
     if (a.src === 'platz') {
       m.windSrc = 'platz';
-      m.platzWind = calcWindPlatz(a, af);
-      windDir = m.platzWind.windDirTrue;
-      windKt = m.platzWind.windKt;
+      var pw = m.platzWind = calcWindPlatz(a, af);
+      if (pw.blockedAll) {
+        // keine Piste ohne gemessenen Rückenwind: keine Zahlen (lieber kein Wert als ein zu optimistischer)
+        if (pw.blockReason === 'tail') m.kind = 'wind-variable';
+        else if (pw.blockReason === 'nodir') m.kind = 'no-direction';
+        else {
+          m.res = { ok: false, error: { code: 'internal' } };
+          m.kind = 'calc-error';
+        }
+        return m;
+      }
+      if (pw.blocked.length) afCalc = withoutRunways(af, pw.blocked);
+      windDir = pw.windDirTrue;
+      windKt = pw.windKt;
     } else if (m.remoteWind) {
       m.windSrc = 'moe';
       windDir = a.wx.windDirTrue;
@@ -1782,35 +1898,42 @@
     }
     var input = { tempC: a.wx.tempC, qnhHpa: a.wx.qnhHpa, windDirTrue: windDir, windKt: windKt,
       runwayWet: m.ws.wet, massKg: pm.kg };
-    var res = m.res = core.compute(ac, af, input);
+    var res = m.res = core.compute(ac, afCalc, input);
     if (res.ok && res.mass) m.mass = res.mass;   // Kopf, Karte und Kurzzeile so, wie gerechnet wurde
     if (res.ok && res.massLandingUsed !== undefined) m.massLanding = res.massLandingUsed;
     if (!res.ok) m.kind = 'calc-error';
     else if (res.mode === 'no-direction') m.kind = 'no-direction';
     else if (res.computedCount === 0) m.kind = 'no-runway';
     else {
-      if (m.windSrc === 'platz' && m.platzWind.kind === 'few') m.hintKind = 'platzFew';
-      else if (m.windSrc === 'platz' && m.platzWind.kind === 'none') m.hintKind = 'platzNone';
-      else if (!m.windSrc) m.hintKind = 'remote';
+      if (m.windSrc === 'platz' && PLATZ_OFF_KIND[m.platzWind.kind]) {
+        m.hintKind = PLATZ_OFF_KIND[m.platzWind.kind] + (m.platzWind.kind !== 'old' && m.platzWind.blocked.length ? 'One' : '');
+      } else if (!m.windSrc) m.hintKind = 'remote';
       else if (res.mode === 'calm') m.hintKind = 'calm';
       else if (res.mode === 'nodir') m.hintKind = 'nodir';
       else if (isCross(res)) m.hintKind = 'cross';
       m.computed = res.runways.filter(function (r) { return r.computed; });
       // Gegenwind angerechnet (mindestens 1 kt auf einer gezeigten Piste): Kippfall-Prüfung ohne Wind
       m.windCredited = !!m.windSrc && m.computed.some(creditedWind);
-      if (m.windCredited) m.windCheck = windChecks(ac, af, input, m.computed);
+      if (m.windCredited) m.windCheck = windChecks(ac, afCalc, input, m.computed);
       m.kind = 'result';
     }
     return m;
   }
+
+  // Platzstation ohne Gutschrift: Art der Rechnung (calcWindPlatz) -> Hinweis (mit gesperrter Piste dazu «One»)
+  var PLATZ_OFF_KIND = { few: 'platzFew', none: 'platzNone', old: 'platzOld' };
+  // Hinweise, bei denen der Kern ohne Wind rechnet, weil der Wind der Platzstation nicht angerechnet ist (Rechenweg
+  // «· Wind nicht angerechnet», Kopf der Kurzzeile «Wind nicht angerechnet»)
+  var PLATZ_OFF_HINT = { platzFew: true, platzFewOne: true, platzNone: true, platzNoneOne: true, platzOld: true };
 
   /* ── Karte als HTML: Auswahl und Inhalt ────────────────────── */
   function selectHtml(m) {
     return m.kind === 'internal' ? '' : selectionHtml(m.list, m.selectedId);
   }
 
+  // Hinweis unter dem Pistenzustand je hintKind (platzOld mit dem Alter der Meldung: platzOldText)
   var HINT_TEXT = { calm: TEXT.calm, nodir: TEXT.nodir, cross: TEXT.cross, remote: TEXT.remoteOff,
-    platzFew: TEXT.platzFew, platzNone: TEXT.platzNone };
+    platzFew: TEXT.platzFew, platzFewOne: TEXT.platzFewOne, platzNone: TEXT.platzNone, platzNoneOne: TEXT.platzNoneOne };
 
   // Unter der Auswahl: Kennzeichen und Höchstgewicht (Unterzeile), nach dem Laden der Flugzeugdaten das Gewichtsfeld.
   // Hängt nicht an der Eingabe oder am Fehler des Felds, nur an Liste, Wahl und Muster (boot schreibt es nur bei Änderung
@@ -1827,7 +1950,8 @@
   // stammt: TEXT.remoteNote, in der Hinweisfarbe (gelb), wenn Gegenwind angerechnet ist, sonst (windstill, ohne Richtung,
   // quer) gedämpft; Stellung false: «(nicht angerechnet)» in der Messwertzeile und TEXT.remoteOff als Hinweis.
   // Platzstation: mit Gutschrift nach Regel V4 gedämpft «Gegenwind vorsichtig angerechnet: …» (platzCreditText), ohne
-  // Gutschrift der Hinweis TEXT.platzFew bzw. TEXT.platzNone (bei Windstille TEXT.calm).
+  // Gutschrift der Hinweis TEXT.platzFew bzw. TEXT.platzNone (mit einer gesperrten Piste …One, Meldung zu alt
+  // platzOldText; bei Windstille TEXT.calm). Beide Pisten gesperrt: TEXT.platzVariable statt der Zahlen.
   function bodyHtml(m) {
     var foot = footerHtml();
     if (m.kind === 'internal') return stateHtml(TEXT.internal) + foot;
@@ -1841,10 +1965,11 @@
       case 'calc-error': return head + errorTexts(m.res, m.ac).map(stateHtml).join('') + foot;
       case 'no-direction': return head + stateHtml(TEXT.noDirection) + foot;
       case 'no-runway': return head + stateHtml(TEXT.noHeadwindRunway) + foot;
+      case 'wind-variable': return head + stateHtml(TEXT.platzVariable) + foot;
       case 'result': break;
       default: return stateHtml(TEXT.internal) + foot;
     }
-    var hint = m.hintKind ? HINT_TEXT[m.hintKind] : '';
+    var hint = m.hintKind === 'platzOld' ? platzOldText(m.platzWind.ageMin) : (m.hintKind ? HINT_TEXT[m.hintKind] : '');
     var windOff = !m.windSrc;    // Möhlin mit USE_REMOTE_WIND false
     var remote;
     if (m.windSrc === 'platz') {
@@ -1861,7 +1986,7 @@
       factorLineHtml(m.ac) +
       // im Rechenweg «· Wind nicht angerechnet» auch, wenn die Platzstation keinen Gegenwind liefert (sonst «windstill»)
       detailsHtml(m.ac, m.af, m.res, m.detailsOpen, { takeoff: m.mass, landing: m.massLanding },
-        windOff || m.hintKind === 'platzFew' || m.hintKind === 'platzNone') + foot;
+        windOff || !!PLATZ_OFF_HINT[m.hintKind]) + foot;
   }
 
   // Gesamte Karte als HTML (rein, für Node-Tests)
@@ -1945,14 +2070,17 @@
         return TEASER.internal;
       case 'no-direction': return TEASER.noDirection;
       case 'no-runway': return TEASER.noRunway;
+      case 'wind-variable': return TEASER.platzVariable;
       default: return TEASER.internal;
     }
   }
 
-  // Platzstation ohne Gutschrift (zu wenige Meldungen, kein durchgehender Gegenwind): beide Pisten ohne Wind, im Kopf wie
-  // bei der Stellung false «Wind nicht angerechnet» (nicht länger als bisher)
+  // Platzstation ohne Gutschrift (zu wenige Meldungen, kein durchgehender Gegenwind, Meldung zu alt): ohne Wind gerechnet,
+  // im Kopf wie bei der Stellung false «Wind nicht angerechnet» (nicht länger als bisher); mit einer gesperrten Piste
+  // folgt die gezeigte Piste («… · Wind nicht angerechnet · Piste 24»)
   var HEAD_WORD = { calm: TEASER.calm, nodir: TEASER.nodir, cross: TEASER.cross, remote: TEASER.remoteOff,
-    platzFew: TEASER.remoteOff, platzNone: TEASER.remoteOff };
+    platzFew: TEASER.remoteOff, platzFewOne: TEASER.remoteOff, platzNone: TEASER.remoteOff, platzNoneOne: TEASER.remoteOff,
+    platzOld: TEASER.remoteOff };
 
   // Kopf: Muster, das eingegebene Gewicht (nur wenn es vom Höchstgewicht abweicht), «windstill», «ohne Windrichtung»,
   // «Wind quer» bzw. «Wind nicht angerechnet» (USE_REMOTE_WIND false), die Piste, mit angerechnetem Gegenwind aus Möhlin
@@ -2448,6 +2576,9 @@
     PLATZ_STALE_MIN: PLATZ_STALE_MIN,
     PLATZ_WINDOW_MIN: PLATZ_WINDOW_MIN,
     PLATZ_MIN_SAMPLES: PLATZ_MIN_SAMPLES,
+    PLATZ_CREDIT_MAX_AGE_MIN: PLATZ_CREDIT_MAX_AGE_MIN,
+    PLATZ_LOCK_KT: PLATZ_LOCK_KT,
+    PLATZ_LOCK_TAIL_KT: PLATZ_LOCK_TAIL_KT,
     TEASER_AFM_TAG: TEASER_AFM_TAG,
     USE_REMOTE_WIND: USE_REMOTE_WIND,
     THOUSANDS_SEP: THOUSANDS_SEP,

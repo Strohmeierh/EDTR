@@ -867,6 +867,24 @@ test('boot: Altern über den Takt lässt die Zahlen verschwinden; kaputtes updat
   assert.equal(teaserText(env), 'Start- und Landestrecke · Tecnam P2008JC Nur Ersatzwerte aus Basel – keine Berechnung');
 });
 
+test('boot: Platzstation mit QNH aus Möhlin – der Takt prüft dessen Messzeit qnhTime (Befund N3): über 45 min keine Zahlen mehr', async (t) => {
+  const env = startBrowser(t);
+  await settle();
+  const t0 = NOW - 1 * MIN;
+  env.win.EdtrPerf.update({ src: 'platz', srcLabel: 'Wetterstation am Platz', time: t0, ageMin: 1, stale: false,
+    windKt: 8, windDir: 60, gustKt: 12, windDir10: 62,
+    windSamples: [{ time: t0, windKt: 8, windDir: 60 }, { time: t0 - 5 * MIN, windKt: 7, windDir: 70 }],
+    tempC: 5, dewC: 2, humPct: 81, qnhHpa: 1029.5, qfeHpa: 988.3, rainMmH: 0, rain1hMm: 0,
+    rainSrc: 'moe', qnhSrc: 'moe', qnhCheck: 'abweichung', qnhTime: NOW - 44 * MIN });
+  await settle();
+  assert.ok(env.teaser.innerHTML.includes('perf-t-row') && shown(env).includes('QNH 1029,5 hPa (Möhlin) · Wind'), shown(env));
+  env.clock = NOW + 2 * MIN;    // Meldung am Platz 3 min alt, QNH aus Möhlin 46 min
+  env.intervals[0].fn();
+  assert.ok(!env.content.innerHTML.includes('perf-grid'));
+  assert.ok(shown(env).includes('Messwert fehlt (QNH) – keine Berechnung.'), shown(env));
+  assert.equal(teaserText(env), 'Start- und Landestrecke · Tecnam P2008JC Messwert fehlt – keine Berechnung');
+});
+
 test('boot: Auf- und Zuklappen gemerkt (edtr-perf-open), Musterwahl gespeichert (edtr-perf-aircraft), privater Modus', async (t) => {
   // zweites Muster nur für diesen Test (die ausgelieferte Liste hat eines, dann gibt es keine Auswahl)
   const B = clone(P2008);

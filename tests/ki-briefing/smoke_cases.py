@@ -16,14 +16,15 @@
 # Pyodide-Eigenheiten: tzdata fehlt in 0.25.1 (Zeitzonen aus pytz, vor dem Laden des Skripts); nach os.replace über
 # eine bestehende Datei taucht diese nach einem unlink wieder auf, darum löscht das Testgerüst das Ziel vorher.
 # Fälle: Konstanten, Schema und Prompt; Slots an den Grenzen (Sommer-/Winterzeit, Sonnenaufgang + 20 min, Umstellungstage);
-# Ausgabe von --check; Schlüssel-Sperre (KI_KEY_SET false: kein Versuch, Datei unverändert); Jahreslauf 2027 mit genau
-# 3 Versuchen je Tag; Deckel 40 USD; Reserve vor dem Aufruf und Kosten je Ausgang; Lauf Ende zu Ende mit Vertrag (mit der
-# Wetterstation am Platz); Meter-Kontrolle; Station Möhlin/Basel/keine; Wetterstation am Platz (data/station.json:
-# Block, Windzeile aus den Meldungen gegen Handrechnung, QNH-Prüfung gegen Möhlin, Frische, Fenster, Rückfall auf Möhlin
-# auch im Lauf); DWD mit −999; Windzeile 06/24 gegen Handrechnung; DABS- und dipul-Gebiet; Open-Meteo-Speicher (CRC32);
-# METAR/TAF mit Rückfall auf die Datei; DABS-Höhen in ft; Heuberg; Lauf als Skript; 21 Mutationsproben an den
-# sicherheits- und kostenrelevanten Stellen.
-# Stand 02.12.2026 (Platzstation und Schlüssel-Sperre). Erwartet: «ALLE OK (119)».
+# Ausgabe von --check; Schlüssel-Sperre (KI_KEY_SET gesetzt und nicht genau «true»: kein Versuch, Datei unverändert);
+# Jahreslauf 2027 mit genau 3 Versuchen je Tag; Deckel 40 USD; Reserve vor dem Aufruf und Kosten je Ausgang; Lauf Ende zu
+# Ende mit Vertrag (mit der Wetterstation am Platz); Meter-Kontrolle; Station Möhlin/Basel/keine; Wetterstation am Platz
+# (data/station.json: Block, Windzeile aus den Meldungen gegen Handrechnung mit der Sperre wie auf der Seite, QNH-Prüfung
+# gegen Möhlin, Frische, Fenster, Rückfall auf Möhlin auch im Lauf); DWD mit −999; Windzeile 06/24 gegen Handrechnung;
+# DABS- und dipul-Gebiet; Open-Meteo-Speicher (CRC32); METAR/TAF mit Rückfall auf die Datei; DABS-Höhen in ft; Heuberg;
+# Lauf als Skript; 27 Mutationsproben an den sicherheits- und kostenrelevanten Stellen.
+# Stand 02.12.2026 (Platzstation und Schlüssel-Sperre; Nachprüfung: Sperre der Rückenwindpiste, Böe ohne durchgehenden
+# Gegenwind, strengere Schlüssel-Sperre, vorläufige Kameras). Erwartet: «ALLE OK (127)».
 import contextlib
 import importlib.util
 import io
@@ -469,6 +470,14 @@ def fall_konstanten(M):
     check("Kamerabeschreibungen: Höhen in ft, keine Höhe in m, kein Wort zur Thermik",
           not re.search(r"\d\s?m\s?(?:MSL|über|\))", descs) and "hermik" not in descs and " ft" in descs,
           re.findall(r".{20}\d\s?m\s?(?:MSL|über|\)).{5}", descs))
+    taugt = {c["title"]: c["desc"].split("\nTaugt für: ", 1)[1].split("\n", 1)[0] for c in M.CAMS if c.get("vorlaeufig")}
+    hoehe = "Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung."
+    check("vorläufige Kameras: «Taugt für» ohne Höhe an einer Landmarke (Pratteln, Bäumlihof, Endenburg nur Nahbereich, Höhen "
+          "erst nach Bestätigung der Blickrichtung); Prompt «2.400 ft über Basel»",
+          all(taugt[t].endswith(hoehe) and "im Nahbereich" in taugt[t] for t in (
+              "Pratteln – Blick zum Dinkelberg", "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg"))
+          and not any(re.search(r"Kuppen|~\d+ ft|Dinkelberg|Richtung EDTR", v) for v in taugt.values())
+          and "Eine Schicht 2.400 ft über Basel liegt rund 2.350 ft über dem Platz." in M.SYSTEM_BRIEFING, taugt)
     schema = json.dumps(M.BRIEFING_SCHEMA, ensure_ascii=False)
     sky = M.BRIEFING_SCHEMA["properties"]["himmel"]["properties"]
     check("Schema: Himmel-Höhen als …_ft, keine Thermik, Briefing nur headline/text/lage",
@@ -809,15 +818,15 @@ def fall_platz(M):
     check("Platzstation: Block mit den Meldungen des Fensters, 10-min-Richtung, höchster Böe, QNH aus dem Platzdruck "
           "(geprüft gegen Möhlin), Regen aus Möhlin und der Windzeile gleich der Handrechnung", txt == PLATZ_E2E, txt)
 
-    def rep(kt, d, g=None):
-        return {"t": now, "wind_kt": kt, "dir_deg": d, "dir10_deg": None, "gust_kt": g, "temp_c": 5.0, "dew_c": 2.0,
+    def rep(kt, d, g=None, d10=None):
+        return {"t": now, "wind_kt": kt, "dir_deg": d, "dir10_deg": d10, "gust_kt": g, "temp_c": 5.0, "dew_c": 2.0,
                 "hum_pct": 80, "qfe_hpa": 996.6}
 
-    lagen = [   # Meldungen -> Teil nach dem Doppelpunkt (Handrechnung auf 062°/242°)
+    lagen = [   # Meldungen (jüngste zuerst) -> Teil nach dem Doppelpunkt (Handrechnung auf 062°/242°)
         ([rep(6, 250), rep(5, 230), rep(7, 260)],   # 242°: 5,94 / 4,89 / 6,66; quer 0,84 r, 1,04 l, 2,16 r
          "Gegenwind mindestens 4 kt auf Piste 24 (kleinster von 3 Werten), Seitenwind bis 2 kt von rechts (grösster Wert)."),
-        ([rep(6, 80), rep(4, 230)],                 # 062°: +5,71 / −3,91
-         "Wind unstet, keine Piste mit durchgehendem Gegenwind; Seitenwind bis 2 kt."),
+        ([rep(6, 80), rep(4, 230)],                 # 062°: +5,71 / −3,91; 080°/6 sperrt 24 (5,71), 230°/4 sperrt 06 (3,91)
+         "Wind über 3 kt aus wechselnden Richtungen, keine Piste mit durchgehendem Gegenwind; Seitenwind bis 2 kt."),
         ([rep(6, 70, 9)], "Einzelwert, Gegenwind 5 kt auf Piste 06, Seitenwind 1 kt von rechts."),   # Böe quer 1,25 -> 1
         ([rep(0.5, 60), rep(0.8, 200)], "Wind unter 1 kt, keine Komponenten."),
         ([rep(6, 70), rep(5, None)], "Windrichtung nicht gemessen, keine Komponenten."),
@@ -828,10 +837,40 @@ def fall_platz(M):
         ([rep(8, 62, 20), rep(7, 64, 10)],          # 8,00 / 7,00 -> 6 (7·cos 2° = 6,996); Böe 20 · sin 2° = 0,70 -> 1
          "Gegenwind mindestens 6 kt auf Piste 06 (kleinster von 2 Werten), kein Seitenwind, mit der höchsten Böe (20 kt) "
          "Seitenwind bis 1 kt."),
+        # Nachprüfung 02.12.2026 (K3): Böe ohne durchgehenden Gegenwind, aufgerundet. 127,5°/10 kt: auf 06 +4,15, quer 9,10;
+        # 240°/2 kt: −2,00 (sperrt nicht, bis 3 kt); 127,5°/10 sperrt 24 (4,15). Böe 20 × sin 65,5° = 18,20 -> 19
+        ([rep(10, 127.5, 20), rep(2, 240)],
+         "Wind unstet, keine Piste mit durchgehendem Gegenwind; Seitenwind bis 9 kt, mit der höchsten Böe (20 kt) bis 19 kt."),
+        # 062°/8 und 242°/8 kt: beide gesperrt (je 8 kt Rückenwind), quer 0
+        ([rep(8, 62, 12), rep(8, 242)],
+         "Wind über 3 kt aus wechselnden Richtungen, keine Piste mit durchgehendem Gegenwind; kein Seitenwind."),
+        # Gegenwind in jeder Meldung auf 06, aber die 10-min-Richtung 242° mit der grössten Stärke 6 kt sperrt 06 (6 kt
+        # Rückenwind) und die Meldungen sperren 24: keine Piste mit Gegenwind. Quer 6·sin 8° = 0,84 -> 1; Böe 9 × sin 8° =
+        # 1,25 -> 2
+        ([rep(6, 70, 9, 242), rep(5, 55)],
+         "Wind über 3 kt aus wechselnden Richtungen, keine Piste mit durchgehendem Gegenwind; Seitenwind bis 1 kt, mit der "
+         "höchsten Böe (9 kt) bis 2 kt."),
+        # 062°/6 und 167°/4 kt: 167°/4 hat auf 06 1,04 kt Rückenwind (sperrt), 062°/6 sperrt 24; quer 4 · sin 105° = 3,86
+        ([rep(6, 62), rep(4, 167)],
+         "Wind über 3 kt aus wechselnden Richtungen, keine Piste mit durchgehendem Gegenwind; Seitenwind bis 4 kt."),
+        ([rep(5, 152, 15)], "Einzelwert, kein Gegenwind von mindestens 1 kt; Seitenwind 5 kt, mit der höchsten Böe (15 kt) bis 15 kt."),
+        ([rep(10, 152, 18), rep(9, 150)],
+         "keine Piste mit durchgehendem Gegenwind von mindestens 1 kt; Seitenwind bis 10 kt, mit der höchsten Böe (18 kt) bis 18 kt."),
     ]
     bad = [(exp, M.platz_piste_text(w)) for w, exp in lagen if M.platz_piste_text(w) != PISTE_PLATZ + exp]
-    check("Windzeile der Platzstation für 8 Lagen gleich der Handrechnung (Piste 24, Vorzeichenwechsel, Einzelwert, "
-          "Windstille, ohne Richtung, quer, eine Meldung unter 1 kt, Böe quer)", not bad, bad)
+    check("Windzeile der Platzstation für 14 Lagen gleich der Handrechnung (Piste 24, Sperre beider Pisten, Einzelwert, "
+          "Windstille, ohne Richtung, quer, eine Meldung unter 1 kt, Böe quer, Böe ohne durchgehenden Gegenwind aufgerundet, "
+          "Sperre durch die 10-min-Richtung, Rückenwind knapp über 1 kt)", not bad, bad)
+    sperren = [   # Meldungen -> gesperrte Pisten wie auf der Seite (perf/perf-ui.js; Belegfälle der Prüfung)
+        ([rep(8, 250)], {"06"}), ([rep(3, 62), rep(8, 242)], {"06"}), ([rep(3, 62, None, 62), rep(8, 242)], {"06", "24"}),
+        ([rep(22, 150, 31)], set()), ([rep(22, 150, 31, 160)], {"06"}), ([rep(3, 62), rep(3, 242)], set()),
+        ([rep(8, 62), rep(8, 242)], {"06", "24"}), ([rep(3.1, 242)], {"06"}), ([rep(3, 242)], set()),
+        ([rep(5, None)], {"06", "24"}), ([rep(3, None)], set()), ([rep(4, 62), rep(9, 62)], {"24"}),
+        ([rep(4, 62, None, 163.5), rep(9, 62)], {"06", "24"}), ([rep(3, 62, None, 242), rep(2, 70)], set()),
+    ]
+    got = [(M.platz_locked(w), s) for w, s in sperren]
+    check("Sperre wie auf der Seite: über 3 kt mit mindestens 1 kt Rückenwind, 10-min-Richtung mit der grössten Stärke, "
+          "über 3 kt ohne Richtung beide; bis 3 kt und Böen nie (14 Lagen)", all(a == b for a, b in got), got)
     dev = M.platz_text(st_e2e(now, qfe_hpa=998.0), rows, now)
     ohne = M.platz_text(st_e2e(now), None, now)
     noqfe = M.platz_text(st_e2e(now, qfe_hpa=None), rows, now)
@@ -942,17 +981,19 @@ def fall_schluessel(M):
           (r1.rc, r1.out, r2.rc, r2.out) == (0, "due=false\n", 0, "due=true\n")
           and "briefing: kein API-Schlüssel hinterlegt: kein Versuch" in r1.err and OUT.read_bytes() == b"{}\n", (r1, r2))
     r3 = run_main(M, ["--reserve"], T_RES, env=dict(ENV_RUN, KI_KEY_SET="false"))
+    r5 = run_main(M, ["--reserve"], T_RES, env=dict(ENV_RUN, KI_KEY_SET=""))
     claude = Claude(ANSWER)
     r4 = run_main(M, [], T_RES, env={"KI_KEY_SET": "false", "ANTHROPIC_API_KEY": "dummy"}, claude=claude)
-    check("Schlüssel-Sperre: --reserve bucht nichts (Exit 1), ein Lauf ohne Reserve-Schritt ruft Claude nicht auf "
-          "(«nothing due»), Datei unverändert",
-          r3.rc == 1 and "kein API-Schlüssel hinterlegt" in r3.err and r4.rc == 0
-          and "nothing due (kein API-Schlüssel hinterlegt: kein Versuch)" in r4.out and not claude.requests
-          and OUT.read_bytes() == b"{}\n", (r3.rc, r3.err, r4.rc, r4.out))
+    check("Schlüssel-Sperre: --reserve bucht nichts (Exit 1, auch bei leerem KI_KEY_SET), ein Lauf ohne Reserve-Schritt "
+          "ruft Claude nicht auf («nothing due»), Datei unverändert",
+          r3.rc == 1 and "kein API-Schlüssel hinterlegt" in r3.err and r5.rc == 1 and "kein API-Schlüssel hinterlegt" in r5.err
+          and r4.rc == 0 and "nothing due (kein API-Schlüssel hinterlegt: kein Versuch)" in r4.out and not claude.requests
+          and OUT.read_bytes() == b"{}\n", (r3.rc, r3.err, r5.rc, r4.rc, r4.out))
     outs = [run_main(M, ["--check"], utc(2026, 12, 1, 13, 30), env=({"KI_KEY_SET": v} if v is not None else {})).out
-            for v in ("", "False", "0", "TRUE", None)]
-    check("Schlüssel-Sperre nur bei genau «false»: leer, «False», «0», «TRUE» und ohne Variable wie bisher (due=true)",
-          outs == ["due=true\n"] * 5, outs)
+            for v in ("", "False", "0", "TRUE", "false ", " true", None, "true")]
+    check("Schlüssel-Sperre, sobald KI_KEY_SET gesetzt und nicht genau «true» ist (leer, «False», «0», «TRUE», «false », "
+          "« true»: due=false); ohne Variable und mit «true» wie bisher (due=true)",
+          outs == ["due=false\n"] * 6 + ["due=true\n"] * 2, outs)
     reset_data()
     NET["current"] = Net(lambda m, u: Resp(200, json.dumps({"hourly": HOURLY})) if u == M.OM_URL else None)
     os.environ["KI_KEY_SET"] = "false"
@@ -1285,8 +1326,18 @@ MUTANTEN = [
      'side = "von links" if cw > 0 else "von rechts"', fall_windzeile),
     # Schlüssel-Sperre und Wetterstation am Platz (02.12.2026)
     ("Schlüssel-Sperre entfernt", "\nbriefing_due = with_key_lock(briefing_due)\n", "\n", fall_schluessel),
-    ("Schlüssel-Sperre greift auch ohne Variable", 'return os.environ.get("KI_KEY_SET") == "false"',
-     'return os.environ.get("KI_KEY_SET") != "true"', fall_check_ausgabe),
+    ("Schlüssel-Sperre greift auch ohne Variable", 'return value is not None and value != "true"',
+     'return value != "true"', fall_check_ausgabe),
+    ("Schlüssel-Sperre nur bei genau «false» (alte Regel)", 'return value is not None and value != "true"',
+     'return value == "false"', fall_schluessel),
+    # Sperre der Rückenwindpiste und Böe ohne durchgehenden Gegenwind in der Windzeile (Nachprüfung 02.12.2026)
+    ("Platz: Sperre erst über 4 kt", "PLATZ_LOCK_KT = 3.0 ", "PLATZ_LOCK_KT = 4.0 ", fall_platz),
+    ("Platz: Sperre erst ab 2 kt Rückenwind", "PLATZ_LOCK_TAIL_KT = 1.0 ", "PLATZ_LOCK_TAIL_KT = 2.0 ", fall_platz),
+    ("Platz: Sperre ohne die 10-min-Richtung", '    if window[0]["dir10_deg"] is not None:\n        cands.append(',
+     '    if False:\n        cands.append(', fall_platz),
+    ("Platz: beide Pisten gesperrt nicht erkannt", "    if len(locked) == len(RUNWAYS):\n", "    if False:\n", fall_platz),
+    ("Platz: Böe ohne durchgehenden Gegenwind kaufmännisch statt aufgerundet", "z = _ceil_kt(g * ", "z = _half_up(g * ",
+     fall_platz),
     ("Platz: Fenster 60 statt 12 min", "PLATZ_WINDOW_MIN = 12\n", "PLATZ_WINDOW_MIN = 60\n", fall_platz),
     ("Platz: Frische 45 statt 20 min", "PLATZ_FRESH_MIN = 20\n", "PLATZ_FRESH_MIN = 45\n", fall_platz),
     ("Platz: QNH-Prüfung 20 statt 2 hPa", "QNH_CHECK_HPA = 2.0\n", "QNH_CHECK_HPA = 20.0\n", fall_platz),
