@@ -43,7 +43,7 @@ const NOW = T1920 + 5 * MIN;
 const AI_BASE = cut('    function escHtml(s) {', '    /* ── KI-Briefing (data/ai_status.json') +
   cut('    var AI_SEEN_KEY = ', '    var ai = { data: undefined') +
   cut('    function aiHas(map, k)', '    function aiSlotHM(d, gen)');
-const WX_BLOCK = cut('    /* ── Messwerte: MeteoSchweiz Möhlin', '    /* ── METAR und TAF Basel-Mulhouse');
+const WX_BLOCK = cut('    /* ── Messwerte: Wetterstation am Platz', '    /* ── METAR und TAF Basel-Mulhouse');
 const BRF_BLOCK = cut('    // Gemeinsame Datenbasis für Chips UND Detail-Modal', '    function renderBriefing() {');
 const METAR_BLOCK = cut('    /* ── METAR und TAF Basel-Mulhouse', '    /* ── Open-Meteo: Trend nächste 12 h');
 const AGE_FN = cut('    function formatRelativeAge(ms) {', '    function applyAgeUI(');
@@ -52,7 +52,9 @@ const WX_MAKE = new Function('window', 'document', 'briefing', 'renderBriefing',
   AI_BASE + WX_BLOCK + BRF_BLOCK +
   '\nreturn { smnRows: smnRows, smnWx: smnWx, wxEmpty: wxEmpty, pickWx: pickWx, wxPublic: wxPublic, wxApply: wxApply,' +
   ' renderAll: renderAll, buildRunwayDiagram: buildRunwayDiagram, brfData: brfData, WX_STATIONS: WX_STATIONS,' +
-  ' STALE: WX_STALE_MIN, MAX_AGE: SMN_MAX_AGE_MIN, LATE: SMN_LATE_MIN };');
+  ' STALE: WX_STALE_MIN, MAX_AGE: SMN_MAX_AGE_MIN, LATE: SMN_LATE_MIN,' +
+  ' platzWx: platzWx, platzObj: platzObj, platzHinweis: platzHinweis, qnhFromQfe: qnhFromQfe,' +
+  ' PLATZ: [PLATZ_FRESH_MIN, PLATZ_WINDOW_MIN, PLATZ_LATE_MIN, PLATZ_FUTURE_MIN, QNH_CHECK_HPA], STATION_URL: STATION_URL };');
 
 // Seite nachgebaut: window mit optionalem EdtrPerf, document nur mit #sunrise-bar
 function page(perf) {
@@ -71,11 +73,14 @@ function page(perf) {
 }
 const W = page(false).fns;
 
+// Feldliste der Schnittstelle; seit der Platzstation (02.12.2026) mit windDir10, windSamples, rainSrc, qnhSrc, qnhCheck
 const EMPTY = {
   src: null, srcLabel: null, time: null, ageMin: null, stale: true, windKt: null, windDir: null, gustKt: null,
-  tempC: null, dewC: null, humPct: null, qnhHpa: null, qfeHpa: null, rainMmH: null, rain1hMm: null
+  windDir10: null, windSamples: null,
+  tempC: null, dewC: null, humPct: null, qnhHpa: null, qfeHpa: null, rainMmH: null, rain1hMm: null,
+  rainSrc: null, qnhSrc: null, qnhCheck: null
 };
-const NUM_FIELDS = ['ageMin', 'windKt', 'windDir', 'gustKt', 'tempC', 'dewC', 'humPct', 'qnhHpa', 'qfeHpa', 'rainMmH', 'rain1hMm'];
+const NUM_FIELDS = ['ageMin', 'windKt', 'windDir', 'gustKt', 'windDir10', 'tempC', 'dewC', 'humPct', 'qnhHpa', 'qfeHpa', 'rainMmH', 'rain1hMm'];
 function numOrNull(wx, what) {
   NUM_FIELDS.concat(['time']).forEach((k) => {
     assert.ok(wx[k] === null || (typeof wx[k] === 'number' && Number.isFinite(wx[k])), what + ': ' + k + ' = ' + wx[k]);
@@ -107,7 +112,8 @@ test('EDTR_WX Möhlin: Stationsdatei und VQHA80 zusammen; Felder, Einheiten, Mes
   assert.deepEqual(wx, {
     src: 'moe', srcLabel: 'MeteoSchweiz Möhlin (10 km)', time: T1920, ageMin: 5, stale: false,
     windKt: 6.1 / 1.852, windDir: 137, gustKt: 9 / 1.852, tempC: 4.6, dewC: 2.6, humPct: 86.7,
-    qnhHpa: 1029.5, qfeHpa: 988.3, rainMmH: 0, rain1hMm: 0
+    qnhHpa: 1029.5, qfeHpa: 988.3, rainMmH: 0, rain1hMm: 0,
+    windDir10: null, windSamples: null, rainSrc: 'moe', qnhSrc: 'moe', qnhCheck: null
   });
   numOrNull(wx, 'moe');
   assert.deepEqual([W.STALE, W.MAX_AGE, W.LATE], [45, 60, 30]);
@@ -166,7 +172,8 @@ test('EDTR_WX Rückfall Basel/Binningen: nur aus VQHA80, ohne Tendenz und Stunde
   assert.deepEqual(bas, {
     src: 'bas', srcLabel: 'MeteoSchweiz Basel/Binningen (Ersatz)', time: T1920, ageMin: 5, stale: false,
     windKt: 1.4 / 1.852, windDir: 237, gustKt: 2.5 / 1.852, tempC: 4.6, dewC: 2.8, humPct: 87.9,
-    qnhHpa: 1029.4, qfeHpa: 991.3, rainMmH: 0, rain1hMm: null
+    qnhHpa: 1029.4, qfeHpa: 991.3, rainMmH: 0, rain1hMm: null,
+    windDir10: null, windSamples: null, rainSrc: 'bas', qnhSrc: 'bas', qnhCheck: null
   });
   numOrNull(bas, 'bas');
   // Möhlin ohne Wind (Mast ausgefallen): Basel mit Wind; ohne Wind auch dort bleibt Möhlin
@@ -370,6 +377,296 @@ test('Ampel: «Böen 12 kt (Möhlin)», Detail «gemessen in Möhlin, 10 km öst
   assert.deepEqual(p.fns.brfData(), []);
   // keine Thermik, kein Föhn
   assert.ok(!/Thermik|Föhn|thermik/.test(BRF_BLOCK));
+});
+
+/* ── Wetterstation am Platz (seit 02.12.2026, Plan Platzstation Abschnitte 3, 4, 5) ──
+   Vertragsfixture: tests/station/fixtures/expected_station.json ist die Datei, die scripts/fetch_station.py aus den echten
+   Antworten schreibt (Pyodide-Rauchtest tests/station/); die Seite liest dieselbe Datei. Für die Fälle mit Möhlin werden
+   ihre Meldungen auf die Zeit der MeteoSchweiz-Testdaten verschoben (jüngste Meldung 19:23 UTC = 20:23 Uhr). */
+const ST_TXT = fs.readFileSync(path.join(__dirname, 'station', 'fixtures', 'expected_station.json'), 'utf8');
+const ST = JSON.parse(ST_TXT);
+const T_ST = Date.parse(ST.samples[0].t_utc);          // 01.12.2026 22:08:21 UTC = 23:08 Uhr
+const T_P = NOW - 2 * MIN;                             // jüngste Meldung der verschobenen Fälle: 19:23 UTC
+const isoZ = (ms) => new Date(ms).toISOString().replace('.000Z', '+00:00');
+// Stationsdatei: Meldungen [{ min: Minuten vor t0, …Felder }] auf Grundlage der Vertragsmeldung, problem optional
+function stationTxt(t0, list, problem) {
+  const samples = (list || [{}]).map((s) => {
+    const o = Object.assign({}, ST.samples[0], s);
+    delete o.min;
+    o.t_utc = isoZ(t0 - (s.min || 0) * MIN);
+    return o;
+  });
+  return JSON.stringify(Object.assign({}, ST, { samples, problem: problem === undefined ? null : problem }), null, 1);
+}
+// drei Meldungen im Fenster (070°/6, 055°/5, 080°/7 kt; Böen 9, 8, 11 kt) und eine ältere mit Böe 20 kt ausserhalb
+const ST_LIST = [{ min: 0, wind_kt: 6, dir_deg: 70, dir10_deg: 65, gust_kt: 9 }, { min: 5, wind_kt: 5, dir_deg: 55, gust_kt: 8 },
+  { min: 10, wind_kt: 7, dir_deg: 80, gust_kt: 11 }, { min: 15, wind_kt: 3, dir_deg: 200, gust_kt: 20 }];
+function platzPage(stTxt, moeTxt, smnTxt, now, perf) {
+  const p = page(perf === undefined ? false : perf);
+  const el = { innerHTML: '' };
+  p.fns.wxApply(el, moeTxt === undefined ? MOE_CSV : moeTxt, smnTxt === undefined ? VQ_CSV : smnTxt, now || NOW, stTxt);
+  return { p, el, h: el.innerHTML, wx: p.win.EDTR_WX };
+}
+const QNH_996 = 1013.25 * Math.pow(Math.pow(996.6 / 1013.25, 0.190263) + 0.0065 * 282 / 288.15, 1 / 0.190263);   // eigene Rechnung
+const NOTE = (txt) => '<div class="wx-platz-note">' + txt + '</div>';
+
+test('Platzstation: Vertragsdatei des Jobs gelesen; platzWx prüft Schema und Werte (falsches Schema, leer, Zukunft, Text statt Zahl)', () => {
+  const NOW_ST = T_ST + 64000;
+  assert.deepEqual(W.PLATZ, [20, 12, 12, 5, 2]);
+  assert.equal(W.STATION_URL, 'data/station.json');
+  assert.deepEqual(W.platzWx(ST_TXT, NOW_ST), { samples: [{ t: T_ST, windKt: 1, windDir: 25, windDir10: 37, gustKt: 1.9, tempC: 5,
+    dewC: 2, humPct: 81, qfe: 996.6 }], problem: false, ageMin: 64 / 60 });
+  // unlesbar: kein JSON, falsches Schema, falsche Form
+  ['', '{kaputt', '<html>Fehler</html>', '[]', 'null', '42', JSON.stringify(Object.assign({}, ST, { schema_version: 2 })),
+    JSON.stringify(Object.assign({}, ST, { schema_version: '1' })), JSON.stringify(Object.assign({}, ST, { samples: {} })),
+    JSON.stringify(Object.assign({}, ST, { problem: { code: 'boom', since_utc: '2026-12-01T22:00:00+00:00' } })),
+    JSON.stringify(Object.assign({}, ST, { problem: 'http' }))].forEach((t) => assert.equal(W.platzWx(t, NOW_ST), null, t.slice(0, 60)));
+  [null, undefined, 42].forEach((t) => assert.equal(W.platzWx(t, NOW_ST), null, String(t)));
+  // leer (so liegt die Startdatei im Repo): keine Meldung, kein Problem
+  const start = fs.readFileSync(path.join(ROOT, 'data', 'station.json'), 'utf8');
+  assert.deepEqual(W.platzWx(start, NOW_ST), { samples: [], problem: false, ageMin: null });
+  assert.ok(!start.includes('\r') && start.charCodeAt(0) === 0x7b, 'Startdatei mit LF, ohne BOM');
+  // Problem des Abrufs: nur als Wahrheitswert übernommen
+  assert.equal(W.platzWx(JSON.stringify(Object.assign({}, ST, { problem: { code: 'http', since_utc: '2026-12-01T22:00:00+00:00' } })), NOW_ST).problem, true);
+  // Zeit in der Zukunft: mehr als 5 min macht die Datei unbrauchbar
+  assert.equal(W.platzWx(ST_TXT, T_ST - 6 * MIN), null);
+  assert.equal(W.platzWx(ST_TXT, T_ST - 4 * MIN).ageMin, -4);
+  // eine unbrauchbare Meldung macht die ganze Datei unbrauchbar (keine Lücke im Fenster)
+  const one = (over) => stationTxt(T_ST, [{}, Object.assign({ min: 5 }, over)]);
+  [{ wind_kt: '1.0' }, { wind_kt: null }, { wind_kt: -1 }, { wind_kt: 100.5 }, { dir_deg: 361 }, { dir_deg: '25' },
+    { temp_c: 51 }, { qfe_hpa: 1051 }, { hum_pct: 0 }, { gust_kt: 'NaN' }, { qfe_hpa: [996.6] }].forEach((o) => assert.equal(W.platzWx(one(o), NOW_ST), null, JSON.stringify(o)));
+  const bad = JSON.parse(ST_TXT);
+  bad.samples[0].t_utc = '2026-12-01 22:08:21';
+  assert.equal(W.platzWx(JSON.stringify(bad), NOW_ST), null, 'Zeit ohne Zone');
+  // fehlende Werte ausser Wind sind erlaubt, Richtung 360 ist Nord (0)
+  const ok = W.platzWx(stationTxt(T_ST, [{ temp_c: null, dew_c: null, qfe_hpa: null, gust_kt: null, dir_deg: 360, dir10_deg: null }]), NOW_ST);
+  assert.deepEqual(ok.samples[0], { t: T_ST, windKt: 1, windDir: 0, windDir10: null, gustKt: null, tempC: null, dewC: null, humPct: 81, qfe: null });
+  // jüngste zuerst, auch wenn die Datei anders sortiert ist
+  const rev = W.platzWx(stationTxt(T_ST, [{ min: 10 }, { min: 0 }, { min: 5 }]), NOW_ST);
+  assert.deepEqual(rev.samples.map((s) => (T_ST - s.t) / MIN), [0, 5, 10]);
+});
+
+test('EDTR_WX Platzstation: Momentanwert, höchste Böe des Fensters (12 min), 10-min-Richtung, Meldungen; QNH aus dem Platzdruck, Regen aus Möhlin', () => {
+  const { wx } = platzPage(stationTxt(T_P, ST_LIST));
+  assert.ok(Math.abs(QNH_996 - 1030.48) < 0.005 && Math.abs(W.qnhFromQfe(996.6) - QNH_996) < 1e-9, String(QNH_996));
+  assert.deepEqual(wx, {
+    src: 'platz', srcLabel: 'Wetterstation am Platz', time: T_P, ageMin: 2, stale: false,
+    windKt: 6, windDir: 70, gustKt: 11, windDir10: 65,
+    windSamples: [{ time: T_P, windKt: 6, windDir: 70 }, { time: T_P - 5 * MIN, windKt: 5, windDir: 55 }, { time: T_P - 10 * MIN, windKt: 7, windDir: 80 }],
+    tempC: 5, dewC: 2, humPct: 81, qnhHpa: W.qnhFromQfe(996.6), qfeHpa: 996.6, rainMmH: 0, rain1hMm: 0,
+    rainSrc: 'moe', qnhSrc: 'platz', qnhCheck: 'ok'
+  });
+  numOrNull(wx, 'platz');
+  // Alter: 19 min Platz, 20 min noch Platz, 21 min Rückfall auf Möhlin
+  assert.deepEqual(['src', 'stale'].map((k) => platzPage(stationTxt(NOW - 19 * MIN, ST_LIST)).wx[k]), ['platz', false]);
+  assert.deepEqual(['src', 'stale', 'ageMin'].map((k) => platzPage(stationTxt(NOW - 20 * MIN, ST_LIST)).wx[k]), ['platz', false, 20]);
+  const alt = platzPage(stationTxt(NOW - 21 * MIN, ST_LIST)).wx;
+  assert.deepEqual([alt.src, alt.windKt, alt.windSamples, alt.windDir10, alt.qnhSrc, alt.rainSrc], ['moe', 6.1 / 1.852, null, null, 'moe', 'moe']);
+  // die Schnittstelle selbst: stale für die Platzstation über 20 min (Möhlin ab 45 min)
+  const pub = (min) => W.wxPublic(Object.assign(W.wxEmpty('platz'), { zeit: new Date(NOW - min * MIN), alterMin: min, windKt: 3, tempC: 5 }));
+  assert.deepEqual([pub(20).stale, pub(20.5).stale, pub(25).stale], [false, true, true]);
+  // ohne Möhlin: QNH ungeprüft, kein Regen (nie aus Basel)
+  const ohneMoe = platzPage(stationTxt(T_P, ST_LIST), '', VQ_CSV.split('\n').filter((l) => !l.startsWith('MOE;')).join('\n')).wx;
+  assert.deepEqual([ohneMoe.src, ohneMoe.qnhSrc, ohneMoe.qnhCheck, ohneMoe.rainSrc, ohneMoe.rainMmH, ohneMoe.rain1hMm], ['platz', 'platz', 'ungeprueft', null, null, null]);
+  // Regen in Möhlin: Rate und Stundensumme von dort, Quelle «moe»
+  let moe = MOE_CSV;
+  ['18:30', '18:40', '18:50', '19:00', '19:10', '19:20'].forEach((z, i) => { moe = edit(moe, 'MOE', '01.12.2026 ' + z, { rre150z0: String([0.1, 0, 0.3, 0.2, 0, 0.4][i]) }); });
+  const nass = platzPage(stationTxt(T_P, ST_LIST), moe, ohneZeilen(VQ_CSV, /^MOE;/)).wx;
+  assert.deepEqual([nass.src, nass.rainMmH, nass.rain1hMm, nass.rainSrc], ['platz', 0.4 * 6, 1, 'moe']);
+  // jüngste Meldung ohne Temperatur: zählt nicht (Möhlin)
+  assert.equal(platzPage(stationTxt(T_P, [{ temp_c: null }])).wx.src, 'moe');
+});
+
+test('QNH: 996,6 hPa am Platz -> 1030,48; Abweichung bis 2,0 hPa Platz, darüber Möhlin mit Hinweis; ohne Möhlin ungeprüft; ohne Platzdruck Möhlin', () => {
+  const pl = (qfe) => W.platzWx(stationTxt(T_P, [{ qfe_hpa: qfe }]), NOW);
+  const moe = (qnh, alter) => Object.assign(W.wxEmpty('moe'), { qnh, qfe: 988.3, qnhAlterMin: alter === undefined ? 5 : alter, windKt: 3 });
+  // 1030,48 − 1028,58 = 1,90 -> Platz; 1030,48 − 1028,38 = 2,10 -> Möhlin
+  let o = W.platzObj(pl(996.6), moe(1028.58));
+  assert.deepEqual([o.qnhSrc, o.qnhCheck, o.qnh, o.qfe], ['platz', 'ok', QNH_996, 996.6]);
+  o = W.platzObj(pl(996.6), moe(1028.38));
+  assert.deepEqual([o.qnhSrc, o.qnhCheck, o.qnh, o.qfe], ['moe', 'abweichung', 1028.38, 988.3]);
+  assert.ok(Math.abs(o.qnhDiff - 2.1027) < 1e-3);
+  o = W.platzObj(pl(996.6), moe(1032.58));
+  assert.deepEqual([o.qnhSrc, o.qnhCheck], ['moe', 'abweichung'], 'Betrag der Abweichung (Platz tiefer)');
+  o = W.platzObj(pl(996.6), moe(1032.38));
+  assert.deepEqual([o.qnhSrc, o.qnhCheck], ['platz', 'ok']);
+  // Möhlin älter als 45 min: kein Vergleichswert
+  o = W.platzObj(pl(996.6), moe(1020, 46));
+  assert.deepEqual([o.qnhSrc, o.qnhCheck, o.qnh], ['platz', 'ungeprueft', QNH_996]);
+  o = W.platzObj(pl(996.6), null);
+  assert.deepEqual([o.qnhSrc, o.qnhCheck], ['platz', 'ungeprueft']);
+  // ohne Platzdruck: Möhlin (ungeprüft heisst hier: kein Prüffall); ohne beides kein QNH (Rechner: «Messwert fehlt»)
+  o = W.platzObj(pl(null), moe(1029.5));
+  assert.deepEqual([o.qnhSrc, o.qnhCheck, o.qnh], ['moe', null, 1029.5]);
+  o = W.platzObj(pl(null), null);
+  assert.deepEqual([o.qnhSrc, o.qnhCheck, o.qnh, W.wxPublic(o).qnhHpa], [null, null, null, null]);
+  // Anzeige der QNH-Kachel: ganze hPa, Herkunft, Tendenz aus Möhlin beschriftet
+  const tile = (stTxt, moeTxt, smnTxt) => /QNH<\/div><div class="wx-stat-value">([^<]*)<\/div><div class="wx-stat-sub"[^>]*>(.*?)<\/div><\/div>/.exec(platzPage(stTxt, moeTxt, smnTxt).h).slice(1);
+  assert.deepEqual(tile(stationTxt(T_P, ST_LIST)), ['1030&nbsp;hPa', '<span style="white-space: nowrap;">Platzstation</span> <span style="white-space: nowrap;">(996,6&nbsp;hPa am Platz)</span>' +
+    '<br><span style="white-space: nowrap;">Möhlin: steigt ↑</span><br><span style="white-space: nowrap;">+1,0&nbsp;hPa in 3&nbsp;h</span>']);
+  // 998,0 hPa -> 1031,92, Möhlin 1029,5: 2,4 hPa daneben -> QNH aus Möhlin
+  assert.deepEqual(tile(stationTxt(T_P, [{ qfe_hpa: 998 }])), ['1029&nbsp;hPa', '<span style="white-space: nowrap;">QNH aus Möhlin –</span> <span style="white-space: nowrap;">Platzstation weicht</span> ' +
+    '<span style="white-space: nowrap;">2,4&nbsp;hPa ab</span><br><span style="white-space: nowrap;">Möhlin: steigt ↑</span><br><span style="white-space: nowrap;">+1,0&nbsp;hPa in 3&nbsp;h</span>']);
+  assert.deepEqual(tile(stationTxt(T_P, ST_LIST), '', ohneZeilen(VQ_CSV, /^MOE;/)), ['1030&nbsp;hPa',
+    '<span style="white-space: nowrap;">Platzstation</span> <span style="white-space: nowrap;">(996,6&nbsp;hPa am Platz)</span><br><span style="white-space: nowrap;">ohne Vergleichswert</span>']);
+  assert.deepEqual(tile(stationTxt(T_P, [{ qfe_hpa: null }]))[1].split('<br>')[0], '<span style="white-space: nowrap;">QNH aus Möhlin</span>');
+});
+
+test('Anzeige Platzstation: Kopfzeile, Wind-, Böen-, QNH- und Regenkachel, Wolkenbasis ab 282 m, Diagramm, Quellenzeile; kein «10-min-Mittel»; 320 px', () => {
+  let moe = MOE_CSV;
+  moe = edit(moe, 'MOE', '01.12.2026 19:20', { rre150z0: '0.3' });
+  const { h, p } = platzPage(stationTxt(T_P, ST_LIST), moe, ohneZeilen(VQ_CSV, /^MOE;/), NOW, true);
+  assert.ok(h.startsWith('<div class="wx-subheader"><span class="wx-subheader-text"><strong><a href="https://www.lsg-suedwest.de/index.php/webcam" target="_blank" rel="noopener">' +
+    'Wetterstation am Platz (LSG Südwest):</a></strong><span class="wx-date"> 01.12.2026, 20:23</span></span><span style="color:var(--text-muted);">' +
+    '<span style="white-space:nowrap;">Momentanwerte</span> · <span style="white-space:nowrap;">Abruf alle 5&nbsp;min</span></span></div><div class="wx-layout">'), h.slice(0, 700));
+  // Wind-Kachel: Momentanwert, Richtung, 10-min-Richtung
+  assert.ok(h.includes('<div class="wx-stat-label">Wind</div><div class="wx-stat-value"><span style="color:var(--accent); white-space: nowrap;">6&nbsp;kt</span></div>' +
+    '<div class="wx-stat-sub" style="margin-top: 6px;"><span style="white-space: nowrap;">aus 070°</span><br><span style="white-space: nowrap;">Momentanwert</span>' +
+    '<br><span style="white-space: nowrap;">10-min-Richtung 065°</span></div>'), h);
+  // Böen-Kachel: höchste der drei Meldungen im Fenster (11 kt, nicht 20 kt ausserhalb)
+  assert.ok(h.includes('<div class="wx-stat-label">Böe</div><div class="wx-stat-value" style="color:var(--accent); white-space: nowrap;">11&nbsp;kt</div>' +
+    '<div class="wx-stat-sub" style="margin-top: 4px;"><span style="white-space: nowrap;">höchste von 3</span> <span style="white-space: nowrap;">Abrufen (10&nbsp;min)</span></div>'), h);
+  const one = platzPage(stationTxt(T_P, [{ gust_kt: 9 }])).h;
+  assert.ok(one.includes('<span style="white-space: nowrap;">aus 1 Abruf (10&nbsp;min)</span>'), 'eine Meldung');
+  // Regen aus Möhlin, Wolkenbasis 282 m + 3,0 × 122 m = 648 m = 2.126 ft -> 2.100 ft MSL, 366 m = 1.201 ft über Platz
+  assert.ok(h.includes('<div class="wx-stat-label">Regen Möhlin (10&nbsp;min)</div>') && h.includes('0,3&nbsp;mm'), 'Regenkachel');
+  assert.ok(h.includes('>2.100&nbsp;ft</div><div class="wx-stat-sub" style="white-space:nowrap;">MSL<br>≈&nbsp;1.200&nbsp;ft über Platz</div>'), 'Wolkenbasis');
+  // Diagramm: Pfeil aus dem Momentanwert (070°, 6 kt), Böe quer aus der höchsten Böe, Hinweis ohne «Mittel»
+  assert.ok(h.includes('">070°</text>') && h.includes('>6 kt</text>') && h.includes('Böen quer:'), 'Diagramm');
+  assert.ok(h.includes('<div class="rwy-note" style="max-width:180px; margin:6px auto 0; font-size:0.72rem; line-height:1.35; color:var(--text-muted); text-align:center;">' +
+    'Wind am Platz, Momentanwert 20:23 Uhr · 10-min-Richtung 065°</div>'), h);
+  assert.ok(h.endsWith('<div class="wx-updated">Quelle: <a href="https://www.lsg-suedwest.de/index.php/webcam" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">' +
+    'Wetterstation der LSG Südwest am Platz&nbsp;↗</a> (über die öffentliche Freigabe bei ecowitt.net, Abruf alle 5&nbsp;min) · Regen und QNH-Vergleich: ' +
+    '<a href="' + 'https://www.meteoschweiz.admin.ch/service-und-publikationen/applikationen/messwerte-und-messnetze.html#param=messnetz-automatisch&amp;station=' +
+    'MOE" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">MeteoSchweiz</a>, Station Möhlin (1.125&nbsp;ft), 9,8&nbsp;km östlich</div>'), h.slice(-700));
+  // keine Reste der Möhlin-Texte bei Quelle Platz
+  ['10-min-Mittel', 'Böenspitze', 'Zehnminutenwerte', 'am Platz kann er abweichen', 'wx-platz-note'].forEach((x) => assert.ok(!h.includes(x), x));
+  assert.equal(p.calls.length, 1, 'Rechner einmal informiert');
+  // 320 px: kein Teil ohne Umbruch länger als 25 Zeichen (Texte der Platzstation sind in kurze Teile zerlegt)
+  const nowrap = (html) => [...html.matchAll(/<span style="white-space: ?nowrap;">([^<]*)<\/span>/g)].map((m) => m[1].replace(/&nbsp;/g, ' '));
+  [h, platzPage(stationTxt(T_P, [{ qfe_hpa: 998 }])).h, platzPage(stationTxt(NOW - 14 * MIN, ST_LIST)).h].forEach((x) => {
+    const parts = nowrap(x);
+    assert.ok(parts.length > 8 && parts.every((t) => t.length <= 25), parts.join(' | '));
+  });
+  // ab 12 min: gelber Rand und «⚠ letzte Meldung vor 14 min»
+  const spaet = platzPage(stationTxt(NOW - 14 * MIN, ST_LIST)).h;
+  assert.ok(spaet.startsWith('<div class="wx-subheader" style="border-color:#f59e0b;">') && spaet.includes('<span style="color:#f59e0b;font-weight:600;">' +
+    '<span style="white-space:nowrap;">⚠ letzte Meldung</span> <span style="white-space:nowrap;">vor 14&nbsp;min</span></span></div>'), spaet.slice(0, 600));
+  assert.ok(!platzPage(stationTxt(NOW - 11 * MIN, ST_LIST)).h.includes('⚠ letzte Meldung'), 'unter 12 min ohne Hinweis');
+});
+
+test('Ampel Platzstation: «Böen 11 kt (Platz)», Detail zu den Abrufen, ab 12 min nie grün; Regen-Chip aus Möhlin; Fussnote', () => {
+  function chips(stTxt, moeTxt) {
+    const p = page(false);
+    // mit eigener Stationsdatei von Möhlin ohne die Möhlin-Zeile aus VQHA80 (sonst zählt deren jüngerer Regenwert)
+    p.fns.wxApply({ innerHTML: '' }, moeTxt || MOE_CSV, moeTxt ? ohneZeilen(VQ_CSV, /^MOE;/) : VQ_CSV, NOW, stTxt);
+    return p.fns.brfData();
+  }
+  let d = chips(stationTxt(T_P, ST_LIST));
+  assert.deepEqual([d[0].chip, d[0].color, d[0].title], ['Böen 11 kt (Platz)', GREEN, 'Wind / Böen']);
+  assert.equal(d[0].value, '11 kt höchste Böe · Meldung 20:23 Uhr · gemessen am Platz');
+  assert.ok(d[0].text.startsWith('Höchster Böenwert der letzten Abrufe der Wetterstation der LSG Südwest am Platz. Abgerufen wird alle 5&nbsp;Minuten; ' +
+    'eine Böe zwischen zwei Abrufen kann fehlen. Ist die letzte Meldung 12&nbsp;Minuten oder älter, zeigt die Ampel nie Grün.'), d[0].text);
+  assert.ok(d[0].text.endsWith('Quelle: Wetterstation der LSG Südwest (über ecowitt.net).'));
+  assert.ok(!/10-min-Mittel|Böenspitze/.test(d[0].value + d[0].text));
+  assert.deepEqual([chips(stationTxt(NOW - 11 * MIN, ST_LIST))[0].color, chips(stationTxt(NOW - 12 * MIN, ST_LIST))[0].color], [GREEN, '#64748b']);
+  assert.ok(chips(stationTxt(NOW - 12 * MIN, ST_LIST))[0].value.includes('Meldung 20:13 Uhr (vor 12&nbsp;min)'));
+  assert.deepEqual([chips(stationTxt(T_P, [{ gust_kt: 16 }]))[0].color, chips(stationTxt(T_P, [{ gust_kt: 25 }]))[0].color], [YELLOW, RED]);
+  d = chips(stationTxt(T_P, [{ wind_kt: 3, gust_kt: null }]));
+  assert.deepEqual([d[0].chip, d[0].value], ['Wind 3 kt (Platz)', '3 kt Momentanwert · Meldung 20:23 Uhr · gemessen am Platz']);
+  // Regen-Chip: Station aus rainSrc (Möhlin), nicht aus der Hauptquelle
+  d = chips(stationTxt(T_P, ST_LIST), edit(MOE_CSV, 'MOE', '01.12.2026 19:20', { rre150z0: '0.3' }));
+  assert.deepEqual(d.map((x) => x.chip), ['Böen 11 kt (Platz)', 'Regen in Möhlin']);
+  assert.ok(d[1].value.startsWith('0,3 mm in 10&nbsp;min (bis 20:20 Uhr) · gemessen in Möhlin, 10&nbsp;km östlich') && d[1].text.includes('MeteoSchweiz-Station Möhlin'));
+  // Fussnote und kein Platz-Text ohne Platzstation
+  assert.ok(SRC.includes('<strong>Quellen &amp; Genauigkeit:</strong> Böen stammen von der Wetterstation der LSG Südwest am Platz (Momentanwerte im 5-Minuten-Raster), ' +
+    'ersatzweise von MeteoSchweiz Möhlin, 10&nbsp;km östlich; der Niederschlag immer aus Möhlin.'));
+  assert.equal(chips(stationTxt(NOW - 25 * MIN, ST_LIST))[0].chip, 'Böen 5 kt (Möhlin)', 'Rückfall: Ampel wie bisher');
+});
+
+test('Rückfall auf Möhlin: Kopfzeile wörtlich wie bisher, darunter die Zeile zur Platzstation (nur feste Texte); Basel; ohne Station', () => {
+  const nurMoe = platzPage(undefined).h;                       // vier Argumente: Anzeige wie vor der Platzstation
+  assert.ok(!nurMoe.includes('wx-platz-note'));
+  const fall = (stTxt, moeTxt, smnTxt) => platzPage(stTxt, moeTxt, smnTxt).h;
+  const ALT = 'Platzstation ohne aktuelle Meldung (letzte: 20:04 Uhr) – Ersatz Möhlin. Der Abruf läuft von 05:00 bis 22:00 Uhr.';
+  let h = fall(stationTxt(NOW - 21 * MIN, ST_LIST));
+  assert.ok(h.includes(NOTE(ALT)), h.slice(0, 900));
+  assert.equal(h.replace(NOTE(ALT), ''), nurMoe, 'Möhlin-Anzeige sonst unverändert');
+  // die jüngste Meldung vom Vorabend: «gestern»; nie eine Meldung (Startdatei): ohne Klammer
+  const gestern = Date.UTC(2026, 10, 30, 20, 55);
+  assert.ok(fall(stationTxt(gestern, ST_LIST)).includes(NOTE('Platzstation ohne aktuelle Meldung (letzte: gestern 21:55 Uhr) – Ersatz Möhlin. Der Abruf läuft von 05:00 bis 22:00 Uhr.')));
+  const start = fs.readFileSync(path.join(ROOT, 'data', 'station.json'), 'utf8');
+  assert.ok(fall(start).includes(NOTE('Platzstation ohne aktuelle Meldung – Ersatz Möhlin. Der Abruf läuft von 05:00 bis 22:00 Uhr.')));
+  // Problem des Abrufs, unlesbare Datei, Abruf gescheitert (''), jüngste Meldung ohne Temperatur: «nicht lesbar»
+  const LESBAR = NOTE('Platzstation zurzeit nicht lesbar – Ersatz Möhlin.');
+  [stationTxt(NOW - 25 * MIN, ST_LIST, { code: 'http', since_utc: isoZ(NOW - 20 * MIN) }), '', '{kaputt', 'null',
+    stationTxt(T_P, [{ temp_c: null }]), stationTxt(T_P, ST_LIST, { code: '<b>x</b>', since_utc: isoZ(NOW) })].forEach((t) => {
+    const x = fall(t);
+    assert.ok(x.includes(LESBAR) && x.replace(LESBAR, '') === nurMoe, t.slice(0, 80));
+  });
+  // Problem gesetzt, aber eine frische Meldung: Platzstation gilt
+  assert.equal(platzPage(stationTxt(T_P, ST_LIST, { code: 'unit', since_utc: isoZ(NOW - 3 * MIN) })).wx.src, 'platz');
+  // Basel als Ersatz; gar keine Quelle
+  const vqOhne = ohneZeilen(VQ_CSV, /^MOE;/);
+  assert.ok(fall(stationTxt(NOW - 21 * MIN, ST_LIST), '', vqOhne).includes(NOTE('Platzstation ohne aktuelle Meldung (letzte: 20:04 Uhr) – Ersatz Basel/Binningen. Der Abruf läuft von 05:00 bis 22:00 Uhr.')));
+  h = fall('', '', '');
+  assert.ok(h.includes(NOTE('Platzstation zurzeit nicht lesbar.')) && h.includes('<strong>Messwerte</strong> · keine aktuellen Daten'), h.slice(0, 600));
+  // nie Zeichenketten aus der Datei: Name, Quelle und fremde Felder mit HTML erscheinen nirgends
+  const fremd = JSON.parse(stationTxt(T_P, ST_LIST));
+  Object.assign(fremd, { name: '<script>alert(1)</script>', source: '<img src=x onerror=alert(2)>', utc_offset: '<b>' });
+  fremd.samples[0].extra = '<svg onload=alert(3)>';
+  const xh = platzPage(JSON.stringify(fremd), MOE_CSV, VQ_CSV, NOW, true);
+  assert.equal(xh.wx.src, 'platz');
+  ['<script', '<img', '<svg onload', 'alert(', 'onerror'].forEach((bad) => assert.ok(!xh.h.includes(bad), bad));
+  assert.ok(!JSON.stringify(xh.wx).includes('<'), 'nichts davon in der Schnittstelle');
+  // die Platzstation erscheint auch im Rückfall nur als fester Link, nicht mit Werten
+  assert.ok(!fall(stationTxt(NOW - 21 * MIN, ST_LIST)).includes('Momentanwert'));
+});
+
+test('pickWx: Platz vor Möhlin vor Basel; Platz ohne Wind oder Temperatur oder zu alt zählt nicht', () => {
+  const pl = (min, over) => W.platzWx(stationTxt(NOW - min * MIN, [Object.assign({}, over)]), NOW);
+  const moe = W.smnWx(W.smnRows(MOE_CSV, 'MOE'), NOW, 'moe');
+  const bas = W.smnWx(W.smnRows(VQ_CSV, 'BAS'), NOW, 'bas');
+  assert.deepEqual([W.pickWx(pl(2), moe, bas).quelle, W.pickWx(pl(2), null, null).quelle, W.pickWx(pl(21), moe, bas).quelle,
+    W.pickWx(pl(21), null, bas).quelle, W.pickWx(null, moe, bas).quelle, W.pickWx(undefined, null, null).quelle,
+    W.pickWx(pl(2, { temp_c: null }), moe, bas).quelle, W.pickWx(W.platzWx(stationTxt(NOW, []), NOW), null, bas).quelle],
+  ['platz', 'platz', 'moe', 'bas', 'moe', null, 'moe', 'bas']);
+  // ohne Möhlin-Wind, aber mit Möhlin-Temperatur: Basel mit Wind wie bisher
+  const moeOhneWind = Object.assign(W.wxEmpty('moe'), { tempC: 4.6 });
+  assert.equal(W.pickWx(null, moeOhneWind, bas).quelle, 'bas');
+  // platzHinweis: undefined -> keine Zeile; null -> nicht lesbar; alt -> letzte Meldung
+  assert.equal(W.platzHinweis(undefined, NOW), null);
+  assert.deepEqual(W.platzHinweis(null, NOW), { fehler: true, letzte: null });
+  assert.deepEqual(W.platzHinweis(pl(21), NOW), { fehler: false, letzte: '20:04' });
+});
+
+test('Seitentakt: Messwerte alle 5 min (eigenes Intervall), Stationsdatei mit ?t= und no-store; Rauchtest mit der Platzstation', async () => {
+  assert.ok(SRC.includes("    setInterval(function () { if (!document.hidden) loadWetter(); }, 300000);"));
+  const zehn = /setInterval\(function\(\) \{\n      if\(document\.hidden\) return;\n([\s\S]*?)\}, 600000\);/.exec(SRC);
+  assert.ok(zehn && !zehn[1].includes('loadWetter') && zehn[1].includes('loadOpenMeteo();') && zehn[1].includes('loadAi();'), zehn && zehn[1]);
+  assert.ok(SRC.includes("var pSt = fetchText(STATION_URL + '?t=' + Date.now(), WX_TIMEOUT_MS).catch(function () { return ''; });"));
+  assert.ok(SRC.includes("fetch(url, { cache: 'no-store' })"));
+  const rejections = [];
+  const onRej = (e) => rejections.push(e);
+  process.on('unhandledRejection', onRej);
+  try {
+    const s = smoke({ station: stationTxt(T_P, ST_LIST) });
+    await settle();
+    assert.deepEqual(s.errors, []);
+    assert.equal(s.window.EDTR_WX.src, 'platz');
+    assert.deepEqual(s.perfCalls, [s.window.EDTR_WX]);
+    assert.ok(s.fetched.some((u) => /^data\/station\.json\?t=\d+$/.test(u)), s.fetched.join('\n'));
+    assert.ok(s.els['wx-content'].innerHTML.includes('Wetterstation am Platz (LSG Südwest):'));
+    assert.ok(s.els['briefing-bar'].innerHTML.includes('Böen 11 kt (Platz)'), s.els['briefing-bar'].innerHTML);
+    // Datei fehlt (HTTP 404): Möhlin mit «nicht lesbar»
+    const n = smoke({ station: null });
+    await settle();
+    assert.deepEqual([n.errors, n.window.EDTR_WX.src], [[], 'moe']);
+    assert.ok(n.els['wx-content'].innerHTML.includes(NOTE('Platzstation zurzeit nicht lesbar – Ersatz Möhlin.')));
+    assert.equal(rejections.length, 0, rejections.map(String).join('\n'));
+  } finally {
+    process.removeListener('unhandledRejection', onRej);
+  }
 });
 
 /* ── METAR und TAF ── */
@@ -1001,6 +1298,8 @@ function smoke(opts) {
     if (url.startsWith('data/metar_taf.json?t=')) return opts.metar === null ? resp('', false) : resp(opts.metar || METAR_TAF);
     if (url.startsWith('data/cam-status.json?t=')) return resp({});
     if (url.startsWith('data/ai_status.json?t=')) return opts.ai === undefined ? resp('', false) : resp(opts.ai);
+    // Platzstation (seit 02.12.2026): ohne opts.station wie bisher kein Netz, null = HTTP 404, sonst der Dateitext
+    if (url.startsWith('data/station.json?t=') && opts.station !== undefined) return opts.station === null ? resp('', false) : resp(opts.station);
     return Promise.reject(new Error('kein Netz: ' + url));
   };
   const perfCalls = [];

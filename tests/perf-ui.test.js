@@ -607,8 +607,8 @@ test('Tabellenausschnitt: jede Zelle gleich der AFM-Tabelle, Grenzen benachbart,
   assert.ok(grids >= 100 && cells >= 300 && xs >= 60, [grids, cells, xs].join(' '));
 });
 
-test('Version: perf.js und perf-ui.js VERSION 1, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
-  assert.equal(ui.VERSION, 1);
+test('Version: perf.js und perf-ui.js VERSION 2, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
+  assert.equal(ui.VERSION, 2);
   assert.equal(core.VERSION, ui.VERSION);
   const src = fs.readFileSync(path.join(ROOT, 'perf', 'perf-ui.js'), 'utf8');
   assert.ok(src.includes("var core = isNode ? require('./perf.js') : (root && root.PerfCore);"));

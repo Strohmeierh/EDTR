@@ -292,6 +292,15 @@
       margin-top: 8px;
     }
 
+    /* Rückfall auf Möhlin: Zeile zur Platzstation unter der Kopfzeile (bricht am Handy um) */
+    .wx-platz-note {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      margin: -4px 0 12px;
+      overflow-wrap: break-word;
+    }
+
     .wx-subheader {
       display: flex;
       justify-content: space-between;
@@ -910,7 +919,7 @@
 
   <!-- Start-/Landestrecke: Kurzzeile unter der Ampel (Muster, Piste, Rollstrecke Start und Landung), Antippen klappt
        die Karte auf. Texte, Zahlen und CSS kommen aus perf/perf-ui.js, die Rechnung aus perf/perf.js, die Messwerte
-       aus window.EDTR_WX (MeteoSchweiz Möhlin, 10 km östlich). Sichtbar ab dem ersten Messwert-Update; perf-ui.js setzt
+       aus window.EDTR_WX (Wetterstation am Platz, Rückfall MeteoSchweiz Möhlin). Sichtbar ab dem ersten Messwert-Update; perf-ui.js setzt
        dafür den Inline-Stil dieser Box (keine Stylesheet-Regel mit display:none). -->
   <details class="perf-box" id="perf-box" style="display:none;">
     <summary class="perf-teaser" id="perf-teaser" title="Start- und Landestrecke – Richtwert. Klick öffnet oder schliesst die Details mit Rechenweg und Hinweisen.">
@@ -1357,7 +1366,7 @@
       </h3>
       <div id="brf-modal-content"></div>
       <div class="brf-note">
-        <strong>Quellen &amp; Genauigkeit:</strong> Böen und Niederschlag sind Messwerte der MeteoSchweiz-Station Möhlin, 10&nbsp;km östlich des Platzes; am Platz können sie abweichen. CAPE und Regenwahrscheinlichkeit sind Modellvorhersagen (Open-Meteo, nächste 12&nbsp;h). Das sind grobe Richtwerte zur ersten Orientierung, <strong>kein Ersatz</strong> für die offizielle Flugwetterberatung.
+        <strong>Quellen &amp; Genauigkeit:</strong> Böen stammen von der Wetterstation der LSG Südwest am Platz (Momentanwerte im 5-Minuten-Raster), ersatzweise von MeteoSchweiz Möhlin, 10&nbsp;km östlich; der Niederschlag immer aus Möhlin. CAPE und Regenwahrscheinlichkeit sind Modellvorhersagen (Open-Meteo, nächste 12&nbsp;h). Das sind grobe Richtwerte zur ersten Orientierung, <strong>kein Ersatz</strong> für die offizielle Flugwetterberatung.
       </div>
       <div style="text-align:center;margin-top:14px;">
         <button class="top-btn" id="brf-modal-wx" type="button">Alle Wetterdetails öffnen</button>
@@ -1614,7 +1623,7 @@
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) refreshCams();
       if (!document.hidden && Date.now() - ai.loadedAt > 600000) loadAi();
-      // Messwerte nach einer Pause neu laden: sonst stehen bis zum nächsten 10-min-Takt alte Werte da
+      // Messwerte nach einer Pause neu laden: sonst stehen bis zum nächsten 5-min-Takt alte Werte da
       if (!document.hidden && wxLoadedAt && Date.now() - wxLoadedAt > 300000) loadWetter();
     });
     if (lastEl) lastEl.textContent = nowStr();
@@ -1644,13 +1653,14 @@
     setInterval(function() {
       if(document.hidden) return;
       loadOpenMeteo();
-      loadWetter();
       loadAi();
     }, 600000);
+    // Messwerte alle 5 min: die Platzstation meldet im 5-Minuten-Raster (Abruf durch den Job)
+    setInterval(function () { if (!document.hidden) loadWetter(); }, 300000);
 
     /* ── Briefing-Ampel: verdichtet Kernwerte zu farbigen Chips ────
-       Gefüttert von renderAll (Wind/Böen und Regen, gemessen in Möhlin) und renderOpenMeteo
-       (CAPE/Regenwahrscheinlichkeit). */
+       Gefüttert von renderAll (Wind/Böen von der Wetterstation am Platz, ersatzweise aus Möhlin; Regen immer aus Möhlin)
+       und renderOpenMeteo (CAPE/Regenwahrscheinlichkeit). */
     var briefing = {};
 
     function brfChip(color, label) {
@@ -1679,7 +1689,25 @@
           out.push({
             color: N, chip: 'Wind: keine Daten', title: 'Wind / Böen',
             value: 'keine aktuellen Daten',
-            text:  'Weder MeteoSchweiz Möhlin noch Basel/Binningen liefert zurzeit einen aktuellen Windwert. Anhaltspunkte: Wetterstation der LSG Südwest am Platz (Link im Wetter-Panel), Platzkameras und METAR Basel.'
+            text:  'Weder die Wetterstation am Platz noch MeteoSchweiz Möhlin oder Basel/Binningen liefert zurzeit einen aktuellen Windwert. Anhaltspunkte: Platzkameras und METAR Basel.'
+          });
+        } else if (bw.quelle === 'platz') {
+          // Platzstation: höchste Böe der Meldungen des Fensters (sonst der Momentanwert); nie grün, wenn die letzte
+          // Meldung PLATZ_LATE_MIN oder älter ist
+          var pg = Math.round(bv), pIsGust = bw.gustKt !== null;
+          var pLate = bw.alterMin !== null && bw.alterMin >= PLATZ_LATE_MIN;
+          out.push({
+            color: pg >= 25 ? R : (pg >= 15 ? Y : (pLate ? N : G)),
+            chip:  (pIsGust ? 'Böen ' : 'Wind ') + pg + ' kt (' + bst.kurz + ')',
+            title: 'Wind / Böen',
+            value: pg + ' kt ' + (pIsGust ? 'höchste Böe' : 'Momentanwert') +
+              (bw.zeit ? ' · Meldung ' + aiHM(bw.zeit) + ' Uhr' + (pLate ? ' (vor ' + Math.floor(bw.alterMin) + '&nbsp;min)' : '') : '') +
+              ' · gemessen am Platz',
+            text:  (pIsGust
+              ? 'Höchster Böenwert der letzten Abrufe der Wetterstation der LSG Südwest am Platz. Abgerufen wird alle 5&nbsp;Minuten; eine Böe zwischen zwei Abrufen kann fehlen. '
+              : 'Momentanwert der jüngsten Meldung der Wetterstation der LSG Südwest am Platz (ohne Böenwert). Abgerufen wird alle 5&nbsp;Minuten. ') +
+              'Ist die letzte Meldung ' + PLATZ_LATE_MIN + '&nbsp;Minuten oder älter, zeigt die Ampel nie Grün. ' +
+              wLimits + ' Quelle: Wetterstation der LSG Südwest (über ecowitt.net).'
           });
         } else {
           var g = Math.round(bv), gIsGust = bw.gustKt !== null;
@@ -1698,12 +1726,14 @@
           });
         }
       }
-      var bRain = (bw && bst) ? bw.rain10 : null;
+      // Regen: Station aus rainSrc, nicht aus der Hauptquelle (am Platz immer Möhlin, die Platzstation misst keinen Regen)
+      var rst = bw ? (WX_STATIONS[bw.rainSrc] || null) : null;
+      var bRain = (bw && rst) ? bw.rain10 : null;
       if (bRain > 0) {
         out.push({
-          color: R, chip: 'Regen in ' + bst.kurz, title: 'Niederschlag',
-          value: bRain.toFixed(1).replace('.', ',') + ' mm in 10&nbsp;min (bis ' + aiHM(bw.rainZeit) + ' Uhr) · gemessen in ' + bst.lage,
-          text:  'Niederschlag der letzten gemeldeten 10&nbsp;Minuten an der MeteoSchweiz-Station ' + bst.name + '. Am Platz kann es anders sein. Für die Entwicklung: Wetterradar im Wetter-Panel und Regen-Zeile im 12-h-Trend.'
+          color: R, chip: 'Regen in ' + rst.kurz, title: 'Niederschlag',
+          value: bRain.toFixed(1).replace('.', ',') + ' mm in 10&nbsp;min (bis ' + aiHM(bw.rainZeit) + ' Uhr) · gemessen in ' + rst.lage,
+          text:  'Niederschlag der letzten gemeldeten 10&nbsp;Minuten an der MeteoSchweiz-Station ' + rst.name + '. Am Platz kann es anders sein. Für die Entwicklung: Wetterradar im Wetter-Panel und Regen-Zeile im 12-h-Trend.'
         });
       } else if (briefing.rainProb !== undefined) {
         out.push({
@@ -2247,19 +2277,30 @@
     }
     window.openAiModal = openAiModal;
 
-    /* ── Messwerte: MeteoSchweiz Möhlin (seit 01.12.2026) ──────────────────────────────
-       Am Platz gibt es keine offene Messung (die Wetterstation der LSG Südwest ist nur verlinkt). Hauptquelle ist die
-       MeteoSchweiz-Station Möhlin (MOE, SwissMetNet, 343 m = 1.125 ft, Ebene im Rheintal), 9,8 km östlich von EDTR (Peilung 82°).
+    /* ── Messwerte: Wetterstation am Platz, Rückfall MeteoSchweiz Möhlin (seit 02.12.2026) ──────────────────────────
+       Hauptquelle ist die Wetterstation der LSG Südwest am Platz (Ecowitt, Momentanwerte). Ihre öffentliche Freigabe ruft
+       nur der Job ab (scripts/fetch_station.py im Workflow «Update cam status», alle 5 min von 05:00 bis 22:00 Uhr) und
+       schreibt data/station.json (schema_version 1; samples: Meldungen, jüngste zuerst, höchstens 6 in 35 min; problem:
+       Code des letzten Fehlschlags oder null). Die Seite liest die Datei (STATION_URL mit ?t= und no-store), prüft Schema
+       und Werte selbst (platzWx) und übernimmt aus ihr nur Zahlen, nie Zeichenketten. Die Platzstation gilt, wenn ihre
+       jüngste Meldung höchstens PLATZ_FRESH_MIN alt ist und Wind und Temperatur hat (platzObj); Böe, Windzeile und
+       Rechner nehmen die Meldungen bis PLATZ_WINDOW_MIN vor der jüngsten (Fenster). QNH nach ICAO aus dem Absolutdruck
+       für 282 m, gegen Möhlin geprüft (QNH_CHECK_HPA); darüber gilt der QNH von Möhlin. Regen und Nässe sowie die
+       QNH-Tendenz immer aus Möhlin (die Station misst keinen Regen). Ihre Windrichtung gilt als rechtweisend.
+       Rückfall: MeteoSchweiz-Station Möhlin (MOE, SwissMetNet, 343 m = 1.125 ft, Ebene im Rheintal), 9,8 km östlich von
+       EDTR (Peilung 82°), mit einer Zeile zur Platzstation unter der Kopfzeile (platzHinweis).
        Zehnminutenwerte, Zeitstempel = ENDE des Intervalls (UTC). Zwei öffentliche Dateien (CORS offen, Quellenangabe
        «Quelle: MeteoSchweiz» ist Pflicht):
          MOE_URL  Stationsdatei mit allen Zeilen seit 00:00 UTC; eine Zeile erscheint frühestens rund 9 min nach Intervallende
          SMN_URL  Hauptparameter aller Stationen (VQHA80), nur der jüngste Wert, rund 10 min nach Intervallende
        Beide werden zusammengelegt; es zählt je Messgruppe der jüngste gefüllte Wert.
        Rückfall nur für die Anzeige: Basel/Binningen (BAS, 316 m = 1.037 ft, Anhöhe), 12,5 km westlich, nur aus VQHA80 und damit ohne
-       QNH-Tendenz und Stundenregen. Der Rechner rechnet nur mit Möhlin (window.EDTR_WX.src === 'moe').
+       QNH-Tendenz und Stundenregen. Der Rechner rechnet mit der Platzstation (window.EDTR_WX.src === 'platz') oder mit
+       Möhlin ('moe'), nie mit Basel.
        Alle Anzeigen (Wetter-Panel, Pistendiagramm, Ampel) lesen nur das Objekt aus pickWx(). */
     var MOE_URL     = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/moe/ogd-smn_moe_t_now.csv';
     var SMN_URL     = 'https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv';
+    var STATION_URL = 'data/station.json';   // Wetterstation am Platz, geschrieben vom Job (scripts/fetch_station.py)
     var SMN_LINK    = 'https://www.meteoschweiz.admin.ch/service-und-publikationen/applikationen/messwerte-und-messnetze.html#param=messnetz-automatisch&amp;station=';
     var LSG_WX_LINK = 'https://www.lsg-suedwest.de/index.php/webcam';   // Webcams und Wetterstation der LSG Südwest am Platz
     var SMN_MAX_AGE_MIN = 60;     // älter: die Station gilt als ausgefallen
@@ -2267,8 +2308,17 @@
     var WX_STALE_MIN    = 45;     // ab diesem Alter gilt window.EDTR_WX als veraltet (stale): der Rechner rechnet dann nicht
     var WX_TIMEOUT_MS   = 8000;   // eine hängende Quelle darf die Anzeige nicht aufhalten
     var EDTR_ELEV_FT = 925, EDTR_ELEV_M = 282;   // Platzhöhe laut Flugplatzkarte
+    // Platzstation: jüngste Meldung höchstens PLATZ_FRESH_MIN alt (sonst Möhlin, für den Rechner stale), Fenster der
+    // Meldungen PLATZ_WINDOW_MIN vor der jüngsten, ab PLATZ_LATE_MIN Hinweis «letzte Meldung vor n min» und nie Grün in
+    // der Ampel; eine Meldung mehr als PLATZ_FUTURE_MIN in der Zukunft macht die Datei unbrauchbar
+    var PLATZ_FRESH_MIN = 20, PLATZ_WINDOW_MIN = 12, PLATZ_LATE_MIN = 12, PLATZ_FUTURE_MIN = 5;
+    var QNH_CHECK_HPA = 2.0;      // QNH aus dem Platzdruck nur, wenn er höchstens so weit vom QNH in Möhlin abweicht
+    // Fehlercodes des Jobs (CHAIN in scripts/fetch_station.py); die Seite zeigt dazu nur einen festen Text
+    var PLATZ_PROBLEMS = ['http', 'format', 'errcode', 'no_device', 'time', 'unit', 'value'];
     // Stationen: Höhe (für die Wolkenbasis) und Lage zum Platz für die Texte; srcLabel erscheint in der Rechnerkarte
     var WX_STATIONS = {
+      platz: { abbr: 'PLATZ', name: 'Wetterstation am Platz', kurz: 'Platz', elevM: 282,
+               lage: 'am Platz', srcLabel: 'Wetterstation am Platz' },
       moe: { abbr: 'MOE', name: 'Möhlin', kurz: 'Möhlin', elevM: 343,
              lage: 'Möhlin, 10&nbsp;km östlich', srcLabel: 'MeteoSchweiz Möhlin (10 km)' },
       bas: { abbr: 'BAS', name: 'Basel/Binningen', kurz: 'Basel', elevM: 316,
@@ -2330,21 +2380,35 @@
     }
 
     // Normalisiertes Wetterobjekt. Jedes Feld ist eine Zahl bzw. ein Date oder null (= kein aktueller Wert).
-    //   quelle 'moe' | 'bas' | null       ersatz true = Rückfall auf Basel/Binningen
+    //   quelle 'platz' | 'moe' | 'bas' | null   ersatz true = Rückfall auf Basel/Binningen
     //   datei 'station' | 'vqha80' | null  MeteoSchweiz-Datei, aus der Messzeit und Wind stammen (Diagnose)
-    //   zeit / alterMin                   Messzeit (Ende des Zehnminutenintervalls) und Alter beim Laden
-    //   zeitAelteste / alterMaxMin        Messzeit und Alter des ältesten der Werte Wind, Temperatur, QNH (für window.EDTR_WX)
-    //   windKt, windDir, gustKt           10-min-Mittel, Richtung in Grad rechtweisend, Böenspitze (1 s)
+    //   zeit / alterMin                   Messzeit (Ende des Zehnminutenintervalls bzw. jüngste Meldung am Platz) und Alter
+    //                                     beim Laden
+    //   zeitAelteste / alterMaxMin        Messzeit und Alter des ältesten der Werte Wind, Temperatur, QNH (für window.EDTR_WX;
+    //                                     am Platz die jüngste Meldung)
+    //   windKt, windDir, gustKt           10-min-Mittel, Richtung in Grad rechtweisend, Böenspitze (1 s); am Platz der
+    //                                     Momentanwert der jüngsten Meldung und die höchste Böe des Fensters
+    //   windDir10, windSamples            nur am Platz: Richtung im 10-min-Mittel der jüngsten Meldung; Meldungen des
+    //                                     Fensters [{ time, windKt, windDir }], jüngste zuerst
     //   tempC, dewC, humPct, qnh, qfe     hPa
-    //   qnhDelta3h, qnhTrend              Änderung in 3 h und Klasse -2 … +2 (nur mit der Stationsdatei)
+    //   qnhSrc, qnhCheck, qnhDiff         Station des QNH; am Platz die Prüfung gegen Möhlin ('ok', 'abweichung',
+    //                                     'ungeprueft') und die Abweichung Platz − Möhlin in hPa
+    //   qfePlatz, qnhAlterMin             Absolutdruck am Platz (Anzeige); Alter des QNH-Werts (Möhlin, für die Prüfung)
+    //   qnhDelta3h, qnhTrend              Änderung in 3 h und Klasse -2 … +2 (nur mit der Stationsdatei von Möhlin)
     //   rain10, rainMmH, rainZeit         Summe 10 min in mm, daraus die Rate in mm/h, Messzeit des Regenwerts
     //   rain1h                            Summe der letzten 60 min in mm (nur mit allen sechs Zehnminutenwerten)
+    //   rainSrc                           Station der Regenwerte (am Platz immer Möhlin)
+    //   platzHinweis                      im Rückfall: Zustand der Platzstation für die Zeile unter der Kopfzeile
     function wxEmpty(quelle) {
+      var smn = quelle === 'moe' || quelle === 'bas';
       return { quelle: quelle, ersatz: quelle === 'bas', datei: null, zeit: null, alterMin: null,
                zeitAelteste: null, alterMaxMin: null,
-               windKt: null, windDir: null, gustKt: null, tempC: null, dewC: null, humPct: null,
-               qnh: null, qfe: null, qnhDelta3h: null, qnhTrend: null,
-               rain10: null, rainMmH: null, rainZeit: null, rain1h: null };
+               windKt: null, windDir: null, gustKt: null, windDir10: null, windSamples: null,
+               tempC: null, dewC: null, humPct: null,
+               qnh: null, qfe: null, qnhSrc: smn ? quelle : null, qnhCheck: null, qnhDiff: null, qfePlatz: null,
+               qnhAlterMin: null, qnhDelta3h: null, qnhTrend: null,
+               rain10: null, rainMmH: null, rainZeit: null, rain1h: null, rainSrc: smn ? quelle : null,
+               platzHinweis: null };
     }
 
     // Je Messgruppe der jüngste gefüllte Wert der letzten SMN_MAX_AGE_MIN Minuten (in der jüngsten Zeile der
@@ -2384,9 +2448,12 @@
         o.dewC  = cell(tRow, 'tde200s0', -60, 40);
         o.humPct = cell(tRow, 'ure200s0', 0, 100);
       }
+      o.qnhSrc = qRow ? quelle : null;
+      o.rainSrc = rRow ? quelle : null;
       if (qRow) {
         o.qnh = cell(qRow, 'pp0qnhs0', 900, 1100);
         o.qfe = cell(qRow, 'prestas0', 800, 1100);
+        o.qnhAlterMin = (nowMs - qRow.t) / 60000;
         for (i = 0; i < rows.length; i++) {        // Tendenz: Zeile genau 3 h früher (fehlt nach dem Tageswechsel der Datei)
           if (rows[i].t !== qRow.t - 10800000) continue;
           var q0 = cell(rows[i], 'pp0qnhs0', 900, 1100);
@@ -2417,35 +2484,153 @@
       return o;
     }
 
-    // Möhlin, solange dort ein aktueller Windwert vorliegt; sonst Basel/Binningen mit Wind; sonst was bleibt
-    function pickWx(moe, bas) {
+    // data/station.json der Platzstation prüfen (Schema 1, Werte in den Grenzen des Jobs). null: Datei fehlt, ist leer
+    // oder unbrauchbar (sie gilt dann als «nicht lesbar»); sonst { samples, problem, ageMin }: samples = Meldungen,
+    // jüngste zuerst, je { t, windKt, windDir, windDir10, gustKt, tempC, dewC, humPct, qfe } (Zahlen oder null);
+    // problem = true, wenn der letzte Abruf des Jobs scheiterte; ageMin = Alter der jüngsten Meldung (null ohne Meldung).
+    // Eine einzige unbrauchbare Meldung oder eine Meldung mehr als PLATZ_FUTURE_MIN in der Zukunft macht die ganze Datei
+    // unbrauchbar (lieber Möhlin als ein Fenster mit einer Lücke). Aus der Datei werden nur Zahlen übernommen.
+    var PLATZ_FIELDS = [   // Feld in data/station.json, Feld der Seite, Untergrenze, Obergrenze, Pflicht
+      ['wind_kt', 'windKt', 0, 100, true], ['dir_deg', 'windDir', 0, 360, false], ['dir10_deg', 'windDir10', 0, 360, false],
+      ['gust_kt', 'gustKt', 0, 150, false], ['temp_c', 'tempC', -40, 50, false], ['dew_c', 'dewC', -60, 50, false],
+      ['hum_pct', 'humPct', 1, 100, false], ['qfe_hpa', 'qfe', 870, 1050, false]
+    ];
+    var PLATZ_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+    function platzWx(txt, nowMs) {
+      var d, i, f, s, t, o, v, F;
+      if (typeof txt !== 'string' || !txt) return null;
+      try { d = JSON.parse(txt); } catch (e) { return null; }
+      if (!d || typeof d !== 'object' || Array.isArray(d) || d.schema_version !== 1 || !Array.isArray(d.samples)) return null;
+      var pr = d.problem;
+      if (pr !== null && pr !== undefined && !(typeof pr === 'object' && !Array.isArray(pr) && PLATZ_PROBLEMS.indexOf(pr.code) >= 0)) return null;
+      var out = [];
+      for (i = 0; i < d.samples.length; i++) {
+        s = d.samples[i];
+        if (!s || typeof s !== 'object' || Array.isArray(s) || typeof s.t_utc !== 'string' || !PLATZ_TIME_RE.test(s.t_utc)) return null;
+        t = Date.parse(s.t_utc);
+        if (!isFinite(t) || t > nowMs + PLATZ_FUTURE_MIN * 60000) return null;
+        o = { t: t };
+        for (f = 0; f < PLATZ_FIELDS.length; f++) {
+          F = PLATZ_FIELDS[f];
+          v = s[F[0]];
+          if ((v === null || v === undefined) && !F[4]) o[F[1]] = null;
+          else if (typeof v === 'number' && isFinite(v) && v >= F[2] && v <= F[3]) o[F[1]] = v;
+          else return null;
+        }
+        if (o.windDir !== null) o.windDir = o.windDir % 360;
+        if (o.windDir10 !== null) o.windDir10 = o.windDir10 % 360;
+        out.push(o);
+      }
+      out.sort(function (a, b) { return b.t - a.t; });
+      return { samples: out, problem: !!pr, ageMin: out.length ? (nowMs - out[0].t) / 60000 : null };
+    }
+
+    // QNH nach ICAO aus dem Absolutdruck am Platz (282 m): 996,6 hPa -> 1030,48 hPa
+    function qnhFromQfe(qfe) {
+      return 1013.25 * Math.pow(Math.pow(qfe / 1013.25, 0.190263) + 0.0065 * EDTR_ELEV_M / 288.15, 1 / 0.190263);
+    }
+
+    // Normalisiertes Objekt der Platzstation (quelle 'platz') aus platzWx(); moe: Objekt aus smnWx für Möhlin oder null.
+    // null, wenn die jüngste Meldung älter als PLATZ_FRESH_MIN ist oder Wind oder Temperatur fehlt. Wind, Richtung und
+    // 10-min-Richtung aus der jüngsten Meldung, die Böe als höchste des Fensters. QNH aus dem Platzdruck, wenn er höchstens
+    // QNH_CHECK_HPA vom QNH in Möhlin abweicht (Möhlin höchstens WX_STALE_MIN alt), ohne Möhlin ungeprüft; weicht er mehr
+    // ab oder fehlt der Platzdruck, der QNH von Möhlin. QNH-Tendenz und Regen immer aus Möhlin.
+    function platzObj(pl, moe) {
+      if (!pl || !pl.samples.length || pl.ageMin === null || pl.ageMin > PLATZ_FRESH_MIN) return null;
+      var s0 = pl.samples[0];
+      if (s0.windKt === null || s0.tempC === null) return null;
+      var win = pl.samples.filter(function (s) { return s0.t - s.t <= PLATZ_WINDOW_MIN * 60000; });
+      var o = wxEmpty('platz');
+      o.zeit = new Date(s0.t);
+      o.alterMin = pl.ageMin;
+      o.zeitAelteste = o.zeit;
+      o.alterMaxMin = o.alterMin;
+      o.windKt = s0.windKt;
+      o.windDir = s0.windDir;
+      o.windDir10 = s0.windDir10;
+      win.forEach(function (s) { if (s.gustKt !== null && (o.gustKt === null || s.gustKt > o.gustKt)) o.gustKt = s.gustKt; });
+      o.windSamples = win.map(function (s) { return { time: s.t, windKt: s.windKt, windDir: s.windDir }; });
+      o.tempC = s0.tempC;
+      o.dewC = s0.dewC;
+      o.humPct = s0.humPct;
+      var mq = (moe && moe.qnh !== null && moe.qnhAlterMin !== null && moe.qnhAlterMin <= WX_STALE_MIN) ? moe.qnh : null;
+      if (s0.qfe !== null) {
+        var q = qnhFromQfe(s0.qfe);
+        o.qfePlatz = s0.qfe;
+        o.qnhDiff = mq === null ? null : q - mq;
+        if (mq !== null && Math.abs(q - mq) > QNH_CHECK_HPA) {
+          o.qnh = mq; o.qfe = moe.qfe; o.qnhSrc = 'moe'; o.qnhCheck = 'abweichung';
+        } else {
+          o.qnh = q; o.qfe = s0.qfe; o.qnhSrc = 'platz'; o.qnhCheck = mq === null ? 'ungeprueft' : 'ok';
+        }
+      } else if (mq !== null) {
+        o.qnh = mq; o.qfe = moe.qfe; o.qnhSrc = 'moe';
+      }
+      if (moe) {
+        o.qnhDelta3h = moe.qnhDelta3h;
+        o.qnhTrend = moe.qnhTrend;
+        if (moe.rain10 !== null) {
+          o.rain10 = moe.rain10; o.rainMmH = moe.rainMmH; o.rainZeit = moe.rainZeit; o.rain1h = moe.rain1h; o.rainSrc = 'moe';
+        }
+      }
+      return o;
+    }
+
+    // Zustand der Platzstation für die Zeile unter der Kopfzeile im Rückfall: { fehler: true } (Datei unlesbar, Abruf
+    // gestört, jüngste Meldung ohne Wind oder Temperatur) oder { fehler: false, letzte } (keine aktuelle Meldung; letzte:
+    // Zeit der jüngsten Meldung als «21:55», «gestern 21:55» oder «30.11. 21:55», null ohne jede Meldung). undefined: ohne
+    // Stationsdatei aufgerufen (wxApply mit vier Argumenten), dann keine Zeile.
+    function platzHinweis(pl, nowMs) {
+      if (pl === undefined) return null;
+      if (!pl) return { fehler: true, letzte: null };
+      var s0 = pl.samples.length ? pl.samples[0] : null;
+      if (pl.problem || (s0 && pl.ageMin <= PLATZ_FRESH_MIN)) return { fehler: true, letzte: null };
+      return { fehler: false, letzte: s0 ? aiWhen(new Date(s0.t), new Date(nowMs)) : null };
+    }
+
+    // Platzstation, solange ihre jüngste Meldung höchstens PLATZ_FRESH_MIN alt ist und Wind und Temperatur hat; sonst
+    // Möhlin mit Wind; sonst Basel/Binningen mit Wind (nur Anzeige); sonst was bleibt. pl: Ergebnis von platzWx()
+    // (undefined: ohne Stationsdatei, null: unlesbar); moe und bas: Objekte aus smnWx() oder null.
+    function pickWx(pl, moe, bas) {
+      var p = platzObj(pl, moe);
+      if (p) return p;
       if (moe && moe.windKt !== null) return moe;
       if (bas && bas.windKt !== null) return bas;
       return moe || bas || wxEmpty(null);
     }
 
     // Feste Schnittstelle für den Start-/Landestreckenrechner (perf/perf-ui.js): window.EDTR_WX.
-    // Die Feldnamen bleiben stabil (Plan Abschnitt 2). Jedes Zahlenfeld ist eine endliche Zahl oder null;
-    // 0 heisst immer «gemessen 0». Bei stale === true nicht rechnen.
-    //   src 'moe' | 'bas' | null · srcLabel · time = Messzeit in ms seit Epoche · windDir in Grad rechtweisend
-    //   time, ageMin und stale gelten für den ÄLTESTEN der Werte Wind, Temperatur und QNH (sie können aus verschiedenen
-    //   Zeilen stammen); stale ab WX_STALE_MIN. Der Niederschlag kann bis SMN_MAX_AGE_MIN Minuten älter sein.
+    // Die Feldnamen bleiben stabil (Plan Abschnitt 2, Platzstation Abschnitt 4). Jedes Zahlenfeld ist eine endliche Zahl
+    // oder null; 0 heisst immer «gemessen 0». Bei stale === true nicht rechnen.
+    //   src 'platz' | 'moe' | 'bas' | null · srcLabel · time = Messzeit in ms seit Epoche · windDir in Grad rechtweisend
+    //   Möhlin, Basel: time, ageMin und stale gelten für den ÄLTESTEN der Werte Wind, Temperatur und QNH (sie können aus
+    //   verschiedenen Zeilen stammen); stale ab WX_STALE_MIN. Der Niederschlag kann bis SMN_MAX_AGE_MIN Minuten älter sein.
+    //   Platz: time = jüngste Meldung, stale über PLATZ_FRESH_MIN; windKt/windDir = Momentanwert der jüngsten Meldung,
+    //   gustKt = höchste Böe des Fensters, windDir10 = Richtung im 10-min-Mittel, windSamples = Meldungen des Fensters
+    //   [{ time, windKt, windDir }], jüngste zuerst (sonst null); der QNH kann aus Möhlin stammen (qnhSrc, qnhCheck
+    //   'ok' | 'abweichung' | 'ungeprueft' | null), der Regen immer (rainSrc 'moe' oder null).
     //   Bei src 'bas' (Ersatz, Anhöhe 12,5 km westlich) rechnet der Rechner nicht.
     function wxPublic(w) {
-      var st = WX_STATIONS[w.quelle] || null;
+      var st = WX_STATIONS[w.quelle] || null, platz = w.quelle === 'platz';
       var z = w.zeitAelteste || w.zeit;
       var a = (typeof w.alterMaxMin === 'number') ? w.alterMaxMin : w.alterMin;
       if (typeof a !== 'number' || !isFinite(a)) a = null;
+      var rainOk = w.rainMmH !== null || w.rain1h !== null;
       return {
         src: st ? w.quelle : null,
         srcLabel: st ? st.srcLabel : null,
         time: (z && isFinite(z.getTime())) ? z.getTime() : null,
         ageMin: a,
-        stale: !st || a === null || a >= WX_STALE_MIN,
+        stale: !st || a === null || (platz ? a > PLATZ_FRESH_MIN : a >= WX_STALE_MIN),
         windKt: w.windKt, windDir: w.windDir, gustKt: w.gustKt,
+        windDir10: platz ? w.windDir10 : null,
+        windSamples: platz && w.windSamples ? w.windSamples.map(function (s) { return { time: s.time, windKt: s.windKt, windDir: s.windDir }; }) : null,
         tempC: w.tempC, dewC: w.dewC, humPct: w.humPct,
         qnhHpa: w.qnh, qfeHpa: w.qfe,
-        rainMmH: w.rainMmH, rain1hMm: w.rain1h
+        rainMmH: w.rainMmH, rain1hMm: w.rain1h,
+        rainSrc: (st && rainOk && WX_STATIONS[w.rainSrc]) ? w.rainSrc : null,
+        qnhSrc: (st && w.qnh !== null && WX_STATIONS[w.qnhSrc]) ? w.qnhSrc : null,
+        qnhCheck: platz ? w.qnhCheck : null
       };
     }
 
@@ -2465,15 +2650,20 @@
       // (max-age 10 s) soll nicht mit jeder Abfrage umgangen werden. Fällt eine Datei aus, genügt die andere.
       var pMoe = fetchText(MOE_URL, WX_TIMEOUT_MS).catch(function () { return ''; });
       var pSmn = fetchText(SMN_URL, WX_TIMEOUT_MS).catch(function () { return ''; });
-      return Promise.all([pMoe, pSmn]).then(function (r) { wxApply(el, r[0], r[1], Date.now()); });
+      // Platzstation: Datei im Repo (GitHub Pages, max-age 600 s), darum mit «?t=» am CDN-Cache vorbei
+      var pSt = fetchText(STATION_URL + '?t=' + Date.now(), WX_TIMEOUT_MS).catch(function () { return ''; });
+      return Promise.all([pMoe, pSmn, pSt]).then(function (r) { wxApply(el, r[0], r[1], Date.now(), r[2]); });
     }
 
-    // Messwerte aus den beiden Dateien übernehmen: Schnittstelle setzen, anzeigen, Rechner informieren
-    function wxApply(el, moeTxt, smnTxt, now) {
-      var moe = null, bas = null;
+    // Messwerte aus den Dateien übernehmen: Schnittstelle setzen, anzeigen, Rechner informieren. stationTxt: Inhalt von
+    // data/station.json ('' = Abruf gescheitert); ohne fünftes Argument (undefined) bleibt die Platzstation aussen vor.
+    function wxApply(el, moeTxt, smnTxt, now, stationTxt) {
+      var moe = null, bas = null, pl = null;
       try { moe = smnWx(smnRows(moeTxt, 'MOE').concat(smnRows(smnTxt, 'MOE')), now, 'moe'); } catch (e) { moe = null; }
       try { bas = smnWx(smnRows(smnTxt, 'BAS'), now, 'bas'); } catch (e) { bas = null; }
-      wx = pickWx(moe, bas);
+      try { pl = stationTxt === undefined ? undefined : platzWx(stationTxt, now); } catch (e) { pl = null; }
+      wx = pickWx(pl, moe, bas);
+      if (wx.quelle !== 'platz') wx.platzHinweis = platzHinweis(pl, now);
       wxLoadedAt = now;
       window.EDTR_WX = wxPublic(wx);   // feste Schnittstelle für den Rechner und für Tests (siehe wxPublic)
       try {
@@ -2487,8 +2677,10 @@
 
     function renderAll(el, w) {
       // ─── Messwerte: normalisiertes Objekt aus pickWx() ──────────────
-      // (Möhlin, im Rückfall Basel/Binningen, sonst lauter null: dann steht nirgends eine Null als Messwert)
-      var st = WX_STATIONS[w.quelle] || null, moe = w.quelle === 'moe', bas = w.quelle === 'bas';
+      // (Platzstation, im Rückfall Möhlin oder Basel/Binningen, sonst lauter null: dann steht nirgends eine Null als
+      // Messwert). Mit Quelle Möhlin oder Basel ist die Anzeige wie vor der Platzstation, dazu im Rückfall die Zeile zur
+      // Platzstation unter der Kopfzeile.
+      var st = WX_STATIONS[w.quelle] || null, moe = w.quelle === 'moe', bas = w.quelle === 'bas', platz = w.quelle === 'platz';
       var temp   = w.tempC;
       var dewp   = w.dewC;
       var wspdKt = w.windKt;
@@ -2509,7 +2701,8 @@
         dewSub += (dewSub ? '<br>' : '') + '<span style="white-space: nowrap;">Feuchte: ' + Math.round(w.humPct) + '&nbsp;%</span>';
       }
 
-      // Wind: 10-min-Mittel. «windstill» nur bei einem echten Messwert, der auf 0 kt rundet.
+      // Wind: 10-min-Mittel, am Platz der Momentanwert der jüngsten Meldung (dazu die Richtung im 10-min-Mittel).
+      // «windstill» nur bei einem echten Messwert, der auf 0 kt rundet.
       var windKtR = wspdKt !== null ? Math.round(wspdKt) : null;
       var windColor = (windKtR !== null && windKtR >= 15) ? '#ef4444' : 'var(--accent)';
       var windVal = windKtR !== null
@@ -2521,17 +2714,24 @@
       } else if (windKtR !== null && wdir !== null) {
         windSub = '<span style="white-space: nowrap;">aus ' + wxDir3(wdir) + '°</span>';
       }
-      if (windKtR !== null) windSub += (windSub ? '<br>' : '') + '<span style="white-space: nowrap;">10-min-Mittel</span>';
+      if (windKtR !== null) windSub += (windSub ? '<br>' : '') + '<span style="white-space: nowrap;">' + (platz ? 'Momentanwert' : '10-min-Mittel') + '</span>';
+      if (platz && windKtR !== null && w.windDir10 !== null) {
+        windSub += '<br><span style="white-space: nowrap;">10-min-Richtung ' + wxDir3(w.windDir10) + '°</span>';
+      }
 
-      // Böenspitze (Sekundenböe) der letzten 10 Minuten
+      // Böenspitze (Sekundenböe) der letzten 10 Minuten; am Platz die höchste Böe der Meldungen des Fensters
       var boeenHtml = '';
       if (wgstKt !== null) {
         var gKt = Math.round(wgstKt);
         if (gKt > 0) {
           var gColor = gKt >= 15 ? '#ef4444' : 'var(--accent)';
-          boeenHtml = '<div class="wx-stat"><div class="wx-stat-label">Böenspitze (1&nbsp;s)</div>' +
+          var nAbr = platz && w.windSamples ? w.windSamples.length : 0;
+          var gSub = !platz ? '<span style="white-space: nowrap;">in 10&nbsp;min</span>'
+            : (nAbr === 1 ? '<span style="white-space: nowrap;">aus 1 Abruf (10&nbsp;min)</span>'
+                          : '<span style="white-space: nowrap;">höchste von ' + nAbr + '</span> <span style="white-space: nowrap;">Abrufen (10&nbsp;min)</span>');
+          boeenHtml = '<div class="wx-stat"><div class="wx-stat-label">' + (platz ? 'Böe' : 'Böenspitze (1&nbsp;s)') + '</div>' +
             '<div class="wx-stat-value" style="color:' + gColor + '; white-space: nowrap;">' + gKt + '&nbsp;kt</div>' +
-            '<div class="wx-stat-sub" style="margin-top: 4px;"><span style="white-space: nowrap;">in 10&nbsp;min</span></div>' +
+            '<div class="wx-stat-sub" style="margin-top: 4px;">' + gSub + '</div>' +
             '</div>';
         }
       }
@@ -2539,21 +2739,37 @@
       var tempVal = temp !== null ? temp.toFixed(1).replace('.', ',') + '&nbsp;°C' : '–';
       var dewpVal = dewp !== null ? dewp.toFixed(1).replace('.', ',') + '&nbsp;°C' : '–';
 
-      // QNH wie im METAR auf ganze hPa abgerundet; Tendenz aus dem Wert vor 3 h (nur mit der Stationsdatei)
+      // QNH wie im METAR auf ganze hPa abgerundet; Tendenz aus dem Wert vor 3 h (nur mit der Stationsdatei von Möhlin,
+      // am Platz mit «Möhlin:» beschriftet). Am Platz darüber die Herkunft: Platzstation mit dem Absolutdruck, ohne
+      // Vergleichswert, oder der QNH von Möhlin (Abweichung über QNH_CHECK_HPA oder kein Platzdruck).
       var trendTxt = { '-2': 'fällt rasch ↓', '-1': 'fällt ↓', '0': 'gleichbleibend →', '1': 'steigt ↑', '2': 'steigt rasch ↑' };
       var qnhVal = altim !== null ? Math.floor(altim) + '&nbsp;hPa' : '–';
       var qnhSub = '';
-      if (w.qnhTrend !== null) qnhSub = '<span style="white-space: nowrap;">' + trendTxt[w.qnhTrend] + '</span>';
+      if (w.qnhTrend !== null) qnhSub = '<span style="white-space: nowrap;">' + (platz ? 'Möhlin: ' : '') + trendTxt[w.qnhTrend] + '</span>';
       if (w.qnhDelta3h !== null) {
         qnhSub += (qnhSub ? '<br>' : '') + '<span style="white-space: nowrap;">' + (w.qnhDelta3h > 0 ? '+' : (w.qnhDelta3h < 0 ? '−' : '±')) +
           Math.abs(w.qnhDelta3h).toFixed(1).replace('.', ',') + '&nbsp;hPa in 3&nbsp;h</span>';
       }
+      if (platz && altim !== null) {
+        var qSrc = '';
+        if (w.qnhCheck === 'abweichung') {
+          qSrc = '<span style="white-space: nowrap;">QNH aus Möhlin –</span> <span style="white-space: nowrap;">Platzstation weicht</span> ' +
+            '<span style="white-space: nowrap;">' + Math.abs(w.qnhDiff).toFixed(1).replace('.', ',') + '&nbsp;hPa ab</span>';
+        } else if (w.qnhSrc === 'platz') {
+          qSrc = '<span style="white-space: nowrap;">Platzstation</span> <span style="white-space: nowrap;">(' +
+            w.qfePlatz.toFixed(1).replace('.', ',') + '&nbsp;hPa am Platz)</span>' +
+            (w.qnhCheck === 'ungeprueft' ? '<br><span style="white-space: nowrap;">ohne Vergleichswert</span>' : '');
+        } else {
+          qSrc = '<span style="white-space: nowrap;">QNH aus Möhlin</span>';
+        }
+        qnhSub = qSrc + (qnhSub ? '<br>' + qnhSub : '');
+      }
 
-      // Niederschlag: Summe der letzten gemeldeten 10 Minuten
+      // Niederschlag: Summe der letzten gemeldeten 10 Minuten (am Platz immer der Wert aus Möhlin)
       var regenHtml = '';
       if (w.rain10 !== null) {
         var wet = w.rain10 > 0;
-        regenHtml = '<div class="wx-stat"><div class="wx-stat-label">Regen (10&nbsp;min)</div>' +
+        regenHtml = '<div class="wx-stat"><div class="wx-stat-label">' + (platz ? 'Regen Möhlin (10&nbsp;min)' : 'Regen (10&nbsp;min)') + '</div>' +
           '<div class="wx-stat-value" style="color:' + (wet ? '#38bdf8' : 'var(--accent)') + '; white-space: nowrap;">' +
           w.rain10.toFixed(1).replace('.', ',') + '&nbsp;mm</div>' +
           '<div class="wx-stat-sub" style="white-space: nowrap;">' + (wet ? 'Regen' : 'Kein Regen') + ' bis ' + aiHM(w.rainZeit) + '</div></div>';
@@ -2580,12 +2796,15 @@
           '<div class="wx-stat-sub" style="white-space:nowrap;">MSL<br>≈&nbsp;' + aiThousands(Math.max(0, aiFtRound(cbM - EDTR_ELEV_M))) + '&nbsp;ft über Platz</div></div>';
       }
 
-      // Pistendiagramm – nur mit echtem Wind: Stärke und Richtung (bei Windstille genügt die Stärke)
+      // Pistendiagramm – nur mit echtem Wind: Stärke und Richtung (bei Windstille genügt die Stärke). Am Platz zeigt der
+      // Pfeil den jüngsten Momentanwert, die Böe ist die höchste des Fensters.
       var diagramHtml;
       if (st && wspdKt !== null && (wdir !== null || Math.round(wspdKt) < 2)) {
         diagramHtml = buildRunwayDiagram(wdir !== null ? Math.round(wdir) : 0, wspdKt * 1.852,
                                          (wgstKt !== null ? wgstKt : 0) * 1.852,
-                                         'Wind gemessen in ' + st.name + ' – am Platz kann er abweichen.');
+                                         platz ? 'Wind am Platz, Momentanwert ' + aiHM(w.zeit) + ' Uhr' +
+                                                 (w.windDir10 !== null ? ' · 10-min-Richtung ' + wxDir3(w.windDir10) + '°' : '')
+                                               : 'Wind gemessen in ' + st.name + ' – am Platz kann er abweichen.');
       } else {
         diagramHtml = '<div style="flex-shrink:0;width:180px;min-height:250px;margin:0 auto;border-radius:10px;' +
           'background:rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;' +
@@ -2609,8 +2828,20 @@
       var lsgLink = '<a href="' + LSG_WX_LINK + '" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Wetterstation der LSG Südwest&nbsp;↗</a>';
       var late = w.alterMin !== null && w.alterMin > SMN_LATE_MIN;
       var lateTxt = '⚠ Messung über ' + SMN_LATE_MIN + '&nbsp;min alt';
-      var stationHeader, quelleHtml = '';
-      if (moe) {
+      var stationHeader, quelleHtml = '', platzNote = '';
+      if (platz) {
+        // Platzstation: ab PLATZ_LATE_MIN gelber Rand und «⚠ letzte Meldung vor n min» statt der Angabe zum Abruf
+        var pLate = w.alterMin !== null && w.alterMin >= PLATZ_LATE_MIN;
+        stationHeader =
+          '<div class="wx-subheader"' + (pLate ? ' style="border-color:#f59e0b;"' : '') + '>' +
+            '<span class="wx-subheader-text"><strong><a href="' + LSG_WX_LINK + '" target="_blank" rel="noopener">Wetterstation am Platz (LSG Südwest):</a></strong><span class="wx-date"> ' + wxZeit + '</span></span>' +
+            (pLate ? '<span style="' + warnStyle + '"><span style="white-space:nowrap;">⚠ letzte Meldung</span> <span style="white-space:nowrap;">vor ' + Math.floor(w.alterMin) + '&nbsp;min</span></span>'
+                   : '<span style="color:var(--text-muted);"><span style="white-space:nowrap;">Momentanwerte</span> · <span style="white-space:nowrap;">Abruf alle 5&nbsp;min</span></span>') +
+          '</div>';
+        quelleHtml = '<div class="wx-updated">Quelle: <a href="' + LSG_WX_LINK + '" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Wetterstation der LSG Südwest am Platz&nbsp;↗</a>' +
+          ' (über die öffentliche Freigabe bei ecowitt.net, Abruf alle 5&nbsp;min) · Regen und QNH-Vergleich: <a href="' + SMN_LINK + 'MOE" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">MeteoSchweiz</a>' +
+          ', Station Möhlin (' + stFt(WX_STATIONS.moe) + '), 9,8&nbsp;km östlich</div>';
+      } else if (moe) {
         stationHeader =
           '<div class="wx-subheader"' + (late ? ' style="border-color:#f59e0b;"' : '') + '>' +
             '<span class="wx-subheader-text"><strong><a href="' + SMN_LINK + 'MOE" target="_blank" rel="noopener">MeteoSchweiz Möhlin, 10&nbsp;km östlich des Platzes:</a></strong><span class="wx-date"> ' + wxZeit + '</span></span>' +
@@ -2634,6 +2865,14 @@
             '<span><a href="' + SMN_LINK + 'MOE" target="_blank" rel="noopener">MeteoSchweiz Möhlin</a> · ' + lsgLink + '</span>' +
           '</div>';
       }
+      if (!platz && w.platzHinweis) {
+        // Rückfall: Zeile zur Platzstation unter der Kopfzeile (nur feste Texte; die Zeit stammt aus der geprüften Meldung)
+        var ers = moe ? ' – Ersatz Möhlin' : (bas ? ' – Ersatz Basel/Binningen' : '');
+        platzNote = '<div class="wx-platz-note">' + (w.platzHinweis.fehler
+          ? 'Platzstation zurzeit nicht lesbar' + ers + '.'
+          : 'Platzstation ohne aktuelle Meldung' + (w.platzHinweis.letzte ? ' (letzte: ' + w.platzHinweis.letzte + ' Uhr)' : '') + ers +
+            '. Der Abruf läuft von 05:00 bis 22:00 Uhr.') + '</div>';
+      }
 
       // Briefing-Ampel füttern
       briefing.wx = w;
@@ -2646,6 +2885,7 @@
       // ─── Ausgabe ───
       el.innerHTML =
         stationHeader +
+        platzNote +
         '<div class="wx-layout">' +
           diagramHtml +
           '<div class="wx-stats" style="margin-bottom:0;">' +
@@ -2668,7 +2908,8 @@
     // bearing in Grad rechtweisend, wspeed und wgust in km/h; note: Hinweis unter dem Diagramm (Herkunft des Winds)
     function buildRunwayDiagram(bearing, wspeed, wgust, note) {
       // Pistenachse rechtweisend: 062°/242° (Flugplatzkarte EDTR: 058°/238° missweisend, Variation 4° E).
-      // MeteoSchweiz liefert die Windrichtung rechtweisend, darum wird mit 62° gerechnet und gezeichnet.
+      // MeteoSchweiz liefert die Windrichtung rechtweisend (die der Platzstation gilt ebenfalls als rechtweisend), darum
+      // wird mit 62° gerechnet und gezeichnet.
       var RWY = 62;
       var diff    = (bearing - RWY + 360) % 360;
       var diffRad = diff * Math.PI / 180;
@@ -4110,8 +4351,8 @@ load();
   </script>
 
   <!-- Start-/Landestreckenrechner (Kurzzeile #perf-box mit der Rollstrecke unter der Ampel, Karte #perf-card darin): erst Rechenkern, dann Anzeige. ?v= bei jeder Änderung an perf/*.js in beiden Zeilen erhöhen. -->
-  <script defer src="perf/perf.js?v=1"></script>
-  <script defer src="perf/perf-ui.js?v=1"></script>
+  <script defer src="perf/perf.js?v=2"></script>
+  <script defer src="perf/perf-ui.js?v=2"></script>
 
   <!-- GoatCounter: cookielose Aufruf-Statistik (strohmeierh.goatcounter.com) -->
   <!-- Pfad-Präfix: Unter edtr.strowa.ch wäre der Pfad nur "/"; mit Präfix zählt EDTR im gemeinsamen Konto unter /EDTR/

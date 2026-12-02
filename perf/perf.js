@@ -35,6 +35,8 @@
    im Repo HST_01 (= Kern HST_01 VERSION 11). Versionsangaben in den Kommentaren (VERSION 7, 8, 10) zählen nach jenem
    Repo. Dort neu mit VERSION 10: die Temperaturabweichung (E3) wird auf 1e-9 °C gerundet, damit genau auf Std auch Std
    abgelesen wird (ohne Gleitkommarest); mit VERSION 11 nur die Anzeige.
+   VERSION 2 (02.12.2026): Rechnung unverändert (byte-gleich wie VERSION 1); nur die Nummer zusammen mit der Anzeige
+   erhöht (perf/perf-ui.js VERSION 2: Wind der Wetterstation am Platz nach Regel V4).
    VERSION gleich dem ?v= in index.html und in perf/perf-ui.js halten. */
 (function (root, factory) {
   var api = factory();
@@ -43,7 +45,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = 2;
 
   var EPS = 1e-9;
   var FT_M = 0.3048;

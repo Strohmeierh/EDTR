@@ -6,16 +6,23 @@
 // – kein Tabulator, nur LF
 // – actions/checkout mit ref: ${{ github.ref }} (Stand beim Start des Jobs, nicht beim Auslösen)
 // – jeder Commit über scripts/commit_and_push.sh (Push-Wiederholung), nie git commit/push direkt
-// – Secrets nur im env eines Schritts; ANTHROPIC_API_KEY nur im Claude-Schritt
+// – Secrets nur im env eines Schritts; der Wert von ANTHROPIC_API_KEY nur im Claude-Schritt. Einzige Ausnahme
+//   (Schlüssel-Sperre, 02.12.2026): im Schritt mit «ai_briefing.py --check» genau die env-Zeile
+//   «KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}» (nur der Wahrheitswert, ob das Secret hinterlegt ist); sie
+//   muss dort stehen, jede andere Form oder Stelle schlägt an
 // – «push first, pay second» (Etappe 2, KI-Briefing): Reserve-Schritt, dann Commit/Push von data/ai_status.json, erst
 //   danach der Claude-Schritt; dieser hängt an steps.ai_reserve.outcome == 'success' ohne always()/failure()/cancelled(),
 //   und der Commit davor hat kein continue-on-error (ein gescheiterter Push hält den bezahlten Aufruf auf)
+// – Platzstation (02.12.2026): Schritt mit scripts/fetch_station.py, continue-on-error und timeout-minutes 1 oder 2,
+//   vor dem ersten Commit; data/station.json nur in diesem ersten Commit (nicht im Commit «AI briefing»)
 // – eigene Concurrency-Gruppe (cam-status, metar-taf), nie «pages», Läufe warten (cancel-in-progress: false)
 // – die im Commit-Schritt genannten Dateien schreibt ein Skript, das der Workflow aufruft; aufgerufene Skripte gibt es
 // Ohne YAML-Bibliothek: ein kleiner Leser für die Teilmenge, die diese Workflows brauchen (Zuordnungen, Listen,
 // Block-Scalars, Kommentare), heuristisch. Die Mutationsproben unten zeigen im Speicher, dass jede Regel anschlägt.
 // Etappe 2 (Stand 01.12.2026): update-cam-status.yml ist die volle Fassung der LSZK-Datei (DABS, Prognose, Check,
-// Reserve, Commit, Claude, zweiter Commit); geändert sind nur die Kommentare zu Prognose und Slots.
+// Reserve, Commit, Claude, zweiter Commit); geändert sind die Kommentare zu Prognose und Slots und, seit 02.12.2026,
+// genau drei benannte Stellen der Befehle: Schritt «Platzstation abrufen», data/station.json im ersten Commit und die
+// Schlüssel-Sperre im Check-Schritt (Test «Etappe 2» rechnet sie heraus und vergleicht den Rest per SHA-256).
 // Aufruf im Repo-Root: node --test tests/workflows.test.js (oder node --test)
 'use strict';
 const test = require('node:test');
@@ -185,6 +192,7 @@ function analyse(src) {
         name: textOf(get(s, 'name')) || '', uses: textOf(get(s, 'uses')) || '', with: get(s, 'with'),
         if: textOf(get(s, 'if')) || '', run, body: textOf(run) || '',
         coe: (textOf(get(s, 'continue-on-error')) || '').trim(),
+        timeout: (textOf(get(s, 'timeout-minutes')) || '').trim(),
         envLines: env && env.kind === 'map' ? env.entries.map((e) => e.line) : []
       });
     }
@@ -223,11 +231,15 @@ function mentionsFile(code, file) {
 }
 
 const EXPECT = {
-  'update-cam-status.yml': { group: 'cam-status',
-    commits: ['data/cam-status.json', 'data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json'] },
+  // station: Schritt «Platzstation abrufen» (scripts/fetch_station.py) mit den Regeln oben
+  'update-cam-status.yml': { group: 'cam-status', station: true,
+    commits: ['data/cam-status.json', 'data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json', 'data/station.json'] },
   // der Abruf endet mit Exit 1, wenn kein METAR kam; ein neuer TAF muss trotzdem committet werden
   'fetch-metar-taf.yml': { group: 'metar-taf', commits: ['data/metar_taf.json'], commitIfNotCancelled: true }
 };
+// Schlüssel-Sperre: die einzige erlaubte Nennung von ANTHROPIC_API_KEY ausserhalb des Claude-Schritts (nur der Vergleich,
+// nie der Wert); genau diese Form, im env des Check-Schritts
+const KEY_LOCK_RE = /^ *KI_KEY_SET: \$\{\{ secrets\.ANTHROPIC_API_KEY != '' \}\}$/;
 
 const diskRepo = {
   read(rel) {
@@ -305,19 +317,28 @@ function checkWorkflow(file, src, repo) {
   if (!checkouts) p.push('kein actions/checkout');
 
   const envLines = new Set(steps.flatMap((s) => s.envLines));
-  src.split('\n').forEach((l, idx) => {
+  const srcLines = src.split('\n');
+  // Schlüssel-Sperre: im Check-Schritt darf ANTHROPIC_API_KEY nur in genau dieser env-Zeile stehen (Wahrheitswert)
+  const isCheck = (s) => /\bai_briefing\.py\s+--check\b/.test(s.body);
+  const isLockLine = (s, n) => !!s && isCheck(s) && s.envLines.includes(n) && KEY_LOCK_RE.test(srcLines[n - 1]);
+  srcLines.forEach((l, idx) => {
     const n = idx + 1;
     if (/^\s*#/.test(l)) return;
     if (/\bsecrets\.\w/.test(l) && !envLines.has(n)) p.push('Zeile ' + n + ': Secret ausserhalb des env eines Schritts');
     if (l.includes('ANTHROPIC_API_KEY')) {
       const s = steps.find((x) => n >= x.line && n <= x.end);
-      if (!s || !/Claude/.test(s.name)) p.push('Zeile ' + n + ': ANTHROPIC_API_KEY ausserhalb des Claude-Schritts');
+      if (!s || (!/Claude/.test(s.name) && !isLockLine(s, n))) p.push('Zeile ' + n + ': ANTHROPIC_API_KEY ausserhalb des Claude-Schritts');
     }
   });
 
   // «push first, pay second»: erst den Versuch buchen und pushen, dann bezahlen
   const ci = steps.findIndex((s) => /Claude/.test(s.name));
   if (ci >= 0) {
+    // ohne hinterlegten Schlüssel kein Versuch: der Check-Schritt bekommt den Wahrheitswert KI_KEY_SET
+    const chk = steps.find(isCheck);
+    if (!chk || !chk.envLines.some((n) => isLockLine(chk, n))) {
+      p.push("Schlüssel-Sperre fehlt: Schritt mit ai_briefing.py --check ohne env «KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}»");
+    }
     const ri = steps.findIndex((s) => /\bai_briefing\.py\s+--reserve\b/.test(s.body));
     const pushAi = steps.findIndex((s, i) => i > ri && commitCalls(s.body).some((c) => c.files.includes('data/ai_status.json')));
     if (ri < 0 || ri > ci) p.push('Claude-Schritt ohne Reserve-Schritt (--reserve) davor');
@@ -341,6 +362,25 @@ function checkWorkflow(file, src, repo) {
     }
   }
   if (exp) exp.commits.filter((f) => !commits.some((c) => c.files.includes(f))).forEach((f) => p.push(f + ' fehlt im Commit-Schritt'));
+
+  // Platzstation: darf den Kamera-Status nie stören (continue-on-error, kurzes Zeitlimit) und läuft vor dem ersten
+  // Commit; data/station.json gehört nur in diesen ersten Commit
+  if (exp && exp.station) {
+    const si = steps.findIndex((s) => invokedScripts(s.body).includes('scripts/fetch_station.py'));
+    if (si < 0) p.push('kein Schritt ruft scripts/fetch_station.py auf (Platzstation)');
+    else {
+      const st = steps[si];
+      const lab = 'Schritt «' + (st.name || 'ohne Namen') + '» (Zeile ' + st.line + ')';
+      if (st.coe !== 'true') p.push(lab + ': Platzstation ohne continue-on-error: true (darf den Kamera-Status nie stören)');
+      if (!/^[12]$/.test(st.timeout)) p.push(lab + ': Platzstation ohne kurzes Zeitlimit (timeout-minutes 1 oder 2)');
+      const first = commits.length ? steps.indexOf(commits[0].step) : -1;
+      if (first >= 0 && first < si) p.push(lab + ': Platzstation erst nach dem ersten Commit');
+    }
+    const withStation = commits.filter((c) => c.files.includes('data/station.json'));
+    if (withStation.length !== 1 || withStation[0] !== commits[0]) {
+      p.push('data/station.json gehört genau in den ersten Commit (nicht in den Commit «AI briefing»)');
+    }
+  }
   for (const x of scripts) {
     const code = repo.read(x);
     if (code === null) p.push('Skript fehlt: ' + x);
@@ -371,21 +411,29 @@ test('Leser erkennt die Struktur (Schritte, Skripte, Commit-Dateien) – die Pr�
   assert.deepEqual(cam.errors, []);
   assert.deepEqual(cam.steps.map((s) => s.name || s.uses),
     ['actions/checkout@v5', 'actions/setup-python@v6', 'Install dependencies', 'Refresh cam status', 'DABS refresh (if due)',
-      'Forecast refresh (if due)', 'AI briefing - due?', 'AI briefing - reserve attempt', 'Commit status files if changed',
-      'AI briefing (Claude)', 'Commit AI briefing']);
+      'Forecast refresh (if due)', 'AI briefing - due?', 'AI briefing - reserve attempt', 'Platzstation abrufen',
+      'Commit status files if changed', 'AI briefing (Claude)', 'Commit AI briefing']);
   assert.equal(textOf(get(cam.steps[0].with, 'ref')), '${{ github.ref }}');
-  assert.equal(cam.steps[8].run.kind, 'block');
-  assert.deepEqual(commitCalls(cam.steps[8].body), [{ message: '"chore: update cam status [skip ci]"',
-    files: ['data/cam-status.json', 'data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json'] }]);
-  assert.deepEqual(commitCalls(cam.steps[10].body), [{ message: '"chore: AI briefing [skip ci]"',
+  assert.equal(cam.steps[9].run.kind, 'block');
+  assert.deepEqual(commitCalls(cam.steps[9].body), [{ message: '"chore: update cam status [skip ci]"',
+    files: ['data/cam-status.json', 'data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json', 'data/station.json'] }]);
+  assert.deepEqual(commitCalls(cam.steps[11].body), [{ message: '"chore: AI briefing [skip ci]"',
     files: ['data/ai_status.json', 'data/dabs.json', 'data/open_meteo.json'] }]);
   assert.deepEqual(cam.steps.flatMap((s) => invokedScripts(s.body)), ['scripts/update_cam_status.py', 'scripts/ai_briefing.py',
-    'scripts/ai_briefing.py', 'scripts/ai_briefing.py', 'scripts/ai_briefing.py', 'scripts/commit_and_push.sh',
-    'scripts/ai_briefing.py', 'scripts/commit_and_push.sh']);
-  // DABS, Prognose, Check und Reserve dürfen den Kamera-Status nie stören; die beiden Commits und der Status nicht weich
-  assert.deepEqual(cam.steps.map((s) => s.coe), ['', '', '', '', 'true', 'true', 'true', 'true', '', 'true', '']);
-  assert.deepEqual(cam.steps.map((s) => s.if), ['', '', '', '', '', '', '', "steps.ai_check.outputs.due == 'true'", '',
+    'scripts/ai_briefing.py', 'scripts/ai_briefing.py', 'scripts/ai_briefing.py', 'scripts/fetch_station.py',
+    'scripts/commit_and_push.sh', 'scripts/ai_briefing.py', 'scripts/commit_and_push.sh']);
+  // DABS, Prognose, Check, Reserve und Platzstation dürfen den Kamera-Status nie stören; die beiden Commits und der
+  // Status nicht weich
+  assert.deepEqual(cam.steps.map((s) => s.coe), ['', '', '', '', 'true', 'true', 'true', 'true', 'true', '', 'true', '']);
+  assert.deepEqual(cam.steps.map((s) => s.if), ['', '', '', '', '', '', '', "steps.ai_check.outputs.due == 'true'", '', '',
     "steps.ai_reserve.outcome == 'success'", "steps.ai_reserve.outcome == 'success'"]);
+  // Zeitlimits: DABS und Prognose 2 min, Platzstation 1 min, Claude 15 min
+  assert.deepEqual(cam.steps.map((s) => s.timeout), ['', '', '', '', '2', '2', '', '', '1', '', '15', '']);
+  // Schlüssel-Sperre: env nur im Check-Schritt (Wahrheitswert) und im Claude-Schritt (Schlüssel)
+  assert.deepEqual(cam.steps.map((s) => s.envLines.map((n) => SRC['update-cam-status.yml'].split('\n')[n - 1].trim())).filter((e) => e.length),
+    [["KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}"], ['ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}']]);
+  assert.equal(cam.steps[6].name, 'AI briefing - due?');
+  assert.deepEqual(cam.steps[6].envLines.length, 1);
 
   const metar = analyse(SRC['fetch-metar-taf.yml']);
   assert.deepEqual(metar.errors, []);
@@ -447,21 +495,66 @@ function expectProblems(problems, patterns, label) {
   }
 }
 
-test('Etappe 2: volle Fassung mit Claude-Schritt; Secret nur dort; nur die Kommentare weichen von der LSZK-Datei ab', () => {
+// Benannte Abweichungen der Befehle von der LSZK-Datei (seit 02.12.2026), je genau einmal im Workflow ohne Kommentare:
+// Schritt «Platzstation abrufen» (samt Leerzeile danach), data/station.json am Ende des ersten Commits, Schlüssel-Sperre
+// im Check-Schritt. Ohne diese drei Stellen sind die Befehle byte-gleich mit der LSZK-Datei.
+const LSZK_SHA = '21c89d0a90ddf8bdc26b7fcabac0ad56389d4317756ddf082e3c1cb8c5f53530';
+const ABWEICHUNGEN = [
+  ['Schritt «Platzstation abrufen»',
+    '      - name: Platzstation abrufen\n        continue-on-error: true\n        timeout-minutes: 1\n        run: python scripts/fetch_station.py\n\n'],
+  ['data/station.json im ersten Commit', ' data/open_meteo.json data/station.json\n', ' data/open_meteo.json\n'],
+  ['Schlüssel-Sperre im Check-Schritt', "        env:\n          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n"]
+];
+const codeOf = (s) => s.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+// Befehle ohne die benannten Abweichungen; wirft, wenn eine fehlt oder nicht genau einmal vorkommt
+function ohneAbweichungen(src) {
+  let rest = codeOf(src);
+  for (const [label, s, by] of ABWEICHUNGEN) {
+    assert.equal(rest.split(s).length - 1, 1, label + ': nicht genau einmal');
+    rest = rest.replace(s, by || '');
+  }
+  return rest;
+}
+const shaOf = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+test('Etappe 2: volle Fassung mit Claude-Schritt; Secret nur dort; Befehle wie in der LSZK-Datei bis auf drei benannte Stellen', () => {
   const a = analyse(CAM_WF);
-  assert.equal(a.steps.length, 11);
-  assert.deepEqual(a.steps.filter((s) => s.envLines.length).map((s) => s.name), ['AI briefing (Claude)']);
-  assert.deepEqual(a.steps.flatMap((s) => commitCalls(s.body).map((c) => c.files.length)), [4, 3]);
+  assert.equal(a.steps.length, 12);
+  assert.deepEqual(a.steps.filter((s) => s.envLines.length).map((s) => s.name), ['AI briefing - due?', 'AI briefing (Claude)']);
+  assert.deepEqual(a.steps.flatMap((s) => commitCalls(s.body).map((c) => c.files.length)), [5, 3]);
   // ohne das Skript meldet die Prüfung, dass es fehlt
   expectProblems(checkWorkflow('update-cam-status.yml', CAM_WF, ohneSkript), [/Skript fehlt: scripts\/ai_briefing\.py/], 'ohne ai_briefing.py');
-  // Abweichung von der LSZK-Vorlage nur in Kommentarzeilen (Prognose ohne Thermik, Slots 07:30/11:00/14:30)
-  const code = (s) => s.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  // (data/station.json nennt auch ai_briefing.py, das die Datei liest: die Heuristik «ein Skript nennt die Datei» schlägt
+  // darum hier nicht an, die Regel «Skript fehlt» schon)
+  const ohneStation = { read: (rel) => (rel === 'scripts/fetch_station.py' ? null : diskRepo.read(rel)) };
+  expectProblems(checkWorkflow('update-cam-status.yml', CAM_WF, ohneStation), [/Skript fehlt: scripts\/fetch_station\.py/], 'ohne fetch_station.py');
+  // Kommentare: Prognose ohne Thermik, Slots 07:30/11:00/14:30
   const kommentare = CAM_WF.split('\n').filter((l) => /^\s*#/.test(l));
   assert.ok(kommentare.some((l) => l.includes('3x täglich: 07:30, frühestens Sonnenaufgang + 20 min, 11:00 und 14:30 Lokalzeit')));
   assert.ok(!/Thermik|thermik/.test(CAM_WF));
-  // SHA-256 der Zeilen ohne Kommentar der LSZK-Datei (Repo LSZK-Webcams, HEAD vom 01.12.2026)
-  assert.equal(crypto.createHash('sha256').update(code(CAM_WF)).digest('hex'),
-    '21c89d0a90ddf8bdc26b7fcabac0ad56389d4317756ddf082e3c1cb8c5f53530', 'Befehle wie in der LSZK-Datei');
+  // SHA-256 der Zeilen ohne Kommentar der LSZK-Datei (Repo LSZK-Webcams, HEAD vom 01.12.2026), nach dem Herausrechnen
+  // der drei benannten Abweichungen
+  assert.notEqual(shaOf(codeOf(CAM_WF)), LSZK_SHA, 'die Abweichungen stehen im Workflow');
+  assert.equal(shaOf(ohneAbweichungen(CAM_WF)), LSZK_SHA, 'Befehle wie in der LSZK-Datei bis auf die benannten Abweichungen');
+});
+
+test('Mutationen Abweichungen von der LSZK-Datei: jede weitere Änderung der Befehle und jede fehlende Abweichung fällt auf', () => {
+  const probes = [
+    ['zusätzliche env-Zeile im Check-Schritt', "          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n",
+      "          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n          X: y\n"],
+    ['Zeitlimit der Platzstation 2 statt 1', '        timeout-minutes: 1\n', '        timeout-minutes: 2\n'],
+    ['zweite Datei hinter data/station.json', ' data/station.json\n', ' data/station.json data/x.json\n'],
+    ['Reserve-Schritt geändert', 'python scripts/ai_briefing.py --reserve', 'python3 scripts/ai_briefing.py --reserve']
+  ];
+  for (const [label, from, to] of probes) {
+    const m = mutate(CAM_WF, from, to);
+    let sha = null;
+    try { sha = shaOf(ohneAbweichungen(m)); } catch (e) { sha = 'Abweichung nicht gefunden'; }
+    assert.notEqual(sha, LSZK_SHA, label);
+  }
+  // eine Abweichung fehlt: das Herausrechnen scheitert
+  assert.throws(() => ohneAbweichungen(mutate(CAM_WF, "        env:\n          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n", '')));
+  assert.throws(() => ohneAbweichungen(mutate(CAM_WF, ' data/station.json\n', '\n')));
 });
 
 test('Mutationen Secret: an falscher Stelle schlägt die Regel an', () => {
@@ -511,7 +604,7 @@ test('Mutationen «push first, pay second»: Reihenfolge, Bedingung und Commit d
 
 test('Mutationen Status-Workflow: jede Regel schlägt an', () => {
   const cam = CAM_WF;
-  const commitLine = '          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json data/ai_status.json data/dabs.json data/open_meteo.json\n';
+  const commitLine = '          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json data/ai_status.json data/dabs.json data/open_meteo.json data/station.json\n';
   const commitBlock = '        run: |\n' + commitLine;
   const cases = [
     ['schedule ergänzt', mutate(cam, 'on:\n  workflow_dispatch:\n', "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '*/5 * * * *'\n"),
@@ -535,7 +628,7 @@ test('Mutationen Status-Workflow: jede Regel schlägt an', () => {
     [/git commit\/push direkt/, /data\/cam-status\.json fehlt im Commit-Schritt/, /push first, pay second/]],
     ['falsche Datei im Commit', mutate(cam, ' data/cam-status.json data/ai_status.json', ' data/cam_status.json data/ai_status.json'),
       [/data\/cam_status\.json schreibt keines der aufgerufenen Skripte/, /data\/cam-status\.json fehlt im Commit-Schritt/]],
-    ['Datei des Briefings vertippt', mutate(cam, 'data/open_meteo.json\n\n', 'data/open-meteo.json\n\n'),
+    ['Datei des Briefings vertippt', mutate(cam, 'data/open_meteo.json data/station.json\n', 'data/open-meteo.json data/station.json\n'),
       [/data\/open-meteo\.json schreibt keines der aufgerufenen Skripte/]],
     ['Skriptname falsch', mutate(cam, 'python scripts/update_cam_status.py', 'python scripts/update_cam_stat.py'),
       [/Skript fehlt: scripts\/update_cam_stat\.py/]],
@@ -544,6 +637,68 @@ test('Mutationen Status-Workflow: jede Regel schlägt an', () => {
     ['python-version ohne Anführungszeichen', mutate(cam, "python-version: '3.11'", 'python-version: 3.11'), [/python-version nicht als Zeichenkette/]],
     ['python-version 3.10 als Zahl', mutate(cam, "python-version: '3.11'", 'python-version: 3.10'), [/python-version nicht als Zeichenkette/]],
     ['python-version fehlt', mutate(cam, "        with:\n          python-version: '3.11'\n", ''), [/python-version nicht als Zeichenkette/]]
+  ];
+  for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, diskRepo), patterns, label);
+});
+
+test('Mutationen Schlüssel-Sperre: nur der Vergleich im Check-Schritt ist erlaubt, nie der Wert; ohne Sperre schlägt die Regel an', () => {
+  const LOCK_ENV = "        env:\n          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n";
+  const LOCK_LINE = "          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n";
+  const DABS_RUN = '        run: python scripts/ai_briefing.py --dabs\n';
+  const RESERVE_RUN = '        run: python scripts/ai_briefing.py --reserve\n';
+  const ohneSperre = mutate(CAM_WF, LOCK_ENV, '');
+  const cases = [
+    ['Sperre fehlt', ohneSperre, [/Schlüssel-Sperre fehlt/]],
+    ['Wert statt Vergleich', mutate(CAM_WF, LOCK_LINE, '          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY }}\n'),
+      [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]],
+    ['Vergleich mit dem Wert verknüpft', mutate(CAM_WF, LOCK_LINE,
+      "          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' && secrets.ANTHROPIC_API_KEY }}\n"),
+    [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]],
+    ['anderer Vergleich', mutate(CAM_WF, LOCK_LINE, "          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY == 'sk' }}\n"),
+      [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]],
+    ['Vergleich unter anderem Namen', mutate(CAM_WF, LOCK_LINE, "          KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n"),
+      [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]],
+    ['Vergleich im DABS-Schritt', mutate(ohneSperre, DABS_RUN, LOCK_ENV + DABS_RUN),
+      [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]],
+    ['Vergleich im Reserve-Schritt', mutate(ohneSperre, RESERVE_RUN, LOCK_ENV + RESERVE_RUN),
+      [/ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]],
+    ['Vergleich im run des Check-Schritts', mutate(ohneSperre, '        run: python scripts/ai_briefing.py --check',
+      "        run: KI_KEY_SET=${{ secrets.ANTHROPIC_API_KEY != '' }} python scripts/ai_briefing.py --check"),
+    [/Secret ausserhalb des env eines Schritts/, /ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/]],
+    ['Sperre als Job-env', mutate(ohneSperre, '    runs-on: ubuntu-latest\n',
+      "    runs-on: ubuntu-latest\n    env:\n      KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}\n"),
+    [/Secret ausserhalb des env eines Schritts/, /ANTHROPIC_API_KEY ausserhalb des Claude-Schritts/, /Schlüssel-Sperre fehlt/]]
+  ];
+  for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, diskRepo), patterns, label);
+  // die Datei im Repo: keine Meldung; ausserhalb der Kommentare genau zwei Zeilen mit dem Namen (Sperre und Claude-Schritt)
+  assert.deepEqual(checkWorkflow('update-cam-status.yml', CAM_WF, diskRepo), []);
+  assert.deepEqual(CAM_WF.split('\n').filter((l) => !/^\s*#/.test(l) && l.includes('ANTHROPIC_API_KEY')).map((l) => l.trim()),
+    ["KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}", 'ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}']);
+});
+
+test('Mutationen Platzstation: continue-on-error, Zeitlimit, vor dem ersten Commit, data/station.json nur dort', () => {
+  const STEP = '      - name: Platzstation abrufen\n        continue-on-error: true\n        timeout-minutes: 1\n        run: python scripts/fetch_station.py\n\n';
+  const COMMIT1 = CAM_WF.slice(CAM_WF.indexOf('      - name: Commit status files if changed\n'), CAM_WF.indexOf('      - name: AI briefing (Claude)\n'));
+  const AI_COMMIT = '"chore: AI briefing [skip ci]" data/ai_status.json data/dabs.json data/open_meteo.json\n';
+  const AI_COMMIT_ST = AI_COMMIT.replace('\n', ' data/station.json\n');
+  assert.ok(COMMIT1.length > 50 && CAM_WF.includes(STEP) && CAM_WF.includes(AI_COMMIT));
+  const cases = [
+    ['ohne continue-on-error', mutate(CAM_WF, STEP, STEP.replace('        continue-on-error: true\n', '')),
+      [/Platzstation ohne continue-on-error/]],
+    ['continue-on-error false', mutate(CAM_WF, STEP, STEP.replace('continue-on-error: true', 'continue-on-error: false')),
+      [/Platzstation ohne continue-on-error/]],
+    ['ohne Zeitlimit', mutate(CAM_WF, STEP, STEP.replace('        timeout-minutes: 1\n', '')), [/Platzstation ohne kurzes Zeitlimit/]],
+    ['Zeitlimit 30 min', mutate(CAM_WF, STEP, STEP.replace('timeout-minutes: 1', 'timeout-minutes: 30')), [/Platzstation ohne kurzes Zeitlimit/]],
+    ['nach dem ersten Commit', mutate(CAM_WF, STEP + COMMIT1, COMMIT1 + STEP), [/Platzstation erst nach dem ersten Commit/]],
+    ['Schritt fehlt', mutate(CAM_WF, STEP, ''), [/kein Schritt ruft scripts\/fetch_station\.py auf/]],
+    ['data/station.json fehlt im ersten Commit', mutate(CAM_WF, ' data/station.json\n', '\n'),
+      [/data\/station\.json fehlt im Commit-Schritt/, /data\/station\.json gehört genau in den ersten Commit/]],
+    ['data/station.json auch im Commit «AI briefing»', mutate(CAM_WF, AI_COMMIT, AI_COMMIT_ST),
+      [/data\/station\.json gehört genau in den ersten Commit/]],
+    ['data/station.json nur im Commit «AI briefing»', mutate(mutate(CAM_WF, ' data/station.json\n', '\n'), AI_COMMIT, AI_COMMIT_ST),
+      [/data\/station\.json gehört genau in den ersten Commit/]],
+    ['Skriptname vertippt', mutate(CAM_WF, 'python scripts/fetch_station.py', 'python scripts/fetch_stations.py'),
+      [/Skript fehlt: scripts\/fetch_stations\.py/, /kein Schritt ruft scripts\/fetch_station\.py auf/]]
   ];
   for (const [label, src, patterns] of cases) expectProblems(checkWorkflow('update-cam-status.yml', src, diskRepo), patterns, label);
 });

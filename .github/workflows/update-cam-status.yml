@@ -46,9 +46,14 @@ jobs:
 
       # KI-Briefing (3x täglich: 07:30, frühestens Sonnenaufgang + 20 min, 11:00 und 14:30 Lokalzeit): erst den Versuch
       # buchen und pushen, dann bezahlen. Scheitert der Push, läuft der Claude-Aufruf nicht.
+      # Schlüssel-Sperre: KI_KEY_SET ist nur der Wahrheitswert, ob das Secret ANTHROPIC_API_KEY im Repo hinterlegt ist
+      # (nie der Schlüssel selbst). Ohne Schlüssel meldet --check «nicht fällig»: kein Versuch wird reserviert, gebucht
+      # oder gestartet. DABS und Prognose laufen davon unabhängig.
       - name: AI briefing - due?
         id: ai_check
         continue-on-error: true
+        env:
+          KI_KEY_SET: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: python scripts/ai_briefing.py --check >> "$GITHUB_OUTPUT"
 
       - name: AI briefing - reserve attempt
@@ -57,9 +62,16 @@ jobs:
         continue-on-error: true
         run: python scripts/ai_briefing.py --reserve
 
+      # Wetterstation am Platz (öffentliche Ecowitt-Freigabe der LSG Südwest), ein Abrufpaar je Lauf, Ergebnis in
+      # data/station.json. Darf den Kamera-Status nie stören (continue-on-error, kurzes Zeitlimit).
+      - name: Platzstation abrufen
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python scripts/fetch_station.py
+
       - name: Commit status files if changed
         run: |
-          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json data/ai_status.json data/dabs.json data/open_meteo.json
+          bash scripts/commit_and_push.sh "chore: update cam status [skip ci]" data/cam-status.json data/ai_status.json data/dabs.json data/open_meteo.json data/station.json
 
       - name: AI briefing (Claude)
         if: steps.ai_reserve.outcome == 'success'

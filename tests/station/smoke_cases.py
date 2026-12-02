@@ -13,8 +13,10 @@
 # «Yesterday», Label 1 h daneben, Toleranz 2 min; timespan 5000/901/negativ/Text; fehlende Gruppen und Felder; Wert «--»,
 # Wertebereiche, Prüfkette; 45-s-Dublettenschutz, ältere Meldung; 7 Meldungen -> 6, 35-min-Fenster; problem setzen,
 # halten, löschen; kaputte bestehende Datei; Sommerzeit 28.03. und 31.10.2027; Host-Prüfung; Lauf als __main__ (POST,
-# User-Agent, Body, Exit 0); unerwartete Ausnahme (Exit 1); Stationsname, utc_offset; keine fremden Texte in Datei und Log.
-# Erwartet: «ALLE OK (194)».
+# User-Agent, Body, Exit 0); unerwartete Ausnahme (Exit 1); Stationsname, utc_offset; keine fremden Texte in Datei und Log;
+# 5 Mutationsproben (Plan Abschnitt 7, 02.12.2026): Label-Prüfung, timespan-Grenze, Einheitenprüfung, errcode-Prüfung und
+# Dublettenschutz je einzeln weg, jede muss einen Fall rot machen.
+# Erwartet: «ALLE OK (199)».
 import contextlib
 import importlib.util
 import io
@@ -809,9 +811,55 @@ def fall_feindlich():
                                         name=None, offset=None), r.js)
 
 
+# ── Mutationsproben: je eine Prüfung des Skripts weg; mindestens einer der genannten Fälle muss rot werden ──
+SRC_TEXT = SRC.read_text(encoding="utf-8")
+MUTANTEN = [
+    ("Label-Prüfung weg", " or not label_ok(labels[0], t):", ":", (fall_label, fall_mitternacht, fall_sommerzeit)),
+    ("timespan-Grenze weg", "not 0 <= timespan <= MAX_TIMESPAN", "not 0 <= timespan", (fall_timespan,)),
+    ("Einheitenprüfung weg", '        if f.get("unit") not in units:\n', "        if False:\n", (fall_einheit,)),
+    ("errcode-Prüfung weg", 'if not ((isinstance(code, str) and code == "0") or (type(code) is int and code == 0)):',
+     "if False:", (fall_errcode,)),
+    ("Dublettenschutz weg", "if newest is None or got.t - newest > SAME_REPORT:", "if True:", (fall_echt, fall_doppelt)),
+]
+
+
+def mutante(name, old, new, falls):
+    """Die Fälle falls mit einer Fassung des Skripts, in der old durch new ersetzt ist (Modul M getauscht)."""
+    global M
+    n = SRC_TEXT.count(old)
+    if n != 1:
+        check("Mutante «%s»: Stelle genau einmal im Skript" % name, False, n)
+        return
+    path = SRC.parent / "fetch_station_mutante.py"
+    if path.exists():
+        path.unlink()
+    path.write_text(SRC_TEXT.replace(old, new), encoding="utf-8")
+    saved_m, saved_r = M, R[:]
+    R.clear()
+    try:
+        spec_m = importlib.util.spec_from_file_location("fetch_station_mutante_%d" % len(saved_r), path)
+        mod = importlib.util.module_from_spec(spec_m)
+        spec_m.loader.exec_module(mod)
+        M = mod
+        for f in falls:
+            f()
+    except Exception:  # noqa: BLE001
+        R.append("FAIL Ausnahme " + traceback.format_exc()[-300:])
+    got = R[:]
+    R[:] = saved_r
+    M = saved_m
+    check("Mutante erkannt: " + name, any(x.startswith("FAIL") for x in got), got[-2:])
+
+
+def fall_mutanten():
+    for name, old, new, falls in MUTANTEN:
+        mutante(name, old, new, falls)
+
+
 for fall in (fall_konstanten, fall_geruest, fall_echt, fall_einheit, fall_errcode, fall_liste, fall_html, fall_http,
              fall_mitternacht, fall_label, fall_timespan, fall_gruppe, fall_wert, fall_doppelt, fall_historie, fall_problem,
-             fall_kaputt, fall_sommerzeit, fall_host, fall_skript, fall_ausnahme, fall_name, fall_offset, fall_feindlich):
+             fall_kaputt, fall_sommerzeit, fall_host, fall_skript, fall_ausnahme, fall_name, fall_offset, fall_feindlich,
+             fall_mutanten):
     try:
         fall()
     except Exception:  # noqa: BLE001

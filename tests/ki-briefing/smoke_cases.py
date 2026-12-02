@@ -16,11 +16,14 @@
 # Pyodide-Eigenheiten: tzdata fehlt in 0.25.1 (Zeitzonen aus pytz, vor dem Laden des Skripts); nach os.replace über
 # eine bestehende Datei taucht diese nach einem unlink wieder auf, darum löscht das Testgerüst das Ziel vorher.
 # Fälle: Konstanten, Schema und Prompt; Slots an den Grenzen (Sommer-/Winterzeit, Sonnenaufgang + 20 min, Umstellungstage);
-# Ausgabe von --check; Jahreslauf 2027 mit genau 3 Versuchen je Tag; Deckel 40 USD; Reserve vor dem Aufruf und Kosten je
-# Ausgang; Lauf Ende zu Ende mit Vertrag; Meter-Kontrolle; Station Möhlin/Basel/keine; DWD mit −999; Windzeile 06/24
-# gegen Handrechnung; DABS- und dipul-Gebiet; Open-Meteo-Speicher (CRC32); METAR/TAF mit Rückfall auf die Datei;
-# DABS-Höhen in ft; Heuberg; Lauf als Skript; 14 Mutationsproben an den sicherheits- und kostenrelevanten Stellen.
-# Erwartet: «ALLE OK (99)».
+# Ausgabe von --check; Schlüssel-Sperre (KI_KEY_SET false: kein Versuch, Datei unverändert); Jahreslauf 2027 mit genau
+# 3 Versuchen je Tag; Deckel 40 USD; Reserve vor dem Aufruf und Kosten je Ausgang; Lauf Ende zu Ende mit Vertrag (mit der
+# Wetterstation am Platz); Meter-Kontrolle; Station Möhlin/Basel/keine; Wetterstation am Platz (data/station.json:
+# Block, Windzeile aus den Meldungen gegen Handrechnung, QNH-Prüfung gegen Möhlin, Frische, Fenster, Rückfall auf Möhlin
+# auch im Lauf); DWD mit −999; Windzeile 06/24 gegen Handrechnung; DABS- und dipul-Gebiet; Open-Meteo-Speicher (CRC32);
+# METAR/TAF mit Rückfall auf die Datei; DABS-Höhen in ft; Heuberg; Lauf als Skript; 21 Mutationsproben an den
+# sicherheits- und kostenrelevanten Stellen.
+# Stand 02.12.2026 (Platzstation und Schlüssel-Sperre). Erwartet: «ALLE OK (119)».
 import contextlib
 import importlib.util
 import io
@@ -241,7 +244,7 @@ def run_main(mod, argv, now, env=None, net=None, claude=None):
     mod._request_started = False
     NET["current"] = net or Net(lambda m, u: None)
     CLAUDE["current"] = claude
-    keys = ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "ANTHROPIC_API_KEY")
+    keys = ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "ANTHROPIC_API_KEY", "KI_KEY_SET")
     saved = {k: os.environ.get(k) for k in keys}
     for k in keys:
         os.environ.pop(k, None)
@@ -365,9 +368,32 @@ def route_for(mod, now, edr=None, xc_update="2026-12-01T06:04:06Z", extra=None):
     return route
 
 
+# ── Wetterstation am Platz (data/station.json, Format von scripts/fetch_station.py) ─────────────────────────
+def st_sample(t, wind, d, d10=None, gust=None, temp=4.8, dew=2.2, hum=83, qfe=996.6):
+    """Eine Meldung wie im Vertrag tests/station/fixtures/expected_station.json (Felder und Typen)."""
+    return {"t_utc": t.isoformat(), "age_s": 60, "wind_kt": wind, "dir_deg": d, "dir10_deg": d10, "gust_kt": gust,
+            "temp_c": temp, "dew_c": dew, "hum_pct": hum, "qfe_hpa": qfe, "qnh_rel_hpa": 1030.4}
+
+
+def st_file(samples, problem=None):
+    return {"schema_version": 1, "name": "Herten-Rheinfelden EDTR", "source": "ecowitt.net share", "samples": samples,
+            "utc_offset": "3600", "problem": problem}
+
+
+def st_e2e(now, **over):
+    """Platzstation zum Lauf um now: drei Meldungen im Fenster (vor 1 min 40 s, 6 min 40 s und 11 min 40 s) und eine
+    ältere (16 min 50 s, 15 min 10 s vor der jüngsten) mit Rückenwind auf 06, die nicht mehr zählt. over: Felder der
+    jüngsten Meldung."""
+    newest = dict(st_sample(now - timedelta(seconds=100), 6.0, 70, 65, 9.0), **over)
+    return st_file([newest,
+                    st_sample(now - timedelta(seconds=400), 5.0, 55, 60, 8.0, temp=4.9, dew=2.3),
+                    st_sample(now - timedelta(seconds=700), 7.0, 80, 62, 11.0, temp=4.9, dew=2.3),
+                    st_sample(now - timedelta(seconds=1010), 3.0, 200, 210, 4.0)])
+
+
 def e2e_files(mod, now):
     return {"ai_status.json": "{}\n", "cam-status.json": cam_status(now), "dabs.json": fbin("dabs_20261201.json"),
-            "metar_taf.json": fbin("expected_api.json"),
+            "metar_taf.json": fbin("expected_api.json"), "station.json": st_e2e(now),
             "open_meteo.json": {"schema_version": 1, "quelle": mod.OM_QUELLE, "skript": mod.om_code(),
                                 "prognose": {"abgerufen_utc": "2026-12-01T19:00:00+00:00", "hourly": HOURLY}}}
 
@@ -393,6 +419,28 @@ EXPECTED_REGIONS = ["platz", "platz", "hochrhein", "hochrhein", "hochrhein", "ho
 NEW_CAMS = {"EDTR – Kamera 1", "EDTR – Kamera 2", "Rheinfelden – Alte Rheinbrücke", "Pratteln – Blick zum Dinkelberg",
             "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg", "Badenweiler – Schwarzwald-Westrand",
             "Flughafen Grenchen LSZG"}
+# Block der Platzstation im Lauf um 20:25 (st_e2e): Meldungen 20:23 070°/6, 20:18 055°/5, 20:13 080°/7 kt (die ältere
+# 200°/3 kt liegt 15 min 10 s vor der jüngsten, ausserhalb des 12-min-Fensters). Handrechnung der Windzeile auf 062°:
+# Gegenwind 6·cos 8° = 5,94, 5·cos 7° = 4,96, 7·cos 18° = 6,66 -> mindestens 4 kt (abgerundet); Seitenwind 0,84 rechts,
+# 0,61 links, 2,16 rechts -> bis 2 kt von rechts; höchste Böe 11 kt mit dem ungünstigsten Winkel 18°: 3,40 -> 3 kt.
+# QNH aus 996,6 hPa am Platz (ICAO, 282 m) = 1030,48 hPa, Möhlin 1029,5 hPa (0,98 hPa Abstand: geprüft).
+PLATZ_E2E = ("Wetterstation der LSG Südwest am Platz (925 ft MSL; Momentanwerte, Abruf alle 5 min), jüngste Meldung 20:23 "
+             "Lokalzeit (vor 2 min); Meldungen der letzten 10 min: 20:23 070°/6 kt, 20:18 055°/5 kt, 20:13 080°/7 kt; "
+             "Richtung im 10-min-Mittel 065°; höchste Böe 11 kt; Temperatur 4,8 °C; Taupunkt 2,2 °C (Spreizung 2,6 K); "
+             "Feuchte 83 %; QNH 1030,5 hPa (aus dem Platzdruck, geprüft gegen Möhlin), Tendenz in Möhlin +1,0 hPa in 3 h; "
+             "Niederschlag in Möhlin (9,8 km östlich) bis 20:20: letzte 10 min 0,0 mm, letzte 60 min 0,0 mm.\n"
+             "Piste 06/24 (062°/242° rechtweisend), vom Programm aus den Meldungen am Platz gerechnet (verbindlich): "
+             "Gegenwind mindestens 4 kt auf Piste 06 (kleinster von 3 Werten), Seitenwind bis 2 kt von rechts (grösster "
+             "Wert), mit der höchsten Böe (11 kt) Seitenwind bis 3 kt.")
+# Block von Möhlin (Rückfall), unverändert seit Etappe 2 (Handrechnung 137°/3 kt, Böe 5 kt)
+MOE_E2E = ("Wetterstation MeteoSchweiz Möhlin (MOE, 1.125 ft MSL, 9,8 km östlich von EDTR im Rheintal; Wind auf 10-m-Mast, "
+           "am Platz kann der Wind abweichen), Zehnminutenwerte, Messung 20:20 Lokalzeit (vor 5 min): Wind 10-min-Mittel "
+           "137°/3 kt; Böenspitze (1 s) dieser 10 min 5 kt; Temperatur 4,6 °C; Taupunkt 2,6 °C (Spreizung 2,0 K); "
+           "Feuchte 87 %; QNH 1029,5 hPa, Tendenz +1,0 hPa in 3 h; Niederschlag bis 20:20: letzte 10 min 0,0 mm, "
+           "letzte 60 min 0,0 mm.\nPiste 06/24 (062°/242° rechtweisend), vom Programm aus dem Wind Möhlin gerechnet "
+           "(verbindlich): auf Piste 06 Gegenwind 1 kt, Seitenwind 3 kt von rechts; mit der Böenspitze 5 kt Gegenwind "
+           "1 kt, Seitenwind 5 kt von rechts.")
+PISTE_PLATZ = "Piste 06/24 (062°/242° rechtweisend), vom Programm aus den Meldungen am Platz gerechnet (verbindlich): "
 
 
 # ── Fälle ────────────────────────────────────────────────────────────────────
@@ -446,7 +494,10 @@ def fall_konstanten(M):
     want = ["925 ft MSL", "Motorflugpiloten der LSG Südwest", "Möhlin", "Piste 06/24", "TAF Basel-Mulhouse",
             "«Vorläufige Beschreibung»", "Schreibe nie eine Höhe in Metern", '"schlecht" heisst nicht fliegbar',
             "Sichtflug am Platz ist derzeit nicht möglich", "deutscher Schreibweise", "(ss statt ß)",
-            "um 7:30 Uhr (frühestens 20 Minuten nach Sonnenaufgang), um 11 Uhr und um 14:30 Uhr"]
+            "um 7:30 Uhr (frühestens 20 Minuten nach Sonnenaufgang), um 11 Uhr und um 14:30 Uhr",
+            "Wetterstation der LSG Südwest am Platz mit Momentanwerten", "ist der Wind am Platz gemessen",
+            "Nur wenn statt der Platzstation die Station Möhlin bei den Messwerten steht (Ersatz)",
+            "Temperatur, Taupunkt und Spreizung am Platz nimmst du von der Wetterstation am Platz"]
     check("Prompt: Motorflug EDTR, ft, Möhlin mit Windzeile, TAF Basel, vorläufige Kameras, ss, kein Wort zur Thermik",
           "hermik" not in p and "§" not in p.replace("§ 17", "") and p.count("ß") == 1 and all(w in p for w in want),
           [w for w in want if w not in p] + (["Thermik"] if "hermik" in p else []))
@@ -658,15 +709,11 @@ def fall_e2e(M):
           p.get("model") == "claude-opus-5-5" and p.get("system") == M.SYSTEM_BRIEFING and len(images) == 15
           and p.get("output_config", {}).get("format", {}).get("schema") == M.BRIEFING_SCHEMA
           and p.get("betas") == [M.FALLBACK_BETA], (p.get("model"), len(images)))
-    station = ("Wetterstation MeteoSchweiz Möhlin (MOE, 1.125 ft MSL, 9,8 km östlich von EDTR im Rheintal; Wind auf 10-m-Mast, "
-               "am Platz kann der Wind abweichen), Zehnminutenwerte, Messung 20:20 Lokalzeit (vor 5 min): Wind 10-min-Mittel "
-               "137°/3 kt; Böenspitze (1 s) dieser 10 min 5 kt; Temperatur 4,6 °C; Taupunkt 2,6 °C (Spreizung 2,0 K); "
-               "Feuchte 87 %; QNH 1029,5 hPa, Tendenz +1,0 hPa in 3 h; Niederschlag bis 20:20: letzte 10 min 0,0 mm, "
-               "letzte 60 min 0,0 mm.\nPiste 06/24 (062°/242° rechtweisend), vom Programm aus dem Wind Möhlin gerechnet "
-               "(verbindlich): auf Piste 06 Gegenwind 1 kt, Seitenwind 3 kt von rechts; mit der Böenspitze 5 kt Gegenwind "
-               "1 kt, Seitenwind 5 kt von rechts.")
-    check("Kontext: Möhlin mit Windzeile 06/24 (Handrechnung 137°/3 kt, Böe 5 kt)", station in texts,
-          texts[texts.find("Wetterstation"):texts.find("Wetterstation") + 700])
+    check("Kontext: Wetterstation am Platz mit Windzeile aus den Meldungen (Handrechnung), Regen und QNH-Vergleich aus "
+          "Möhlin; kein eigener Möhlin-Block und kein Vorbehalt «am Platz kann der Wind abweichen»",
+          PLATZ_E2E in texts and MOE_E2E not in texts and "am Platz kann der Wind abweichen" not in texts
+          and rec.get("inputs", {}).get("station") == "platz",
+          texts[texts.find("Wetterstation"):texts.find("Wetterstation") + 900])
     want = ["DWD-Station Rheinfelden (Baden) (930 ft MSL, 1,8 km östlich, Platzhöhe", "Messung 19:20 Lokalzeit (vor 65 min)",
             "METAR Basel-Mulhouse LFSB (Platzhöhe 885 ft MSL", "TAF Basel-Mulhouse LFSB", "Lokalzeit = UTC + 1 h",
             "METAR Bern-Belp LSZB (Platzhöhe 1.674 ft MSL", "Testgebiet Freiburg (gestellt): 01.12. 09:00–21:00; GND bis 762 m AGL",
@@ -746,6 +793,175 @@ def fall_station(M):
     errors = []
     (txt, src), _ = quiet(M.station_inputs, Net(lambda m, u: rt.get(u)), utc(2026, 12, 1, 21, 0), errors)
     check("Werte älter als 60 min: weder Möhlin noch Basel, Quelle None", src is None and len(errors) == 2, (src, errors))
+
+
+def fall_platz(M):
+    now = T_E2E
+    rt = {M.MOE_URL: Resp(200, MOE_CSV), M.SMN_URL: Resp(200, VQ_CSV)}
+    rows, _ = quiet(M.fetch_smn, Net(lambda m, u: rt.get(u)))
+    check("Platzstation: Frische 20 min, Fenster 12 min, Zukunft 5 min, 282 m, QNH-Prüfung 2,0 hPa (Möhlin bis 45 min), "
+          "Datei data/station.json, QNH 996,6 -> 1030,48 hPa",
+          (M.PLATZ_FRESH_MIN, M.PLATZ_WINDOW_MIN, M.PLATZ_FUTURE_MIN, M.PLATZ_ELEV_M, M.QNH_CHECK_HPA,
+           M.QNH_CHECK_MAX_AGE_MIN) == (20, 12, 5, 282, 2.0, 45) and M.STATION_FILE == DATA / "station.json"
+          and abs(M.qnh_from_qfe(996.6) - 1030.4827) < 1e-3,
+          (M.PLATZ_FRESH_MIN, M.PLATZ_WINDOW_MIN, M.QNH_CHECK_HPA, str(M.STATION_FILE), M.qnh_from_qfe(996.6)))
+    txt = M.platz_text(st_e2e(now), rows, now)
+    check("Platzstation: Block mit den Meldungen des Fensters, 10-min-Richtung, höchster Böe, QNH aus dem Platzdruck "
+          "(geprüft gegen Möhlin), Regen aus Möhlin und der Windzeile gleich der Handrechnung", txt == PLATZ_E2E, txt)
+
+    def rep(kt, d, g=None):
+        return {"t": now, "wind_kt": kt, "dir_deg": d, "dir10_deg": None, "gust_kt": g, "temp_c": 5.0, "dew_c": 2.0,
+                "hum_pct": 80, "qfe_hpa": 996.6}
+
+    lagen = [   # Meldungen -> Teil nach dem Doppelpunkt (Handrechnung auf 062°/242°)
+        ([rep(6, 250), rep(5, 230), rep(7, 260)],   # 242°: 5,94 / 4,89 / 6,66; quer 0,84 r, 1,04 l, 2,16 r
+         "Gegenwind mindestens 4 kt auf Piste 24 (kleinster von 3 Werten), Seitenwind bis 2 kt von rechts (grösster Wert)."),
+        ([rep(6, 80), rep(4, 230)],                 # 062°: +5,71 / −3,91
+         "Wind unstet, keine Piste mit durchgehendem Gegenwind; Seitenwind bis 2 kt."),
+        ([rep(6, 70, 9)], "Einzelwert, Gegenwind 5 kt auf Piste 06, Seitenwind 1 kt von rechts."),   # Böe quer 1,25 -> 1
+        ([rep(0.5, 60), rep(0.8, 200)], "Wind unter 1 kt, keine Komponenten."),
+        ([rep(6, 70), rep(5, None)], "Windrichtung nicht gemessen, keine Komponenten."),
+        ([rep(10, 152), rep(9, 150)],               # 062°: 0,00 / 0,31
+         "keine Piste mit durchgehendem Gegenwind von mindestens 1 kt; Seitenwind bis 10 kt."),
+        ([rep(6, 70), rep(0.5, 70), rep(7, 80)],    # eine Meldung unter 1 kt zählt 0
+         "keine Piste mit durchgehendem Gegenwind von mindestens 1 kt; Seitenwind bis 2 kt."),
+        ([rep(8, 62, 20), rep(7, 64, 10)],          # 8,00 / 7,00 -> 6 (7·cos 2° = 6,996); Böe 20 · sin 2° = 0,70 -> 1
+         "Gegenwind mindestens 6 kt auf Piste 06 (kleinster von 2 Werten), kein Seitenwind, mit der höchsten Böe (20 kt) "
+         "Seitenwind bis 1 kt."),
+    ]
+    bad = [(exp, M.platz_piste_text(w)) for w, exp in lagen if M.platz_piste_text(w) != PISTE_PLATZ + exp]
+    check("Windzeile der Platzstation für 8 Lagen gleich der Handrechnung (Piste 24, Vorzeichenwechsel, Einzelwert, "
+          "Windstille, ohne Richtung, quer, eine Meldung unter 1 kt, Böe quer)", not bad, bad)
+    dev = M.platz_text(st_e2e(now, qfe_hpa=998.0), rows, now)
+    ohne = M.platz_text(st_e2e(now), None, now)
+    noqfe = M.platz_text(st_e2e(now, qfe_hpa=None), rows, now)
+    later = now + timedelta(minutes=50)   # der jüngste QNH aus Möhlin (19:20 UTC) ist dann 55 min alt
+    alt = M.platz_text(st_e2e(later), rows, later)
+    check("QNH der Platzstation: 2,4 hPa neben Möhlin -> QNH aus Möhlin mit Abweichung; ohne MeteoSchweiz ungeprüft und "
+          "ohne Regen; ohne Platzdruck Möhlin; Möhlin über 45 min alt -> ohne Vergleichswert",
+          "; QNH 1029,5 hPa (Möhlin; der Platzdruck weicht 2,4 hPa ab), Tendenz in Möhlin +1,0 hPa in 3 h; " in dev
+          and ("; QNH 1030,5 hPa (aus dem Platzdruck, ohne Vergleichswert); Niederschlag: kein aktueller Wert aus Möhlin "
+               "(DWD-Station Rheinfelden nehmen).\n") in ohne
+          and "; QNH 1029,5 hPa (Möhlin; die Platzstation meldet keinen Druck), Tendenz in Möhlin +1,0 hPa in 3 h; " in noqfe
+          and "; QNH 1030,5 hPa (aus dem Platzdruck, ohne Vergleichswert); Niederschlag in Möhlin" in alt,
+          (dev, ohne, noqfe, alt))
+
+    def err(raw, at=now):
+        try:
+            M.platz_text(raw, rows, at)
+            return "keine Ausnahme"
+        except ValueError as e:
+            return str(e)
+
+    def shifted(sec):   # Datei wie st_e2e, die jüngste Meldung sec + 100 s alt
+        return st_e2e(now - timedelta(seconds=sec))
+
+    http = {"code": "http", "since_utc": "2026-12-01T19:00:00+00:00"}
+    check("Frische: jüngste Meldung 20 min alt gilt, 21 min nicht (Grund mit Alter, mit Problem des Abrufs dazu der Code); "
+          "ein Problem bei frischer Meldung ändert nichts",
+          M.platz_text(shifted(1100), rows, now).startswith(M.PLATZ_LABEL + ", jüngste Meldung 20:05 Lokalzeit (vor 20 min);")
+          and err(shifted(1160)) == "jüngste Meldung vor 21 min (älter als 20 min)"
+          and err(dict(shifted(1160), problem=http)) == "jüngste Meldung vor 21 min (älter als 20 min), Abruf gestört (http)"
+          and M.platz_text(dict(st_e2e(now), problem=http), rows, now) == PLATZ_E2E,
+          (err(shifted(1100)), err(shifted(1160)), err(dict(shifted(1160), problem=http))))
+    win = M.platz_window([{"t": now}, {"t": now - timedelta(minutes=12)}, {"t": now - timedelta(minutes=12, seconds=1)}])
+    check("Fenster: eine Meldung 12 min vor der jüngsten zählt, 12 min 1 s nicht", len(win) == 2, len(win))
+    soon = st_file([st_sample(now + timedelta(minutes=4), 6.0, 70, 65, 9.0)])
+    wrong = [
+        ({"schema_version": 2, "samples": []}, "data/station.json: kein Stationsdatensatz (Schema 1)"),
+        ({"schema_version": True, "samples": []}, "data/station.json: kein Stationsdatensatz (Schema 1)"),
+        ([], "data/station.json: kein Stationsdatensatz (Schema 1)"),
+        ({"schema_version": 1, "samples": {}}, "data/station.json: keine Liste der Meldungen"),
+        (st_file([], {"code": "<b>x</b>", "since_utc": "2026-12-01T19:00:00+00:00"}), "data/station.json: Problemangabe unbekannt"),
+        (st_file([dict(st_sample(now, 6.0, 70), wind_kt="6.0")]), "data/station.json: Meldung mit unbrauchbarem Wert"),
+        (st_file([dict(st_sample(now, 6.0, 70), wind_kt=None)]), "data/station.json: Meldung mit unbrauchbarem Wert"),
+        (st_file([dict(st_sample(now, 6.0, 70), dir_deg=400)]), "data/station.json: Meldung mit unbrauchbarem Wert"),
+        (st_file([dict(st_sample(now, 6.0, 70), t_utc="gestern")]), "data/station.json: Meldung ohne lesbare Zeit"),
+        (st_file([st_sample(now + timedelta(minutes=6), 6.0, 70, 65, 9.0)]), "data/station.json: Meldung in der Zukunft"),
+        (st_file([]), "keine Meldung"),
+        (st_file([], {"code": "format", "since_utc": "2026-12-01T19:00:00+00:00"}), "keine Meldung, Abruf gestört (format)"),
+        (st_e2e(now, temp_c=None), "jüngste Meldung ohne Temperatur"),
+    ]
+    bad = [(exp, err(raw)) for raw, exp in wrong if err(raw) != exp]
+    check("Platzstation unbrauchbar: 13 Fälle mit festem Grund, nie Text aus der Datei (Schema, Liste, Problemangabe, "
+          "Werte, Zeit, Zukunft, leer, ohne Temperatur); 4 min in der Zukunft gilt noch",
+          not bad and "(vor 0 min)" in M.platz_text(soon, rows, now), bad)
+
+    def block(files, route):
+        reset_data(files)
+        errors = []
+        (text, src), _ = quiet(M.station_block, Net(route), now, errors)
+        return text, src, errors
+
+    t1, s1, e1 = block({"station.json": st_e2e(now)}, lambda m, u: rt.get(u))
+    t2, s2, e2 = block({"station.json": shifted(1160)}, lambda m, u: rt.get(u))
+    t3, s3, e3 = block({}, lambda m, u: rt.get(u))
+    t4, s4, e4 = block({"station.json": b"{kaputt"}, lambda m, u: rt.get(u))
+    vq_ohne_moe = "\n".join(l for l in VQ_CSV.splitlines() if not l.startswith("MOE;")) + "\n"
+    rt2 = {M.MOE_URL: Resp(404, b""), M.SMN_URL: Resp(200, vq_ohne_moe)}
+    t5, s5, e5 = block({"station.json": shifted(1160)}, lambda m, u: rt2.get(u))
+    t6, s6, e6 = block({"station.json": st_e2e(now)}, lambda m, u: Resp(404, b""))
+    t7, s7, e7 = block({"station.json": shifted(1160)}, lambda m, u: Resp(404, b""))
+    check("Reihenfolge Platz -> Möhlin -> Basel: frisch «platz»; 21 min alt, fehlend oder kaputt «moe» mit dem Möhlin-Block "
+          "wie bisher und dem Grund in fehler; ohne Möhlin «bas»; ohne MeteoSchweiz Platz ohne Vergleich, sonst keine",
+          (s1, e1, t1) == ("platz", [], PLATZ_E2E)
+          and (s2, t2, e2) == ("moe", MOE_E2E, ["Platzstation: ValueError: jüngste Meldung vor 21 min (älter als 20 min)"])
+          and (s3, t3, e3) == ("moe", MOE_E2E, ["Platzstation: ValueError: data/station.json fehlt"])
+          and (s4, e4) == ("moe", ["Platzstation: ValueError: data/station.json ist kein JSON"])
+          and s5 == "bas" and e5[0] == "Platzstation: ValueError: jüngste Meldung vor 21 min (älter als 20 min)"
+          and s6 == "platz" and "ohne Vergleichswert" in t6 and len(e6) == 1 and e6[0].startswith("MeteoSchweiz: RuntimeError")
+          and (s7, t7) == (None, M.STATION_NONE) and len(e7) == 2,
+          [(s1, e1), (s2, e2), (s3, e3), (s4, e4), (s5, e5), (s6, e6[:1]), (s7, e7)])
+
+
+def fall_platz_lauf(M):
+    files = e2e_files(M, T_E2E)
+    files["station.json"] = st_e2e(T_E2E - timedelta(seconds=1160))   # jüngste Meldung 21 min alt
+    reset_data(files)
+    run_main(M, ["--reserve"], T_RES, env=ENV_RUN)
+    claude = Claude(ANSWER)
+    r = run_main(M, [], T_E2E, env=ENV_RUN, net=Net(route_for(M, T_E2E)), claude=claude)
+    rec = r.rec if isinstance(r.rec, dict) else {}
+    inp = rec.get("inputs") or {}
+    p = claude.requests[0] if claude.requests else {}
+    content = p.get("messages", [{}])[0].get("content", []) if p else []
+    texts = "\n".join(c.get("text", "") for c in content if c.get("type") == "text")
+    check("Lauf mit Platzstation ohne aktuelle Meldung (21 min): Möhlin-Block wie bisher (mit Vorbehalt), "
+          "inputs.station «moe», Grund in inputs.fehler",
+          r.rc == 0 and rec.get("ok") is True and inp.get("station") == "moe"
+          and inp.get("fehler") == ["Platzstation: ValueError: jüngste Meldung vor 21 min (älter als 20 min)"]
+          and MOE_E2E in texts and M.PLATZ_LABEL not in texts, (r.rc, inp, r.err[-300:]))
+
+
+def fall_schluessel(M):
+    reset_data({"ai_status.json": "{}\n"})
+    r1 = run_main(M, ["--check"], utc(2026, 12, 1, 13, 30), env={"KI_KEY_SET": "false"})
+    r2 = run_main(M, ["--check"], utc(2026, 12, 1, 13, 30), env={"KI_KEY_SET": "true"})
+    check("Schlüssel-Sperre: KI_KEY_SET «false» -> «due=false», «kein API-Schlüssel hinterlegt: kein Versuch» im "
+          "Fehlerkanal, Datei unverändert; «true» wie bisher (due=true)",
+          (r1.rc, r1.out, r2.rc, r2.out) == (0, "due=false\n", 0, "due=true\n")
+          and "briefing: kein API-Schlüssel hinterlegt: kein Versuch" in r1.err and OUT.read_bytes() == b"{}\n", (r1, r2))
+    r3 = run_main(M, ["--reserve"], T_RES, env=dict(ENV_RUN, KI_KEY_SET="false"))
+    claude = Claude(ANSWER)
+    r4 = run_main(M, [], T_RES, env={"KI_KEY_SET": "false", "ANTHROPIC_API_KEY": "dummy"}, claude=claude)
+    check("Schlüssel-Sperre: --reserve bucht nichts (Exit 1), ein Lauf ohne Reserve-Schritt ruft Claude nicht auf "
+          "(«nothing due»), Datei unverändert",
+          r3.rc == 1 and "kein API-Schlüssel hinterlegt" in r3.err and r4.rc == 0
+          and "nothing due (kein API-Schlüssel hinterlegt: kein Versuch)" in r4.out and not claude.requests
+          and OUT.read_bytes() == b"{}\n", (r3.rc, r3.err, r4.rc, r4.out))
+    outs = [run_main(M, ["--check"], utc(2026, 12, 1, 13, 30), env=({"KI_KEY_SET": v} if v is not None else {})).out
+            for v in ("", "False", "0", "TRUE", None)]
+    check("Schlüssel-Sperre nur bei genau «false»: leer, «False», «0», «TRUE» und ohne Variable wie bisher (due=true)",
+          outs == ["due=true\n"] * 5, outs)
+    reset_data()
+    NET["current"] = Net(lambda m, u: Resp(200, json.dumps({"hourly": HOURLY})) if u == M.OM_URL else None)
+    os.environ["KI_KEY_SET"] = "false"
+    try:
+        rc, _ = quiet(M.om_main, utc(2026, 12, 1, 13, 0))
+    finally:
+        os.environ.pop("KI_KEY_SET", None)
+    check("Schlüssel-Sperre hält die Prognose nicht auf: --forecast holt und schreibt data/open_meteo.json",
+          rc == 0 and (DATA / "open_meteo.json").exists(), rc)
 
 
 def fall_dwd(M):
@@ -1067,6 +1283,18 @@ MUTANTEN = [
     ("dipul-Gebiet wie EDSF", text_between("EDR_AREA = (", ", (47.62, 8.21))"), EDSF_EDR_AREA, fall_gebiete),
     ("Windzeile Seitenwind-Seite vertauscht", 'side = "von rechts" if cw > 0 else "von links"',
      'side = "von links" if cw > 0 else "von rechts"', fall_windzeile),
+    # Schlüssel-Sperre und Wetterstation am Platz (02.12.2026)
+    ("Schlüssel-Sperre entfernt", "\nbriefing_due = with_key_lock(briefing_due)\n", "\n", fall_schluessel),
+    ("Schlüssel-Sperre greift auch ohne Variable", 'return os.environ.get("KI_KEY_SET") == "false"',
+     'return os.environ.get("KI_KEY_SET") != "true"', fall_check_ausgabe),
+    ("Platz: Fenster 60 statt 12 min", "PLATZ_WINDOW_MIN = 12\n", "PLATZ_WINDOW_MIN = 60\n", fall_platz),
+    ("Platz: Frische 45 statt 20 min", "PLATZ_FRESH_MIN = 20\n", "PLATZ_FRESH_MIN = 45\n", fall_platz),
+    ("Platz: QNH-Prüfung 20 statt 2 hPa", "QNH_CHECK_HPA = 2.0\n", "QNH_CHECK_HPA = 20.0\n", fall_platz),
+    ("Platz: Windzeile mit dem grössten statt dem kleinsten Gegenwind",
+     "hmin = int(math.floor(min(h for h, _ in comps) + 1e-9))", "hmin = int(math.floor(max(h for h, _ in comps) + 1e-9))",
+     fall_platz),
+    ("Platz: Meldung in der Zukunft nicht verworfen", "        if t > now + timedelta(minutes=PLATZ_FUTURE_MIN):\n",
+     "        if False:\n", fall_platz),
 ]
 
 
@@ -1091,9 +1319,9 @@ def fall_mutanten(M):
         probe(name, old, new, fn)
 
 
-for fall in (fall_konstanten, fall_slots, fall_check_ausgabe, fall_jahreslauf, fall_deckel, fall_reserve, fall_e2e, fall_meter,
-             fall_station, fall_dwd, fall_windzeile, fall_gebiete, fall_open_meteo, fall_metar_taf, fall_dabs_text, fall_heuberg,
-             fall_skript, fall_mutanten):
+for fall in (fall_konstanten, fall_slots, fall_check_ausgabe, fall_schluessel, fall_jahreslauf, fall_deckel, fall_reserve,
+             fall_e2e, fall_meter, fall_station, fall_platz, fall_platz_lauf, fall_dwd, fall_windzeile, fall_gebiete,
+             fall_open_meteo, fall_metar_taf, fall_dabs_text, fall_heuberg, fall_skript, fall_mutanten):
     try:
         fall(AB)
     except Exception:  # noqa: BLE001

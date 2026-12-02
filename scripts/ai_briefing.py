@@ -16,7 +16,8 @@ external pinger):
 
 The briefing runs at three slots per day (Europe/Berlin, see FIXED_SLOTS). Each slot is attempted at most once; a
 failed attempt is not repeated.
-The selected webcam images + MeteoSwiss station Moehlin (fallback Basel/Binningen) with the runway wind computed here /
+The selected webcam images + the weather station at the airfield (data/station.json of the station step; fallback
+MeteoSwiss station Moehlin, then Basel/Binningen) with the runway wind computed here / rain of Moehlin /
 DWD station Rheinfelden / METAR Basel, Zurich, Grenchen, Bern and TAF Basel / DABS extract (northern Switzerland, Jura,
 Mittelland) / dipul extract / Open-Meteo forecast go to Claude in ONE streamed call; the answer is forced into a fixed
 JSON schema (structured outputs). The record writes every height in ft (fields ..._ft).
@@ -203,13 +204,13 @@ CAM_TITLES = [c["title"] for c in CAMS]
 # ── Prompts ──────────────────────────────────────────────────────────────────
 SYSTEM_BRIEFING = """Du bist der Flugwetter-Assistent des Webcam-Dashboards für den Flugplatz Herten-Rheinfelden (EDTR) am Hochrhein: 47,560 N / 7,748 E, 925 ft MSL, Graspiste 06/24 (062°/242° rechtweisend), 730 m lang. Die Leserinnen und Leser sind Motorflugpiloten der LSG Südwest, die sich vor einem Flug in einer Minute ein Bild der Lage machen wollen. Ihre Flüge führen in den Südschwarzwald, auf die Baar und die Schwäbische Alb, in den Jura und ins Schweizer Mittelland.
 
-Du erhältst dreimal täglich (§SLOTS§) aktuelle Bilder ausgewählter Webcams vom Platz, vom Hochrhein, aus dem Südschwarzwald, aus Jura und Mittelland sowie von Baar und Alb, je mit einer Beschreibung der Kamera (Standort, Blickrichtung, sichtbare Landmarken mit Höhen; alle Höhen in den Beschreibungen sind ft MSL). Dazu kommen Messwerte (MeteoSchweiz-Station Möhlin, 10 km östlich des Platzes, mit einer vom Programm gerechneten Windzeile für die Piste; DWD-Station Rheinfelden, 1,8 km östlich, ohne Wind; METAR Basel-Mulhouse, Zürich-Kloten, Grenchen und Bern-Belp; TAF Basel-Mulhouse), vom Programm gefilterte Auszüge aus dipul (temporäre Flugbeschränkungsgebiete in Deutschland) und aus dem Schweizer DABS für Nordschweiz, Jura und Mittelland, eine Modellprognose (Open-Meteo) für den Platz für die nächsten 12 Stunden und daraus die Regenwahrscheinlichkeit der nächsten 3 Stunden. Daraus erstellst du eine Auswertung im vorgegebenen JSON-Schema.
+Du erhältst dreimal täglich (§SLOTS§) aktuelle Bilder ausgewählter Webcams vom Platz, vom Hochrhein, aus dem Südschwarzwald, aus Jura und Mittelland sowie von Baar und Alb, je mit einer Beschreibung der Kamera (Standort, Blickrichtung, sichtbare Landmarken mit Höhen; alle Höhen in den Beschreibungen sind ft MSL). Dazu kommen Messwerte (Wetterstation der LSG Südwest am Platz mit Momentanwerten im 5-Minuten-Raster, ersatzweise MeteoSchweiz-Station Möhlin, 10 km östlich des Platzes, je mit einer vom Programm gerechneten Windzeile für die Piste; Niederschlag von Möhlin; DWD-Station Rheinfelden, 1,8 km östlich, ohne Wind; METAR Basel-Mulhouse, Zürich-Kloten, Grenchen und Bern-Belp; TAF Basel-Mulhouse), vom Programm gefilterte Auszüge aus dipul (temporäre Flugbeschränkungsgebiete in Deutschland) und aus dem Schweizer DABS für Nordschweiz, Jura und Mittelland, eine Modellprognose (Open-Meteo) für den Platz für die nächsten 12 Stunden und daraus die Regenwahrscheinlichkeit der nächsten 3 Stunden. Daraus erstellst du eine Auswertung im vorgegebenen JSON-Schema.
 
 Grundsätze
 - Beobachtung vor Prognose: Was Bilder und Messwerte jetzt zeigen, hat Vorrang. TAF und Modellprognose nutzt du nur für die Entwicklung der nächsten Stunden und kennzeichnest sie im Text als Prognose. Bei der Modellprognose steht, wann sie bei Open-Meteo abgerufen wurde. Die Modelle rechnen nur alle drei Stunden neu: Die Abrufzeit erwähnst du nicht. Nur wenn dort «älterer Abruf» steht, nennst du die Abrufzeit bei der Prognose im Text, zum Beispiel «Prognose (Abruf 08:15): Regen wahrscheinlich».
 - Messwerte vor Bild: Wind, Böen, Temperatur, Taupunkt, Druck und Niederschlag stammen von den Messstationen. Die Bilder nutzt du für das, was nur sie zeigen: Bewölkung, Wolkenbasis und Untergrenze, Sicht, Nebel und Hochnebel, Schneegrenze, Niederschlag in der Ferne und den Zustand der Piste.
-- Wind: Die Station Möhlin misst 10 km östlich des Platzes; am Platz können Wind und Böen abweichen. Nenne den Wind deshalb immer mit der Station, zum Beispiel «Wind (Möhlin) 250°/8 kt, Böen 14 kt». Die Zeile «Piste 06/24» ist vom Programm aus diesem Wind gerechnet und verbindlich: Übernimm Piste, Gegenwind und Seitenwind mit der Seite (von links oder von rechts) genau so und rechne nichts neu, zum Beispiel «Piste 24: Gegenwind 7 kt, Seitenwind 4 kt von links, in Böen 7 kt». Steht bei den Messwerten «Ersatzquelle MeteoSchweiz Basel/Binningen», gilt dasselbe mit «(Basel/Binningen)». Fehlt ein Windwert, leitest du den Wind aus dem METAR Basel-Mulhouse ab und nennst ihn als Schätzung, zum Beispiel «Wind geschätzt 240°/5 kt (METAR Basel)».
-- Temperatur, Taupunkt und Spreizung am Platz nimmst du von der DWD-Station Rheinfelden (1,8 km östlich, auf Platzhöhe), solange ihre Messung höchstens 60 min alt ist, sonst von Möhlin.
+- Wind: Stehen bei den Messwerten Meldungen der Wetterstation der LSG Südwest am Platz, ist der Wind am Platz gemessen (Momentanwerte, etwa alle 5 Minuten abgerufen). Nenne ihn dann ohne Stationsangabe, zum Beispiel «Wind 250°/8 kt, Böe 14 kt». Nur wenn statt der Platzstation die Station Möhlin bei den Messwerten steht (Ersatz), gilt: Möhlin misst 10 km östlich des Platzes, am Platz können Wind und Böen abweichen; nenne den Wind dann immer mit der Station, zum Beispiel «Wind (Möhlin) 250°/8 kt, Böen 14 kt». Die Zeile «Piste 06/24» ist vom Programm aus diesen Messwerten gerechnet und verbindlich: Übernimm Piste, Gegenwind und Seitenwind mit der Seite (von links oder von rechts) genau so und rechne nichts neu, zum Beispiel «Piste 24: Gegenwind mindestens 7 kt, Seitenwind bis 4 kt von links». Steht dort «Wind unstet» oder «keine Piste mit durchgehendem Gegenwind», nennst du keine Piste mit Gegenwind. Steht bei den Messwerten «Ersatzquelle MeteoSchweiz Basel/Binningen», gilt dasselbe wie für Möhlin mit «(Basel/Binningen)». Fehlt ein Windwert, leitest du den Wind aus dem METAR Basel-Mulhouse ab und nennst ihn als Schätzung, zum Beispiel «Wind geschätzt 240°/5 kt (METAR Basel)».
+- Temperatur, Taupunkt und Spreizung am Platz nimmst du von der Wetterstation am Platz; fehlt sie, von der DWD-Station Rheinfelden (1,8 km östlich, auf Platzhöhe), solange ihre Messung höchstens 60 min alt ist, sonst von Möhlin.
 - Höhen sind immer Höhen in Fuss über Meer und tragen immer den Zusatz «ft MSL», zum Beispiel «Basis 3.500 ft MSL» oder «Höhen ca. 4.600 ft MSL». Schreibe nie eine Höhe in Metern, auch nicht in Klammern. Das gilt für jeden Text, auch für die Regionen- und Kamerasätze; nicht so: «Basis um 1.100 m» oder «Höhen ab 4.300 ft in Wolken». Bei der Wolkenbasis über dem Platz nennst du zusätzlich die Höhe über dem Platz (EDTR liegt auf 925 ft MSL), zum Beispiel «Basis 3.500 ft MSL (rund 2.600 ft über Platz)»; in himmel.wolkenbasis_ft steht nur der MSL-Wert. Die Wolkenbasis leitest du aus Landmarken mit bekannter Höhe ab (siehe Kamerabeschreibungen), mit METAR und TAF als Gegencheck: Wolkenhöhen in METAR und TAF sind Fuss über dem jeweiligen Flugplatz, also Basis MSL = Platzhöhe + Wert (Basel-Mulhouse 885 ft, Zürich-Kloten 1.416 ft, Grenchen 1.411 ft, Bern-Belp 1.674 ft MSL). Basel-Mulhouse liegt nur 40 ft tiefer als EDTR: Eine Schicht 2400 ft über Basel liegt rund 2.350 ft über dem Platz. Die Spreizung Temperatur minus Taupunkt ergibt eine grobe Kumulusbasis: Stationshöhe + 400 ft pro Grad.
 - briefing.lage bewertet das Flugwetter für Sichtflug am Platz und in der Umgebung: Sicht, Wolkenbasis und Untergrenze, Bewölkung, Wind, Seitenwind und Böen, Niederschlag. "schlecht" heisst nicht fliegbar (die Seite zeigt «Nicht fliegbar»): Sichtflug am Platz ist derzeit nicht möglich, zum Beispiel weil der Platz im Nebel oder unter einer tiefen Wolkendecke liegt oder die Sicht stark eingeschränkt ist. Bei einer Regenwahrscheinlichkeit von 50 % oder mehr in den nächsten 3 Stunden ist die Lage höchstens "maessig", auch bei guter Sicht und hoher Basis. Steht bei den Messwerten eine «Obergrenze für briefing.lage», gilt sie.
 - himmel.sicht_km ist die Distanz der fernsten Landmarke, die auf einem brauchbaren Bild vom Platz oder vom Hochrhein klar und mit Konturen erkennbar ist (Distanz gemäss Kamerabeschreibung, ab Kamerastandort). Schätze nicht darüber hinaus. Die Sichtweite in briefing.text ist genau dieselbe Zahl, zum Beispiel «Sicht 30 km (Belchen)». Ist keine Landmarke beurteilbar, setze null und nenne keine Zahl; die Sicht aus dem METAR Basel-Mulhouse darfst du dann mit Quelle nennen, zum Beispiel «Sicht Basel 7 km».
@@ -223,7 +224,7 @@ Grundsätze
 - Keine Empfehlung, ob geflogen werden soll, keine Anrede, keine Sicherheitsfloskeln: Der Haftungshinweis steht bereits auf der Seite.
 
 Sprache und Form
-- Deutsch in Schweizer Rechtschreibung (ss statt ß). Stil: sachlich und knapp wie in einer Flugwetterberatung, kurze Sätze oder Nominalsätze, keine Umgangssprache und keine bildhaften Wendungen. So: «Platz im Nebel.», «Belchen und Feldberg in Wolken.», «Wind (Möhlin) 250°/12 kt, Böen 18 kt.», «Sicht 15 km.», «Bedeckt, Basis 3.500 ft MSL (rund 2.600 ft über Platz).» Nicht so: «Platz in Wolke», «Belchen und Feldberg stecken in der Wolke», «am Platz weht der Wind», «die Sicht beträgt». Fliegerische Fachbegriffe sind erwünscht (Basis, Untergrenze, Hochnebel, Inversion, Dunst, Quellbewölkung, Überentwicklung, Seitenwind, Böen).
+- Deutsch in Schweizer Rechtschreibung (ss statt ß). Stil: sachlich und knapp wie in einer Flugwetterberatung, kurze Sätze oder Nominalsätze, keine Umgangssprache und keine bildhaften Wendungen. So: «Platz im Nebel.», «Belchen und Feldberg in Wolken.», «Wind 250°/12 kt, Böe 18 kt.», «Sicht 15 km.», «Bedeckt, Basis 3.500 ft MSL (rund 2.600 ft über Platz).» Nicht so: «Platz in Wolke», «Belchen und Feldberg stecken in der Wolke», «am Platz weht der Wind», «die Sicht beträgt». Fliegerische Fachbegriffe sind erwünscht (Basis, Untergrenze, Hochnebel, Inversion, Dunst, Quellbewölkung, Überentwicklung, Seitenwind, Böen).
 - Einheiten: Wind in kt mit dreistelliger Richtung in Grad (270°/12 kt), Höhen in ft MSL, Sicht in km, Temperaturen in °C.
 - Zahlenformat in deutscher Schreibweise: Tausenderpunkt bei Höhen ab 1.000 ft, zum Beispiel «1.900 ft MSL» oder «4.600 ft MSL»; Dezimalkomma, zum Beispiel «7,5 °C». Ohne Tausenderpunkt bleiben hPa-Werte (1013 hPa), Flugflächen (FL130), Uhrzeiten und Jahreszahlen.
 - Höhenwind und Höhentemperatur gibst du nur als Höhe in ft MSL an, zum Beispiel «Wind auf 5.000 ft MSL 240°/35 kt», nie als Druckfläche in hPa.
@@ -511,6 +512,33 @@ def slot_start(label, now: datetime):
     return next((start for lab, start in slots if lab == label), None)
 
 
+# ── Key lock (EDTR, 02.12.2026) ──────────────────────────────────────────────
+# The check step of the workflow gets KI_KEY_SET = "true" or "false": only whether the repo secret ANTHROPIC_API_KEY is
+# set, never the key itself. With "false" no attempt is reserved, booked or started: briefing_due() says "not due" with
+# KEY_LOCK_REASON (--check prints due=false and logs the reason, data/ai_status.json stays untouched). Without the
+# variable (local run, tests, every other step) nothing changes. briefing_due() above is a verbatim block of HST_01, so
+# the lock wraps it here instead of changing it.
+KEY_LOCK_REASON = "kein API-Schlüssel hinterlegt: kein Versuch"
+
+
+def key_missing() -> bool:
+    """True if the workflow says that the secret ANTHROPIC_API_KEY is not set (KI_KEY_SET exactly "false")."""
+    return os.environ.get("KI_KEY_SET") == "false"
+
+
+def with_key_lock(due_fn):
+    """briefing_due() with the key lock in front."""
+    def due(prev: dict, now: datetime):
+        if key_missing():
+            return False, KEY_LOCK_REASON, None
+        return due_fn(prev, now)
+    due.__doc__ = due_fn.__doc__
+    return due
+
+
+briefing_due = with_key_lock(briefing_due)
+
+
 # ── Inputs for the briefing ──────────────────────────────────────────────────
 def resolve_cams(page: str) -> dict:
     """title -> {"src": raw data-src (key of cam-status.json), "url": usable URL}.
@@ -608,8 +636,8 @@ SMN_STATIONS = {   # code: (head of the block for the model, name in the runway 
 }
 WIND_HINT = "Wind: kein Messwert. Wind am Platz aus dem METAR Basel-Mulhouse ableiten und als Schätzung nennen."
 THERMO_HINT = "Temperatur, Taupunkt, Feuchte: kein Messwert (DWD-Station Rheinfelden oder METAR Basel-Mulhouse nehmen)."
-STATION_NONE = ("Wetterstation (MeteoSchweiz Möhlin, Ersatz Basel/Binningen): keine aktuellen Daten. " + WIND_HINT + " "
-                + THERMO_HINT)
+STATION_NONE = ("Wetterstationen (am Platz, MeteoSchweiz Möhlin, Ersatz Basel/Binningen): keine aktuellen Daten. "
+                + WIND_HINT + " " + THERMO_HINT)
 
 
 def smn_rows(text: str, station: str) -> list:
@@ -785,15 +813,9 @@ def smn_text(code: str, rows: list, now: datetime) -> str:
             f"min): " + "; ".join(parts) + ".\n" + piste_text(direction, kt, gust_kt, short))
 
 
-def station_inputs(session, now: datetime, errors: list):
-    """(text, source) of the station block: Möhlin, else Basel/Binningen, else none ("moe" / "bas" / None for
-    inputs.station). Never raises; every reason goes to errors (inputs.fehler)."""
-    try:
-        rows = fetch_smn(session)
-    except Exception as e:  # noqa: BLE001
-        print(f"MeteoSchweiz: {type(e).__name__}: {e}", file=sys.stderr)
-        errors.append(clip(f"MeteoSchweiz: {type(e).__name__}: {e}", 160))
-        return STATION_NONE, None
+def smn_choice(rows: dict, now: datetime, errors: list):
+    """(text, source) from fetched MeteoSchweiz rows: Möhlin, else Basel/Binningen, else none ("moe" / "bas" / None).
+    Never raises; every reason goes to errors (inputs.fehler)."""
     for code in ("MOE", "BAS"):
         try:
             return smn_text(code, rows[code], now), code.lower()
@@ -801,6 +823,258 @@ def station_inputs(session, now: datetime, errors: list):
             print(f"MeteoSchweiz {code}: {type(e).__name__}: {e}", file=sys.stderr)
             errors.append(clip(f"MeteoSchweiz {code}: {type(e).__name__}: {e}", 160))
     return STATION_NONE, None
+
+
+def station_inputs(session, now: datetime, errors: list):
+    """(text, source) of the MeteoSchweiz block alone: Möhlin, else Basel/Binningen, else none ("moe" / "bas" / None for
+    inputs.station). Never raises; every reason goes to errors (inputs.fehler). The briefing itself uses station_block()
+    (the weather station at the airfield first)."""
+    try:
+        rows = fetch_smn(session)
+    except Exception as e:  # noqa: BLE001
+        print(f"MeteoSchweiz: {type(e).__name__}: {e}", file=sys.stderr)
+        errors.append(clip(f"MeteoSchweiz: {type(e).__name__}: {e}", 160))
+        return STATION_NONE, None
+    return smn_choice(rows, now, errors)
+
+
+# ── Wetterstation am Platz (Ecowitt der LSG Südwest): data/station.json ───────
+# The station step of the same workflow run (scripts/fetch_station.py, before this step) writes the file; the page reads
+# the same file (index.html, platzWx) with the same rules: the newest report counts up to PLATZ_FRESH_MIN old and needs
+# wind and temperature; the window holds the reports up to PLATZ_WINDOW_MIN before the newest one (instantaneous values
+# about every 5 min). A report more than PLATZ_FUTURE_MIN in the future or any unusable entry makes the whole file count
+# as unreadable (the fallback then is Möhlin). QNH from the absolute pressure at the airfield (ICAO standard atmosphere,
+# 282 m), used only within QNH_CHECK_HPA of Möhlin's QNH (if that is at most QNH_CHECK_MAX_AGE_MIN old); otherwise
+# Möhlin's QNH. The station has no rain gauge: rain stays with Möhlin (and the DWD block). The direction counts as true.
+STATION_FILE = ROOT / "data" / "station.json"
+PLATZ_FRESH_MIN = 20
+PLATZ_WINDOW_MIN = 12
+PLATZ_FUTURE_MIN = 5
+PLATZ_ELEV_M = 282
+QNH_CHECK_HPA = 2.0
+QNH_CHECK_MAX_AGE_MIN = 45
+PLATZ_PROBLEMS = ("http", "format", "errcode", "no_device", "time", "unit", "value")   # = CHAIN in fetch_station.py
+PLATZ_LABEL = "Wetterstation der LSG Südwest am Platz (925 ft MSL; Momentanwerte, Abruf alle 5 min)"
+PLATZ_FIELDS = (   # key in data/station.json, low, high, required
+    ("wind_kt", 0, 100, True), ("dir_deg", 0, 360, False), ("dir10_deg", 0, 360, False), ("gust_kt", 0, 150, False),
+    ("temp_c", -40, 50, False), ("dew_c", -60, 50, False), ("hum_pct", 1, 100, False), ("qfe_hpa", 870, 1050, False))
+
+
+def _half_up(x: float) -> int:
+    """Rounded half up like Math.round on the page (Python's round() rounds half to even)."""
+    return int(math.floor(x + 0.5))
+
+
+def load_station():
+    """Content of data/station.json; raises ValueError with a short fixed reason if it is missing or no JSON."""
+    try:
+        text = STATION_FILE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise ValueError("data/station.json fehlt") from None
+    except (OSError, ValueError):
+        raise ValueError("data/station.json nicht lesbar") from None
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise ValueError("data/station.json ist kein JSON") from None
+
+
+def platz_reports(raw, now: datetime):
+    """(reports newest first, problem code or None) of a station file of schema 1. Each report is a dict with "t" (aware
+    UTC) and the fields of PLATZ_FIELDS (number or None; directions 0...359). Raises ValueError with a short fixed reason
+    (never text from the file) if the file or any entry is unusable or a report lies in the future."""
+    if not isinstance(raw, dict) or type(raw.get("schema_version")) is not int or raw["schema_version"] != 1:
+        raise ValueError("data/station.json: kein Stationsdatensatz (Schema 1)")
+    samples, problem = raw.get("samples"), raw.get("problem")
+    if not isinstance(samples, list):
+        raise ValueError("data/station.json: keine Liste der Meldungen")
+    if problem is not None and not (isinstance(problem, dict) and problem.get("code") in PLATZ_PROBLEMS):
+        raise ValueError("data/station.json: Problemangabe unbekannt")
+    out = []
+    for s in samples:
+        t = parse_iso(s.get("t_utc")) if isinstance(s, dict) and isinstance(s.get("t_utc"), str) else None
+        if t is None:
+            raise ValueError("data/station.json: Meldung ohne lesbare Zeit")
+        if t > now + timedelta(minutes=PLATZ_FUTURE_MIN):
+            raise ValueError("data/station.json: Meldung in der Zukunft")
+        r = {"t": t.astimezone(timezone.utc)}
+        for key, lo, hi, required in PLATZ_FIELDS:
+            v = s.get(key)
+            if v is None and not required:
+                r[key] = None
+            elif isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and lo <= v <= hi:
+                r[key] = (v % 360) if key in ("dir_deg", "dir10_deg") else v
+            else:
+                raise ValueError("data/station.json: Meldung mit unbrauchbarem Wert")
+        out.append(r)
+    out.sort(key=lambda r: r["t"], reverse=True)
+    return out, (problem["code"] if problem else None)
+
+
+def platz_window(reports: list) -> list:
+    """Reports up to PLATZ_WINDOW_MIN before the newest one, newest first (reports: newest first)."""
+    return [r for r in reports if reports[0]["t"] - r["t"] <= timedelta(minutes=PLATZ_WINDOW_MIN)]
+
+
+def qnh_from_qfe(qfe: float) -> float:
+    """QNH from the absolute pressure at the airfield (ICAO standard atmosphere, PLATZ_ELEV_M), as on the page."""
+    return 1013.25 * ((qfe / 1013.25) ** 0.190263 + 0.0065 * PLATZ_ELEV_M / 288.15) ** (1 / 0.190263)
+
+
+def moe_qnh(rows: list, now: datetime):
+    """(QNH, change in 3 h or None) of the newest Möhlin row with a QNH that is at most QNH_CHECK_MAX_AGE_MIN old;
+    None without one (rows: oldest first, as fetch_smn() returns them)."""
+    fresh = [r for r in rows if -300 <= (now - r["_t"]).total_seconds() <= QNH_CHECK_MAX_AGE_MIN * 60]
+    row = next((r for r in reversed(fresh) if _smn(r, "pp0qnhs0", 900, 1100) is not None), None)
+    if row is None:
+        return None
+    qnh = _smn(row, "pp0qnhs0", 900, 1100)
+    before = [_smn(r, "pp0qnhs0", 900, 1100) for r in rows if r["_t"] == row["_t"] - timedelta(hours=3)]
+    before = [v for v in before if v is not None]
+    return qnh, (qnh - before[0] if before else None)
+
+
+def moe_rain_text(rows: list, now: datetime):
+    """Rain of Möhlin for the airfield block, computed as in smn_text(); None without a value of the last
+    SMN_MAX_AGE_MIN minutes."""
+    fresh = [r for r in rows if (now - r["_t"]).total_seconds() <= SMN_MAX_AGE_MIN * 60]
+    rain = next((r for r in reversed(fresh) if _smn(r, "rre150z0", 0, 100) is not None), None)
+    if rain is None:
+        return None
+    end, sums = rain["_t"], {}
+    for r in rows:   # both files can carry the same interval: one value per timestamp
+        v = _smn(r, "rre150z0", 0, 100)
+        if v is not None and timedelta(0) <= end - r["_t"] < timedelta(hours=1):
+            sums[r["_t"]] = v
+    total = dez(sum(sums.values()))
+    return (f"Niederschlag in Möhlin (9,8 km östlich) bis {end.astimezone(TZ):%H:%M}: letzte 10 min {dez(sums[end])} mm"
+            + (f", letzte 60 min {total} mm" if len(sums) == 6 else
+               f", letzte 60 min mindestens {total} mm ({len(sums)} von 6 Zehnminutenwerten vorhanden)"))
+
+
+def platz_qnh_text(qfe, moe) -> str:
+    """QNH part of the airfield block. qfe: absolute pressure at the airfield or None; moe: moe_qnh() or None. Within
+    QNH_CHECK_HPA of Möhlin the QNH from the airfield pressure counts, otherwise Möhlin's; the tendency is Möhlin's."""
+    trend = (f", Tendenz in Möhlin {moe[1]:+.1f} hPa in 3 h".replace(".", ",") if moe and moe[1] is not None else "")
+    if qfe is None:
+        if moe is None:
+            return "QNH: kein Messwert"
+        return f"QNH {dez(moe[0])} hPa (Möhlin; die Platzstation meldet keinen Druck)" + trend
+    q = qnh_from_qfe(qfe)
+    if moe is None:
+        return f"QNH {dez(q)} hPa (aus dem Platzdruck, ohne Vergleichswert)"
+    if abs(q - moe[0]) <= QNH_CHECK_HPA:
+        return f"QNH {dez(q)} hPa (aus dem Platzdruck, geprüft gegen Möhlin)" + trend
+    return f"QNH {dez(moe[0])} hPa (Möhlin; der Platzdruck weicht {dez(abs(q - moe[0]))} hPa ab)" + trend
+
+
+def _platz_wind(r: dict) -> str:
+    """One report of the window: «20:23 070°/6 kt», «20:18 unter 1 kt», «20:13 5 kt ohne Richtung» (local time)."""
+    when = f"{r['t'].astimezone(TZ):%H:%M}"
+    if r["wind_kt"] < 1:
+        return f"{when} unter 1 kt"
+    if r["dir_deg"] is None:
+        return f"{when} {_half_up(r['wind_kt'])} kt ohne Richtung"
+    return f"{when} {_deg(r['dir_deg'])}/{_half_up(r['wind_kt'])} kt"
+
+
+def platz_piste_text(window: list) -> str:
+    """Binding runway wind line from the reports of the window (computed here, the model must not compute it again).
+    The runway with headwind of at least 1 kt in every report gets the smallest headwind (rounded down) and the largest
+    crosswind with its side; the highest gust of the window gives the crosswind from the least favourable direction of the
+    window. A report under 1 kt counts as calm (no headwind); a sign change means no runway with headwind throughout."""
+    head = f"{RWY_TEXT}, vom Programm aus den Meldungen am Platz gerechnet (verbindlich)"
+    n = len(window)
+    one = "Einzelwert, " if n == 1 else ""
+    if all(r["wind_kt"] < 1 for r in window):
+        return f"{head}: {one}Wind unter 1 kt, keine Komponenten."
+    if any(r["wind_kt"] >= 1 and r["dir_deg"] is None for r in window):
+        return f"{head}: {one}Windrichtung nicht gemessen, keine Komponenten."
+    (rwy_a, hdg_a), (rwy_b, hdg_b) = RUNWAYS
+    windy = [r for r in window if r["wind_kt"] >= 1]
+    along = [wind_components(r["dir_deg"], r["wind_kt"], hdg_a)[0] if r["wind_kt"] >= 1 else 0.0 for r in window]
+    cross = max(abs(wind_components(r["dir_deg"], r["wind_kt"], hdg_a)[1]) for r in windy)
+    if all(h >= 1 for h in along) or all(h <= -1 for h in along):
+        rwy, hdg = (rwy_a, hdg_a) if along[0] > 0 else (rwy_b, hdg_b)
+        comps = [wind_components(r["dir_deg"], r["wind_kt"], hdg) for r in window]
+        hmin = int(math.floor(min(h for h, _ in comps) + 1e-9))
+        big = max(comps, key=lambda c: abs(c[1]))[1]
+        y = _half_up(abs(big))
+        side = "von rechts" if big > 0 else "von links"
+        if n == 1:
+            txt = (f"{head}: Einzelwert, Gegenwind {hmin} kt auf Piste {rwy}, "
+                   + (f"Seitenwind {y} kt {side}" if y else "kein Seitenwind"))
+        else:
+            txt = (f"{head}: Gegenwind mindestens {hmin} kt auf Piste {rwy} (kleinster von {n} Werten), "
+                   + (f"Seitenwind bis {y} kt {side} (grösster Wert)" if y else "kein Seitenwind"))
+        gusts = [r["gust_kt"] for r in window if r["gust_kt"] is not None]
+        if gusts:
+            g = max(gusts)
+            z = _half_up(g * max(abs(math.sin(math.radians(r["dir_deg"] - hdg))) for r in window))
+            if z > y:
+                txt += f", mit der höchsten Böe ({_half_up(g)} kt) Seitenwind bis {z} kt"
+        return txt + "."
+    y = _half_up(cross)
+    if any(h >= 1 for h in along) and any(h <= -1 for h in along):
+        return f"{head}: Wind unstet, keine Piste mit durchgehendem Gegenwind; Seitenwind bis {y} kt."
+    if n == 1:
+        return f"{head}: Einzelwert, kein Gegenwind von mindestens 1 kt; Seitenwind {y} kt."
+    return f"{head}: keine Piste mit durchgehendem Gegenwind von mindestens 1 kt; Seitenwind bis {y} kt."
+
+
+def platz_text(raw, rows, now: datetime) -> str:
+    """Block of the weather station at the airfield for the model plus the binding runway wind line (like smn_text). raw:
+    content of data/station.json; rows: MeteoSchweiz rows {"MOE": ..., "BAS": ...} or None (rain and the QNH check of
+    Möhlin then missing). Raises ValueError with a short fixed reason without a usable report (station_block() then
+    takes Möhlin)."""
+    reports, problem = platz_reports(raw, now)
+    trouble = f", Abruf gestört ({problem})" if problem else ""
+    if not reports:
+        raise ValueError("keine Meldung" + trouble)
+    new = reports[0]
+    if (now - new["t"]).total_seconds() > PLATZ_FRESH_MIN * 60:
+        raise ValueError(f"jüngste Meldung vor {minutes_since(new['t'], now)} min (älter als {PLATZ_FRESH_MIN} min)"
+                         + trouble)
+    if new["temp_c"] is None:
+        raise ValueError("jüngste Meldung ohne Temperatur" + trouble)
+    window = platz_window(reports)
+    moe = (rows or {}).get("MOE") or []
+    parts = ["Meldungen der letzten 10 min: " + ", ".join(_platz_wind(r) for r in window)]
+    if new["dir10_deg"] is not None:
+        parts.append(f"Richtung im 10-min-Mittel {_deg(new['dir10_deg'])}")
+    gusts = [r["gust_kt"] for r in window if r["gust_kt"] is not None]
+    if gusts:
+        parts.append(f"höchste Böe {_half_up(max(gusts))} kt")
+    parts.append(f"Temperatur {dez(new['temp_c'])} °C")
+    if new["dew_c"] is not None:
+        parts.append(f"Taupunkt {dez(new['dew_c'])} °C (Spreizung {dez(max(0.0, new['temp_c'] - new['dew_c']))} K)")
+    if new["hum_pct"] is not None:
+        parts.append(f"Feuchte {new['hum_pct']:.0f} %")
+    parts.append(platz_qnh_text(new["qfe_hpa"], moe_qnh(moe, now)))
+    parts.append(moe_rain_text(moe, now) or "Niederschlag: kein aktueller Wert aus Möhlin (DWD-Station Rheinfelden nehmen)")
+    return (f"{PLATZ_LABEL}, jüngste Meldung {new['t'].astimezone(TZ):%H:%M} Lokalzeit (vor "
+            f"{max(0, minutes_since(new['t'], now))} min); " + "; ".join(parts) + ".\n" + platz_piste_text(window))
+
+
+def station_block(session, now: datetime, errors: list):
+    """(text, source) of the station block: the weather station at the airfield (data/station.json, written by the
+    station step of the same run), else Möhlin, else Basel/Binningen, else none ("platz" / "moe" / "bas" / None for
+    inputs.station). MeteoSchweiz is fetched in any case (rain and the QNH check of the airfield block). Never raises;
+    every reason goes to errors (inputs.fehler)."""
+    rows = None
+    try:
+        rows = fetch_smn(session)
+    except Exception as e:  # noqa: BLE001
+        print(f"MeteoSchweiz: {type(e).__name__}: {e}", file=sys.stderr)
+        errors.append(clip(f"MeteoSchweiz: {type(e).__name__}: {e}", 160))
+    try:
+        return platz_text(load_station(), rows, now), "platz"
+    except Exception as e:  # noqa: BLE001
+        print(f"Platzstation: {type(e).__name__}: {e}", file=sys.stderr)
+        errors.append(clip(f"Platzstation: {type(e).__name__}: {e}", 160))
+    if rows is None:
+        return STATION_NONE, None
+    return smn_choice(rows, now, errors)
 
 
 # ── DWD-Station Rheinfelden (04175): Temperatur, Taupunkt, Feuchte, Niederschlag ──
@@ -2365,8 +2639,9 @@ def run_briefing(client, anthropic, record: dict, now: datetime) -> bool:
             input_errors.append(clip(f"{label}: {type(e).__name__}: {e}", 160))
             return default
 
-    # Möhlin (fallback Basel/Binningen) with the runway wind line; DWD Rheinfelden; METAR/TAF (LFSB also from the file)
-    station_txt, station_src = station_inputs(session, now, input_errors)
+    # Weather station at the airfield (data/station.json of the station step in this run), fallback Möhlin, then
+    # Basel/Binningen, each with the runway wind line; DWD Rheinfelden; METAR/TAF (LFSB also from the file)
+    station_txt, station_src = station_block(session, now, input_errors)
     dwd_txt = attempt("DWD Rheinfelden", dwd_block, session, now, input_errors)
     metars = attempt("METAR", fetch_metar, session)
     tafs = attempt("TAF", fetch_taf, session)

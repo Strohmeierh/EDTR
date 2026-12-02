@@ -26,7 +26,7 @@ function cut(src, from, to) {
   if (b < 0) throw new Error('Endanker in index.html fehlt: ' + to);
   return src.slice(a, b);
 }
-const KI = cut(SRC, '    function escHtml(s) {', '    /* ── Messwerte: MeteoSchweiz Möhlin') +
+const KI = cut(SRC, '    function escHtml(s) {', '    /* ── Messwerte: Wetterstation am Platz') +
   cut(SRC, '    function calcSunTimes(lat, lon) {', '    /* ── METAR und TAF Basel-Mulhouse (LFSB)');
 const NB = ' ';
 const MIN = 60000;
