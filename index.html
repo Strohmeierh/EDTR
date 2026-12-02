@@ -1030,28 +1030,30 @@
 
   <main>
     <!-- Kameras: data-src ist zugleich der Schlüssel in data/cam-status.json (scripts/update_cam_status.py liest die
-         wsrv.nl-Adressen per Regex aus dieser Datei). data-crop (Ausschnitt eines Panoramas) nie in data-src schreiben. -->
+         wsrv.nl-Adressen per Regex aus dieser Datei). data-crop (Ausschnitt nur für das Kartenbild; die Grossansicht lädt
+         data-src, also das ganze Bild) nie in data-src schreiben. -->
     <h2 class="section-title">EDTR – Flugplatz</h2>
     <div class="cam-grid">
 
-      <!-- Blickrichtung beider Platzkameras noch offen (bei Tageslicht bestimmen); die Uhr im Bild geht 1 h vor -->
+      <!-- Blickrichtungen bei Tageslicht bestimmt (02.12.2026); die Uhr im Bild geht 1 h vor. Windsack-Kamera: Die Karte
+           zeigt mit data-crop den oberen Bildteil (Horizont und Sack des Windsacks), Grossansicht und KI-Briefing das ganze Bild -->
       <div class="cam-card">
         <div class="cam-header">
-          <a href="https://www.lsg-suedwest.de/index.php/webcam" target="_blank" rel="noopener">EDTR – Kamera 1</a>
+          <a href="https://www.lsg-suedwest.de/index.php/webcam" target="_blank" rel="noopener">EDTR – Windsack, Blick nach Süden</a>
           <span class="status-dot"></span>
         </div>
         <div class="media-container">
-          <img class="live-cam" data-src="https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Flugplatz Herten-Rheinfelden, Kamera 1">
+          <img class="live-cam" data-src="https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg" data-crop="cx=0&amp;cy=0&amp;cw=1280&amp;ch=720&amp;precrop" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Flugplatz Herten-Rheinfelden, Blick nach Süden über das Westende der Piste, rechts der Windsack">
         </div>
       </div>
 
       <div class="cam-card">
         <div class="cam-header">
-          <a href="https://www.lsg-suedwest.de/index.php/webcam" target="_blank" rel="noopener">EDTR – Kamera 2</a>
+          <a href="https://www.lsg-suedwest.de/index.php/webcam" target="_blank" rel="noopener">EDTR – Blick nach Osten zur Piste</a>
           <span class="status-dot"></span>
         </div>
         <div class="media-container">
-          <img class="live-cam" data-src="https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Flugplatz Herten-Rheinfelden, Kamera 2">
+          <img class="live-cam" data-src="https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Flugplatz Herten-Rheinfelden, Blick nach Osten über Pavillon und Piste ins Hochrheintal">
         </div>
       </div>
 
@@ -1066,7 +1068,7 @@
           <span class="status-dot"></span>
         </div>
         <div class="media-container">
-          <img class="live-cam" data-src="https://wsrv.nl/?url=www.mahrer.ch/cam/Warmbach.jpg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Rheinfelden, Blick über den Rhein auf Warmbach und den Dinkelberg">
+          <img class="live-cam" data-src="https://wsrv.nl/?url=www.mahrer.ch/cam/Warmbach.jpg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Rheinfelden-Warmbach, Blick nach Westen auf die Kirche St. Gallus, dahinter der Dinkelberg">
         </div>
       </div>
 
@@ -1086,7 +1088,7 @@
           <span class="status-dot"></span>
         </div>
         <div class="media-container">
-          <img class="live-cam" data-src="https://wsrv.nl/?url=bussimmobilien.roundshot.com/cams/943/medium" data-crop="cx=0&amp;cy=0&amp;cw=800&amp;ch=450&amp;precrop" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Pratteln, Blick nach Norden zum Dinkelberg">
+          <img class="live-cam" data-src="https://wsrv.nl/?url=bussimmobilien.roundshot.com/cams/943/medium" data-crop="cx=0&amp;cy=0&amp;cw=800&amp;ch=450&amp;precrop" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360" alt="Pratteln, Blick nach Nordosten über Schweizerhalle zum Dinkelberg und Richtung Herten">
         </div>
       </div>
 
@@ -1544,7 +1546,8 @@
         img.classList.add('loaded');
         container.classList.add('loaded');
       };
-      // data-crop: Ausschnitt eines Panoramas (nur Anzeige; der Status-Schlüssel bleibt statusKey(img))
+      // data-crop: Ausschnitt nur fürs Kartenbild (Panoramen, oberer Teil der Windsack-Kamera); der Status-Schlüssel bleibt
+      // statusKey(img), die Grossansicht lädt data-src ohne Ausschnitt
       fresh.src = bust(displayUrl(base + (img.dataset.crop ? '&' + img.dataset.crop : '')), ts);
 
       applyStatusToCam(img);

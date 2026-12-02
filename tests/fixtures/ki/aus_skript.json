@@ -131,8 +131,8 @@
   },
   "inputs": {
     "kameras": [
-      "EDTR – Kamera 1",
-      "EDTR – Kamera 2",
+      "EDTR – Windsack, Blick nach Süden",
+      "EDTR – Blick nach Osten zur Piste",
       "Rheinfelden – Alte Rheinbrücke",
       "Basel Bäumlihof – Dinkelberg",
       "Endenburg – Wiesental/Dinkelberg",
@@ -217,7 +217,7 @@
   },
   "kameras": [
     {
-      "titel": "EDTR – Kamera 1",
+      "titel": "EDTR – Windsack, Blick nach Süden",
       "key": "https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg",
       "bildalter_min": 3,
       "satz": "Nachtbild, keine Information.",
@@ -225,7 +225,7 @@
       "problem": "nacht"
     },
     {
-      "titel": "EDTR – Kamera 2",
+      "titel": "EDTR – Blick nach Osten zur Piste",
       "key": "https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg",
       "bildalter_min": 3,
       "satz": "Nachtbild, keine Information.",

@@ -24,8 +24,8 @@
     ]
   },
   "kameras": [
-    {"titel": "EDTR – Kamera 1", "satz": "Nachtbild, keine Information.", "tags": [], "problem": "nacht"},
-    {"titel": "EDTR – Kamera 2", "satz": "Nachtbild, keine Information.", "tags": [], "problem": "nacht"},
+    {"titel": "EDTR – Windsack, Blick nach Süden", "satz": "Nachtbild, keine Information.", "tags": [], "problem": "nacht"},
+    {"titel": "EDTR – Blick nach Osten zur Piste", "satz": "Nachtbild, keine Information.", "tags": [], "problem": "nacht"},
     {"titel": "Rheinfelden – Alte Rheinbrücke", "satz": "Beleuchtete Brücke klar, kein Nebel auf Höhe des Rheins.", "tags": ["bedeckt"], "problem": "keins"},
     {"titel": "Basel Bäumlihof – Dinkelberg", "satz": "Dinkelberg unter tiefer Decke.", "tags": ["bedeckt", "tiefe_wolken", "thermik"], "problem": "keins"},
     {"titel": "Endenburg – Wiesental/Dinkelberg", "satz": "Wiesental frei, Hochnebel über dem Rhein.", "tags": ["hochnebel"], "problem": "keins"},
@@ -40,6 +40,6 @@
     {"titel": "Klippeneck – Panorama", "satz": "In Wolke, Albvorland nicht sichtbar.", "tags": ["in_wolke"], "problem": "keins"},
     {"titel": "Raichberg", "satz": "Albtrauf verhüllt.", "tags": ["in_wolke"], "problem": "keins"},
     {"titel": "Gersbach", "satz": "Nicht gezeigt, fällt weg.", "tags": [], "problem": "keins"},
-    {"titel": "EDTR – Kamera 1", "satz": "Doppelt, fällt weg.", "tags": [], "problem": "keins"}
+    {"titel": "EDTR – Windsack, Blick nach Süden", "satz": "Doppelt, fällt weg.", "tags": [], "problem": "keins"}
   ]
 }

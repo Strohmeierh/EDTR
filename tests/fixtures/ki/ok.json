@@ -146,8 +146,8 @@
   },
   "inputs": {
     "kameras": [
-      "EDTR – Kamera 1",
-      "EDTR – Kamera 2",
+      "EDTR – Windsack, Blick nach Süden",
+      "EDTR – Blick nach Osten zur Piste",
       "Rheinfelden – Alte Rheinbrücke",
       "Basel Bäumlihof – Dinkelberg",
       "Flugplatz Schupfart LSZI",
@@ -222,7 +222,7 @@
   },
   "kameras": [
     {
-      "titel": "EDTR – Kamera 1",
+      "titel": "EDTR – Windsack, Blick nach Süden",
       "key": "https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg",
       "bildalter_min": 2,
       "satz": "Graspiste nass, Decke tief, Sicht mässig.",

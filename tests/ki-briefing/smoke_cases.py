@@ -24,7 +24,8 @@
 # DABS- und dipul-Gebiet; Open-Meteo-Speicher (CRC32); METAR/TAF mit Rückfall auf die Datei; DABS-Höhen in ft; Heuberg;
 # Lauf als Skript; 27 Mutationsproben an den sicherheits- und kostenrelevanten Stellen.
 # Stand 02.12.2026 (Platzstation und Schlüssel-Sperre; Nachprüfung: Sperre der Rückenwindpiste, Böe ohne durchgehenden
-# Gegenwind, strengere Schlüssel-Sperre, vorläufige Kameras). Erwartet: «ALLE OK (127)».
+# Gegenwind, strengere Schlüssel-Sperre; Kamerabeschreibungen bei Tageslicht kalibriert, kein Vermerk «vorläufig» mehr,
+# Platzkameras umbenannt). Erwartet: «ALLE OK (127)».
 import contextlib
 import importlib.util
 import io
@@ -409,17 +410,19 @@ def e2e_run(mod, answer, env=None):
     return r1, r2, claude, net
 
 
-EXPECTED_TITLES = ["EDTR – Kamera 1", "EDTR – Kamera 2", "Rheinfelden – Alte Rheinbrücke", "Pratteln – Blick zum Dinkelberg",
-                   "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg", "Flugplatz Schupfart LSZI",
-                   "Hütten EDSF – Start Piste 11", "Belchen", "Feldberg Seebuck", "Schauinsland (Bergstation)",
-                   "Badenweiler – Schwarzwald-Westrand", "Passwang", "Weissenstein", "Flughafen Grenchen LSZG",
-                   "Klippeneck – Panorama", "Raichberg"]
+EXPECTED_TITLES = ["EDTR – Windsack, Blick nach Süden", "EDTR – Blick nach Osten zur Piste", "Rheinfelden – Alte Rheinbrücke",
+                   "Pratteln – Blick zum Dinkelberg", "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg",
+                   "Flugplatz Schupfart LSZI", "Hütten EDSF – Start Piste 11", "Belchen", "Feldberg Seebuck",
+                   "Schauinsland (Bergstation)", "Badenweiler – Schwarzwald-Westrand", "Passwang", "Weissenstein",
+                   "Flughafen Grenchen LSZG", "Klippeneck – Panorama", "Raichberg"]
 EXPECTED_REGIONS = ["platz", "platz", "hochrhein", "hochrhein", "hochrhein", "hochrhein", "hochrhein", "suedschwarzwald",
                     "suedschwarzwald", "suedschwarzwald", "suedschwarzwald", "suedschwarzwald", "jura_mittelland",
                     "jura_mittelland", "jura_mittelland", "baar_alb", "baar_alb"]
-NEW_CAMS = {"EDTR – Kamera 1", "EDTR – Kamera 2", "Rheinfelden – Alte Rheinbrücke", "Pratteln – Blick zum Dinkelberg",
-            "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg", "Badenweiler – Schwarzwald-Westrand",
-            "Flughafen Grenchen LSZG"}
+# die acht neuen Kameras, am 02.12.2026 bei Tageslicht kalibriert (Texte wörtlich wie tests/fixtures/ki/kamera-texte.json,
+# das prüft tests/ki-job.test.js am Quelltext)
+NEW_CAMS = {"EDTR – Windsack, Blick nach Süden", "EDTR – Blick nach Osten zur Piste", "Rheinfelden – Alte Rheinbrücke",
+            "Pratteln – Blick zum Dinkelberg", "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg",
+            "Badenweiler – Schwarzwald-Westrand", "Flughafen Grenchen LSZG"}
 # Block der Platzstation im Lauf um 20:25 (st_e2e): Meldungen 20:23 070°/6, 20:18 055°/5, 20:13 080°/7 kt (die ältere
 # 200°/3 kt liegt 15 min 10 s vor der jüngsten, ausserhalb des 12-min-Fensters). Handrechnung der Windzeile auf 062°:
 # Gegenwind 6·cos 8° = 5,94, 5·cos 7° = 4,96, 7·cos 18° = 6,66 -> mindestens 4 kt (abgerundet); Seitenwind 0,84 rechts,
@@ -462,22 +465,27 @@ def fall_konstanten(M):
     check("17 Kameras in fester Reihenfolge mit den vorgegebenen Regionen",
           M.CAM_TITLES == EXPECTED_TITLES and [c["region"] for c in M.CAMS] == EXPECTED_REGIONS and M.REGIONS == [
               "platz", "hochrhein", "suedschwarzwald", "jura_mittelland", "baar_alb"], M.CAM_TITLES)
-    vor = [c["title"] for c in M.CAMS if c.get("vorlaeufig")]
-    check("vorläufige Beschreibungen (neue Kameras) tragen den Vermerk, die übernommenen nicht",
-          set(vor) == NEW_CAMS and all(c["desc"].endswith("\n" + M.VORLAEUFIG) == bool(c.get("vorlaeufig")) for c in M.CAMS)
-          and "nicht bei Tageslicht bestätigt" in M.VORLAEUFIG and "keine Richtungsangaben" in M.VORLAEUFIG, vor)
+    vermerk = [c["title"] for c in M.CAMS if "vorlaeufig" in c or "Vorläufige Beschreibung" in c["desc"]
+               or "nicht bei Tageslicht" in c["desc"]]
+    check("bei Tageslicht kalibriert: keine Kamera mehr mit dem Vermerk «vorläufig» (Feld, Beschreibung), keine Konstante "
+          "VORLAEUFIG, kein Prompt-Abschnitt dazu",
+          not vermerk and not hasattr(M, "VORLAEUFIG") and "Vorläufige Beschreibung" not in M.SYSTEM_BRIEFING
+          and "nicht bei Tageslicht" not in M.SYSTEM_BRIEFING, vermerk)
     descs = "\n".join(c["desc"] for c in M.CAMS)
-    check("Kamerabeschreibungen: Höhen in ft, keine Höhe in m, kein Wort zur Thermik",
-          not re.search(r"\d\s?m\s?(?:MSL|über|\))", descs) and "hermik" not in descs and " ft" in descs,
-          re.findall(r".{20}\d\s?m\s?(?:MSL|über|\)).{5}", descs))
-    taugt = {c["title"]: c["desc"].split("\nTaugt für: ", 1)[1].split("\n", 1)[0] for c in M.CAMS if c.get("vorlaeufig")}
-    hoehe = "Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung."
-    check("vorläufige Kameras: «Taugt für» ohne Höhe an einer Landmarke (Pratteln, Bäumlihof, Endenburg nur Nahbereich, Höhen "
-          "erst nach Bestätigung der Blickrichtung); Prompt «2.400 ft über Basel»",
-          all(taugt[t].endswith(hoehe) and "im Nahbereich" in taugt[t] for t in (
-              "Pratteln – Blick zum Dinkelberg", "Basel Bäumlihof – Dinkelberg", "Endenburg – Wiesental/Dinkelberg"))
-          and not any(re.search(r"Kuppen|~\d+ ft|Dinkelberg|Richtung EDTR", v) for v in taugt.values())
-          and "Eine Schicht 2.400 ft über Basel liegt rund 2.350 ft über dem Platz." in M.SYSTEM_BRIEFING, taugt)
+    alt = "\n".join(c["desc"] for c in M.CAMS if c["title"] not in NEW_CAMS)
+    check("Kamerabeschreibungen: Höhen in ft, keine Höhe in m MSL (die aus EDSF ganz ohne «m über» und «m)»; die kalibrierten "
+          "mit Strecken in m und «4 m über Grund»), kein Wort zur Thermik",
+          not re.search(r"\d\s?m\s?(?:A?MSL|ü\.\s?M\.)", descs) and not re.search(r"\d\s?m\s?(?:MSL|über|\))", alt)
+          and "hermik" not in descs and " ft" in descs,
+          re.findall(r".{20}\d\s?m\s?(?:MSL|über|\)).{5}", alt))
+    form = [c["title"] for c in M.CAMS
+            if [l[:9] for l in c["desc"].split("\n")[-2:]] != ["Taugt für", "Eigenheit"]
+            or sum(l.startswith("Taugt für") for l in c["desc"].split("\n")) != 1
+            or sum(l.startswith("Eigenheiten: ") for l in c["desc"].split("\n")) != 1
+            or (c["title"] in NEW_CAMS and "\nTaugt für: " not in c["desc"])]
+    check("jede Beschreibung endet mit je einer Zeile «Taugt für» und «Eigenheiten: » (die acht kalibrierten mit «Taugt für: »); "
+          "Prompt «2.400 ft über Basel»",
+          not form and "Eine Schicht 2.400 ft über Basel liegt rund 2.350 ft über dem Platz." in M.SYSTEM_BRIEFING, form)
     schema = json.dumps(M.BRIEFING_SCHEMA, ensure_ascii=False)
     sky = M.BRIEFING_SCHEMA["properties"]["himmel"]["properties"]
     check("Schema: Himmel-Höhen als …_ft, keine Thermik, Briefing nur headline/text/lage",
@@ -501,14 +509,16 @@ def fall_konstanten(M):
     check("Schema: jedes Objekt mit additionalProperties false (structured outputs)", not bad, bad)
     p = M.SYSTEM_BRIEFING
     want = ["925 ft MSL", "Motorflugpiloten der LSG Südwest", "Möhlin", "Piste 06/24", "TAF Basel-Mulhouse",
-            "«Vorläufige Beschreibung»", "Schreibe nie eine Höhe in Metern", '"schlecht" heisst nicht fliegbar',
+            "Schreibe nie eine Höhe in Metern", '"schlecht" heisst nicht fliegbar',
             "Sichtflug am Platz ist derzeit nicht möglich", "deutscher Schreibweise", "(ss statt ß)",
             "um 7:30 Uhr (frühestens 20 Minuten nach Sonnenaufgang), um 11 Uhr und um 14:30 Uhr",
             "Wetterstation der LSG Südwest am Platz mit Momentanwerten", "ist der Wind am Platz gemessen",
             "Nur wenn statt der Platzstation die Station Möhlin bei den Messwerten steht (Ersatz)",
             "Temperatur, Taupunkt und Spreizung am Platz nimmst du von der Wetterstation am Platz"]
-    check("Prompt: Motorflug EDTR, ft, Möhlin mit Windzeile, TAF Basel, vorläufige Kameras, ss, kein Wort zur Thermik",
-          "hermik" not in p and "§" not in p.replace("§ 17", "") and p.count("ß") == 1 and all(w in p for w in want),
+    check("Prompt: Motorflug EDTR, ft, Möhlin mit Windzeile, TAF Basel, kein Abschnitt zu vorläufigen Kameras, ss, kein Wort "
+          "zur Thermik",
+          "hermik" not in p and "§" not in p.replace("§ 17", "") and p.count("ß") == 1 and all(w in p for w in want)
+          and "Vermerk" not in p and "Tageslicht" not in p,
           [w for w in want if w not in p] + (["Thermik"] if "hermik" in p else []))
 
 
@@ -731,17 +741,25 @@ def fall_e2e(M):
             "Wind ~5.000 ft MSL", "Regenwahrscheinlichkeit der nächsten 3 Stunden (Open-Meteo): höchstens 0 %."]
     check("Kontext: DWD, METAR (4), TAF, dipul, DABS, Prognose in ft, Regenwahrscheinlichkeit",
           all(w in texts for w in want), [w for w in want if w not in texts])
-    check("Kontext: kein Wort zur Thermik, keine Höhe in m MSL; Vermerk «Vorläufige Beschreibung» bei den 6 gezeigten neuen Kameras",
-          "hermik" not in texts and not re.search(r"\d\s?m MSL", texts) and texts.count(M.VORLAEUFIG) == 6, texts.count(M.VORLAEUFIG))
+    shown = (rec.get("inputs") or {}).get("kameras") or []
+    kalib = [c for c in M.CAMS if c["title"] in NEW_CAMS and c["title"] in shown]
+    check("Kontext: kein Wort zur Thermik, keine Höhe in m MSL; die 6 gezeigten kalibrierten Kameras je einmal mit Titel, Region "
+          "und Beschreibung, ohne Vermerk «Vorläufige Beschreibung»",
+          "hermik" not in texts and not re.search(r"\d\s?m MSL", texts) and len(kalib) == 6
+          and all(texts.count("%s (Region: %s)\n%s\nBildalter: " % (c["title"], c["region"], c["desc"])) == 1 for c in kalib)
+          and "Vorläufige Beschreibung" not in texts and "nicht bei Tageslicht" not in texts, [c["title"] for c in kalib])
     gets = [c for c in net.calls if c[0] == "GET"]
     wsrv = [c[1] for c in gets if c[1].startswith("https://wsrv.nl/")]
     bust = "%3Fv%3D" + str(int(T_E2E.timestamp())) + "&"
-    check("Bilder: Cache-Buster in der Quelladresse, Ausschnitte (Schupfart wie EDSF, neue wie data-crop), Schauinsland über origin, "
-          "eingefrorenes Bild nicht abgerufen",
+    platz = [u for u in wsrv if u.startswith("https://wsrv.nl/?url=roussis.ch%2Fwebcam%2Fsnapshot")]
+    check("Bilder: Cache-Buster in der Quelladresse, Ausschnitte (Schupfart wie EDSF, neue wie data-crop), beide Platzkameras "
+          "als ganzes Bild (nie der Ausschnitt der Windsack-Karte), Schauinsland über origin, eingefrorenes Bild nicht abgerufen",
           len(wsrv) == 16 and all(bust in u for u in wsrv)
           and any("flugplatzschupfart" in u and "&cx=520&cy=0&cw=1380&ch=450&precrop&" in u for u in wsrv)
           and any("baeumlihof" in u and "&cx=500&cy=0&cw=800&ch=450&precrop&" in u for u in wsrv)
           and any("fliegen.roundshot.com" in u and "&cx=150&cy=0&cw=800&ch=450&precrop&" in u for u in wsrv)
+          and len(platz) == 2 and all(u.endswith("&w=1024&h=1024&fit=inside&output=jpg&q=80") for u in platz)
+          and not any("cw=1280" in u for u in wsrv)
           and any(u.startswith("https://wsrv.nl/?url=wtvpict.feratel.com%2Fpicture%2F35%2F3212.jpeg%3Fv%3D") for u in wsrv)
           and not any("bussimmobilien" in u for u in wsrv), wsrv[:3])
     check("alle Abrufe mit dem User-Agent EDTR", all(c[2] == M.UA for c in net.calls), [c for c in net.calls if c[2] != M.UA][:2])

@@ -6,6 +6,8 @@
 //   seine letzte Zeile. DABS_AREA/DABS_FILTER_TEXT und EDR_AREA/EDR_FILTER_TEXT (neues Gebiet) liegen zwischen den
 //   Blöcken und gehören zu keinem.
 // – Gebiete, Kameras (Titel, Bildquelle, Ausschnitt, Regionen), Aufzählungen und Datensatzfelder passen zur Seite.
+// – Kamerabeschreibungen (Stand 02.12.2026, Kalibrierung bei Tageslicht): kein Vermerk «vorläufig» mehr, je eine Zeile
+//   «Taugt für» und «Eigenheiten: »; die acht kalibrierten Texte wörtlich wie tests/fixtures/ki/kamera-texte.json.
 // – Datei: LF, UTF-8 ohne BOM, ohne Tabulator; beim Import (--check) nur die Standardbibliothek; keine Thermik ausser
 //   in den wörtlichen Blöcken; keine Höhe in m im Prompt.
 // Aufruf im Repo-Root: node --test
@@ -112,12 +114,27 @@ test('Gebiete laut Vorgabe: DABS Basel–Schaffhausen–Konstanz–…–Porrent
   }
 });
 
-// CAMS aus dem Quelltext: Titel, Region, wsrv, origin, vorlaeufig
+// CAMS aus dem Quelltext: Titel, Region, wsrv, origin
+const CAMS_BODY = /^CAMS = \[\n([\s\S]*?)\n\]\n/m.exec(PY)[1];
 function cams() {
-  const body = /^CAMS = \[\n([\s\S]*?)\n\]\n/m.exec(PY)[1];
-  return [...body.matchAll(/\{"title": "([^"]+)", "region": "([^"]+)", "wsrv": "([^"]+)",(\s*"vorlaeufig": True,)?(\s*"origin": "([^"]+)",)?/g)]
-    .map((m) => ({ title: m[1], region: m[2], wsrv: m[3], vorlaeufig: !!m[4], origin: m[6] || null }));
+  return [...CAMS_BODY.matchAll(/\{"title": "([^"]+)", "region": "([^"]+)", "wsrv": "([^"]+)",(\s*"origin": "([^"]+)",)?/g)]
+    .map((m) => ({ title: m[1], region: m[2], wsrv: m[3], origin: m[5] || null }));
 }
+// Beschreibung (desc) einer Kamera: Quelltext zwischen «"desc": """\» + Zeilenende und «"""}». Ohne Backslash im Text ist
+// das zugleich der Wert des Python-Strings.
+function desc(title) {
+  const start = '{"title": "' + title + '"', open = '"desc": """\\\n';
+  const a = CAMS_BODY.indexOf(start);
+  assert.ok(a >= 0 && CAMS_BODY.indexOf(start, a + 1) < 0, title + ': nicht genau einmal in CAMS');
+  const s = CAMS_BODY.indexOf(open, a), e = CAMS_BODY.indexOf('"""}', s), next = CAMS_BODY.indexOf('{"title": ', a + 1);
+  assert.ok(s > a && e > s && (next < 0 || e < next), title + ': Beschreibung nicht gefunden');
+  const text = CAMS_BODY.slice(s + open.length, e);
+  assert.ok(!text.includes('\\'), title + ': Backslash in der Beschreibung');
+  return text;
+}
+// die acht am 02.12.2026 bei Tageslicht kalibrierten Beschreibungen, per Skript aus der Vorgabe des Kalibrier-Agenten
+// erzeugt (Texte zwischen «<<<TEXT n» und «TEXT>>>», byteweise geprüft)
+const KALIB = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ki', 'kamera-texte.json'), 'utf8'));
 // Karten der Seite: Titel -> { src, crop, iframe }
 function cards() {
   const out = {};
@@ -133,12 +150,18 @@ function cards() {
 
 test('Kameras: 17 laut Vorgabe; jede als Karte mit data-src (Schauinsland: iframe, Standbild über origin); Ausschnitte; Regionen', () => {
   const C = cams(), K = cards();
-  assert.deepEqual(C.map((c) => c.title), ['EDTR – Kamera 1', 'EDTR – Kamera 2', 'Rheinfelden – Alte Rheinbrücke', 'Pratteln – Blick zum Dinkelberg',
-    'Basel Bäumlihof – Dinkelberg', 'Endenburg – Wiesental/Dinkelberg', 'Flugplatz Schupfart LSZI', 'Hütten EDSF – Start Piste 11', 'Belchen',
-    'Feldberg Seebuck', 'Schauinsland (Bergstation)', 'Badenweiler – Schwarzwald-Westrand', 'Passwang', 'Weissenstein', 'Flughafen Grenchen LSZG',
-    'Klippeneck – Panorama', 'Raichberg']);
+  assert.deepEqual(C.map((c) => c.title), ['EDTR – Windsack, Blick nach Süden', 'EDTR – Blick nach Osten zur Piste', 'Rheinfelden – Alte Rheinbrücke',
+    'Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Endenburg – Wiesental/Dinkelberg', 'Flugplatz Schupfart LSZI',
+    'Hütten EDSF – Start Piste 11', 'Belchen', 'Feldberg Seebuck', 'Schauinsland (Bergstation)', 'Badenweiler – Schwarzwald-Westrand', 'Passwang',
+    'Weissenstein', 'Flughafen Grenchen LSZG', 'Klippeneck – Panorama', 'Raichberg']);
   assert.deepEqual(Object.fromEntries(['platz', 'hochrhein', 'suedschwarzwald', 'jura_mittelland', 'baar_alb'].map((r) => [r, C.filter((c) => c.region === r).length])),
     { platz: 2, hochrhein: 5, suedschwarzwald: 5, jura_mittelland: 3, baar_alb: 2 });
+  // Ausschnitte: die drei auf dem Ausschnitt der Seite kalibrierten Panoramen bekommen genau diesen (data-crop); die aus
+  // EDSF übernommenen den breiteren Ausschnitt ihrer Beschreibung; die Windsack-Kamera zeigt auf der Seite nur den oberen
+  // Bildteil, die KI bekommt wie bei der zweiten Platzkamera das ganze Bild (darauf beziehen sich die Prozentangaben)
+  const WIE_SEITE = ['Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Flughafen Grenchen LSZG'];
+  const BREITER = ['Flugplatz Schupfart LSZI', 'Passwang', 'Weissenstein'];
+  const NUR_SEITE = ['EDTR – Windsack, Blick nach Süden'];
   for (const c of C) {
     const k = K[c.title];
     assert.ok(k, 'keine Karte «' + c.title + '» in index.html');
@@ -147,15 +170,17 @@ test('Kameras: 17 laut Vorgabe; jede als Karte mit data-src (Schauinsland: ifram
     } else {
       assert.ok(k.src && !k.iframe, c.title + ': data-src fehlt');
     }
-    // neue Panoramen: Ausschnitt der Seite (data-crop); übernommene: der breitere Ausschnitt ihrer Beschreibung aus EDSF
-    if (k.crop) {
-      if (c.vorlaeufig) assert.equal(c.wsrv, k.crop, c.title);
-      else assert.ok(/^cx=\d+&cy=0&cw=\d+&ch=450&precrop/.test(c.wsrv) && c.wsrv !== k.crop, c.title + ': ' + c.wsrv);
-    } else assert.ok(/^w=\d+&h=\d+&fit=inside$/.test(c.wsrv), c.title + ': ' + c.wsrv);
+    if (WIE_SEITE.includes(c.title)) assert.equal(c.wsrv, k.crop, c.title);
+    else if (BREITER.includes(c.title)) assert.ok(k.crop && /^cx=\d+&cy=0&cw=\d+&ch=450&precrop/.test(c.wsrv) && c.wsrv !== k.crop, c.title + ': ' + c.wsrv);
+    else {
+      assert.ok(/^w=\d+&h=\d+&fit=inside$/.test(c.wsrv), c.title + ': ' + c.wsrv);
+      assert.equal(!!k.crop, NUR_SEITE.includes(c.title), c.title + ': Ausschnitt auf der Seite');
+    }
   }
-  assert.deepEqual(C.filter((c) => c.vorlaeufig).map((c) => c.title), ['EDTR – Kamera 1', 'EDTR – Kamera 2', 'Rheinfelden – Alte Rheinbrücke',
-    'Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Endenburg – Wiesental/Dinkelberg', 'Badenweiler – Schwarzwald-Westrand',
-    'Flughafen Grenchen LSZG']);
+  assert.equal(K['EDTR – Windsack, Blick nach Süden'].crop, 'cx=0&cy=0&cw=1280&ch=720&precrop');
+  assert.deepEqual(C.filter((c) => c.region === 'platz').map((c) => [c.wsrv, K[c.title].src]), [
+    ['w=1024&h=1024&fit=inside', 'https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg'],
+    ['w=1024&h=1024&fit=inside', 'https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg']]);
   // so liest resolve_cams die Karten (Muster aus dem wörtlichen Block)
   assert.ok(PY.includes(`m_src = re.search(r'<img[^>]*\\sdata-src="(https://wsrv\\.nl/\\?url=[^"]+)"', chunk)`));
 });
@@ -210,15 +235,22 @@ test('Datei: LF, UTF-8 ohne BOM, kein Tabulator; Import nur Standardbibliothek (
   assert.ok(PY.includes('\nUA = "EDTR-Webcams-Dashboard/1.0 (+https://edtr.strowa.ch/)"\n') && PY.includes('\nMONTHLY_BUDGET_USD = 40.0 '));
 });
 
-test('keine Thermik ausser in den wörtlichen Blöcken und der Aufräumzeile; Prompt und Kamerabeschreibungen ohne Höhe in m', () => {
+test('keine Thermik ausser in den wörtlichen Blöcken und der Aufräumzeile; Prompt ohne Höhe in m, Kamerabeschreibungen ohne Höhe in m MSL', () => {
   let rest = PY;
   for (const [n, s, l] of BLOECKE) rest = rest.replace(block(PY, s, l, n).text, '');
   const hits = rest.split('\n').filter((line) => /hermik/.test(line));
   assert.deepEqual(hits, ['    record.pop("thermik", None)   # EDTR has no thermal forecast: never keep such a field from elsewhere']);
   const prompt = /^SYSTEM_BRIEFING = """([\s\S]*?)"""/m.exec(PY)[1];
   assert.ok(!/\d\s?m\s?(?:MSL|über)/.test(prompt) && prompt.includes('ft MSL') && !/hermik/.test(prompt));
-  const camsBody = /^CAMS = \[\n([\s\S]*?)\n\]\n/m.exec(PY)[1];
-  assert.ok(!/\d\s?m\s?(?:MSL|über|\))/.test(camsBody), (camsBody.match(/.{30}\d\s?m\s?(?:MSL|über|\)).{5}/) || [''])[0]);
+  // Höhen über Meer stehen in ft. Die neun aus EDSF übernommenen Beschreibungen kommen ganz ohne «m über» und «m)» aus;
+  // die acht kalibrierten (wörtlich laut Vorgabe, siehe unten) nennen Strecken in m («ihr Ostende (650 m)») und bei den
+  // Platzkameras die Höhe der Kamera «rund 4 m über Grund (~940 ft)»
+  const kalib = new Set(KALIB.texte.map((t) => t.titel));
+  for (const c of cams()) {
+    const d = desc(c.title);
+    assert.ok(!/\d\s?m\s?(?:A?MSL|ü\.\s?M\.)/.test(d), c.title);
+    if (!kalib.has(c.title)) assert.ok(!/\d\s?m\s?(?:MSL|über|\))/.test(d), c.title + ': ' + (d.match(/.{30}\d\s?m\s?(?:MSL|über|\)).{5}/) || [''])[0]);
+  }
 });
 
 // Wert einer Konstante auf Modulebene (ohne Kommentar); genau eine Zuweisung im ganzen Skript
@@ -252,21 +284,35 @@ test('Konstanten wie die EDSF-Vorlage bzw. die Vorgaben, Schlüssel-Sperre im Wo
   assert.ok(PY.indexOf('\ndef briefing_due(') < PY.indexOf(wrap) && PY.indexOf(wrap) < PY.indexOf('\ndef main('));
 });
 
-test('Prompt: vorläufige Kameras ohne Zuordnung zu Landmarken im «Taugt für», Höhen mit Tausenderpunkt (K4 der Prüfung vom 02.12.2026)', () => {
-  const camsBody = /^CAMS = \[\n([\s\S]*?)\n\]\n/m.exec(PY)[1];
-  const desc = (title) => {
-    const a = camsBody.indexOf('{"title": "' + title + '"');
-    assert.ok(a >= 0, title);
-    return camsBody.slice(a, camsBody.indexOf('"""}', a));
-  };
-  const taugt = (title) => /\nTaugt für: ([^\n]*)/.exec(desc(title))[1];
-  const NAH = 'Sicht, Bewölkung, Nebel und Hochnebel im Nahbereich';
-  const HOEHE = 'Höhenangaben (Wolkenbasis, Nebelobergrenze) erst nach Bestätigung der Blickrichtung.';
-  assert.equal(taugt('Pratteln – Blick zum Dinkelberg'), NAH + '; ' + HOEHE);
-  assert.equal(taugt('Basel Bäumlihof – Dinkelberg'), NAH + '; ' + HOEHE);
-  assert.equal(taugt('Endenburg – Wiesental/Dinkelberg'), NAH + ', Niederschlag; ' + HOEHE);
-  // keine vorläufige Kamera verlangt im «Taugt für» eine Höhe an einer Landmarke
-  cams().filter((c) => c.vorlaeufig).forEach((c) => assert.ok(!/Kuppen|~\d+ ft|Dinkelberg|Richtung EDTR/.test(taugt(c.title)), c.title));
+test('Kamerabeschreibungen: kein Vermerk «vorläufig» mehr; je eine Zeile «Taugt für» und als letzte «Eigenheiten: »; die acht bei Tageslicht kalibrierten wörtlich wie tests/fixtures/ki/kamera-texte.json', () => {
+  // seit der Kalibrierung vom 02.12.2026 trägt keine Kamera mehr den Vermerk «Blickrichtung nicht bei Tageslicht bestätigt»:
+  // weder Feld noch Konstante noch Prompt-Abschnitt
+  assert.ok(!/vorlaeufig|VORLAEUFIG|Vorläufige Beschreibung|nicht bei Tageslicht/.test(PY), 'Vermerk «vorläufig» im Skript');
+  const C = cams();
+  assert.equal(C.length, 17);
+  for (const c of C) {
+    const lines = desc(c.title).split('\n');
+    const taugt = lines.filter((l) => l.startsWith('Taugt für')), eig = lines.filter((l) => l.startsWith('Eigenheiten: '));
+    assert.ok(taugt.length === 1 && eig.length === 1, c.title + ': ' + taugt.length + '× «Taugt für», ' + eig.length + '× «Eigenheiten: »');
+    assert.ok(lines.length >= 3 && lines[lines.length - 2] === taugt[0] && lines[lines.length - 1] === eig[0], c.title + ': Reihenfolge');
+  }
+  // die acht kalibrierten Texte stehen Zeichen für Zeichen im Skript, mit «Taugt für: » (die neun aus EDSF schreiben teils
+  // «Taugt für …» ohne Doppelpunkt, so aus der Vorlage übernommen)
+  assert.deepEqual(KALIB.texte.map((t) => t.titel), ['EDTR – Windsack, Blick nach Süden', 'EDTR – Blick nach Osten zur Piste',
+    'Rheinfelden – Alte Rheinbrücke', 'Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Endenburg – Wiesental/Dinkelberg',
+    'Badenweiler – Schwarzwald-Westrand', 'Flughafen Grenchen LSZG']);
+  for (const { titel, text } of KALIB.texte) {
+    assert.equal(desc(titel), text, titel);
+    assert.ok(/\nTaugt für: [^\n]+\nEigenheiten: [^\n]+$/.test(text), titel);
+  }
+  // Korrekturen gegenüber den vorläufigen Texten: Endenburg 17 km N, Rheinfelden Schwenkkamera 3 km OSO, Badenweiler ohne Rheinebene
+  assert.ok(desc('Endenburg – Wiesental/Dinkelberg').includes(', 17 km N von EDTR.') && !PY.includes('13 km nördlich'));
+  assert.ok(desc('Rheinfelden – Alte Rheinbrücke').includes('schwenkbare Kamera') && desc('Rheinfelden – Alte Rheinbrücke').includes('3 km OSO von EDTR')
+    && !PY.includes('3,5 km östlich'));
+  assert.ok(desc('Badenweiler – Schwarzwald-Westrand').includes('Rheinebene, Blauen und Hochschwarzwald sind nicht im Bild.'));
+});
+
+test('Prompt: Höhen mit Tausenderpunkt (K4 der Prüfung vom 02.12.2026)', () => {
   const prompt = /^SYSTEM_BRIEFING = """([\s\S]*?)"""/m.exec(PY)[1];
   assert.ok(prompt.includes('Eine Schicht 2.400 ft über Basel liegt rund 2.350 ft über dem Platz.'));
   assert.ok(!/[^\d.,]\d{4,} ?ft/.test(prompt), 'Höhe ab 1.000 ft ohne Tausenderpunkt im Prompt');

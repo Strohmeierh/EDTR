@@ -168,7 +168,7 @@ test('ok: Headline, Statuskasten (Flugwetter + ED-R 132 A/B), Text, Himmel in ft
     '<div class="ai-row ai-done"><b>LSD12 · W0319/26</b> 08:00–10:30 LT · beendet · GND bis 9.850' + NB + 'ft MSL<br>D-AREA LSD12 SIHLTAL ACT.</div>' +
     '<div class="brf-src">3 von 9 Einträgen (1 beendet) · Nordschweiz, Jura, Mittelland bis Bern und Luzern, Zürich und Bodensee mit 10 km Marge, ' +
     'Untergrenze unter FL150, bis 30 min nach Sonnenuntergang · neue Versionen um 09:00, 13:00 und 16:00 LT · LT = Lokalzeit · ');
-  has(h, '<details class="ai-cams"><summary class="ai-sec">Kameras (3)</summary><div class="ai-row"><b>EDTR – Kamera 1</b> <span class="ai-muted">(Bild 2 min alt)</span>' +
+  has(h, '<details class="ai-cams"><summary class="ai-sec">Kameras (3)</summary><div class="ai-row"><b>EDTR – Windsack, Blick nach Süden</b> <span class="ai-muted">(Bild 2 min alt)</span>' +
     '<br>Graspiste nass, Decke tief, Sicht mässig. <span class="ai-muted">· nasse piste, tiefe wolken</span></div>');
   hasNot(h, 'Thermik');
   const b = button(OK, NOW_OK);

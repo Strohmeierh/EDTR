@@ -5,7 +5,8 @@
 // – Pistendiagramm 06/24 mit 062° rechtweisend, Seitenwind-Farben in kt
 // – METAR/TAF-Karte Basel-Mulhouse (LFSB): Altersstufen, Rückfall ohne dekodierte Felder, TAF-Umbruch, XSS
 // – Seite: verbotene Reste, genau ein echtes </body> ausserhalb des OGN-Blobs, ?v= gleich VERSION, GoatCounter,
-//   Kameras (eindeutige Titel, gültige data-src), Links-Menü, Kopfknopf «Briefing» sichtbar (seit Etappe 2)
+//   Kameras (eindeutige Titel, gültige data-src, Grossansicht ohne Ausschnitt), Links-Menü, Kopfknopf «Briefing» sichtbar
+//   (seit Etappe 2)
 // – Rauchtest: das Hauptskript läuft in einem nachgebauten DOM ohne Fehler; data/ai_status.json fehlt, ist leer ({})
 //   oder enthält ein Briefing: nie ein Fehler, der Knopf zeigt den passenden Zustand
 // Das KI-Fenster selbst (alle Zustände, XSS, Höhen in ft) prüft tests/ki-briefing.test.js.
@@ -424,8 +425,9 @@ test('Platzstation: Vertragsdatei des Jobs gelesen; platzWx prüft Schema und We
     JSON.stringify(Object.assign({}, ST, { problem: { code: 'boom', since_utc: '2026-12-01T22:00:00+00:00' } })),
     JSON.stringify(Object.assign({}, ST, { problem: 'http' }))].forEach((t) => assert.equal(W.platzWx(t, NOW_ST), null, t.slice(0, 60)));
   [null, undefined, 42].forEach((t) => assert.equal(W.platzWx(t, NOW_ST), null, String(t)));
-  // leer (so liegt die Startdatei im Repo): keine Meldung, kein Problem
-  const start = fs.readFileSync(path.join(ROOT, 'data', 'station.json'), 'utf8');
+  // leer (so lag die Startdatei im Repo, bevor der Job sie zum ersten Mal schrieb; Kopie als Fixture, weil der Job
+  // data/station.json laufend überschreibt): keine Meldung, kein Problem
+  const start = fs.readFileSync(path.join(__dirname, 'fixtures', 'seite', 'station_start.json'), 'utf8');
   assert.deepEqual(W.platzWx(start, NOW_ST), { samples: [], problem: false, ageMin: null });
   assert.ok(!start.includes('\r') && start.charCodeAt(0) === 0x7b, 'Startdatei mit LF, ohne BOM');
   // Problem des Abrufs: nur als Wahrheitswert übernommen
@@ -635,7 +637,7 @@ test('Rückfall auf Möhlin: Kopfzeile wörtlich wie bisher, darunter die Zeile 
   // die jüngste Meldung vom Vorabend: «gestern»; nie eine Meldung (Startdatei): ohne Klammer
   const gestern = Date.UTC(2026, 10, 30, 20, 55);
   assert.ok(fall(stationTxt(gestern, ST_LIST)).includes(NOTE('Platzstation ohne aktuelle Meldung (letzte: gestern 21:55 Uhr) – Ersatz Möhlin. Der Abruf läuft von 05:00 bis 22:00 Uhr.')));
-  const start = fs.readFileSync(path.join(ROOT, 'data', 'station.json'), 'utf8');
+  const start = fs.readFileSync(path.join(__dirname, 'fixtures', 'seite', 'station_start.json'), 'utf8');
   assert.ok(fall(start).includes(NOTE('Platzstation ohne aktuelle Meldung – Ersatz Möhlin. Der Abruf läuft von 05:00 bis 22:00 Uhr.')));
   // Problem des Abrufs, unlesbare Datei, Abruf gescheitert (''), jüngste Meldung ohne Temperatur: «nicht lesbar»
   const LESBAR = NOTE('Platzstation zurzeit nicht lesbar – Ersatz Möhlin.');
@@ -1077,6 +1079,34 @@ test('Kameras im Ablauf: Status über data-src, Ausschnitt (data-crop) nur in de
   assert.ok(!/data-status-key|Halle|halle/.test(CAM_BLOCK), 'keine Reste der Flugzeughalle');
 });
 
+test('Grossansicht (Lightbox): lädt data-src ohne Ausschnitt, also das ganze Bild – auch bei der Windsack-Kamera mit data-crop', () => {
+  const LB = cut('    /* ── Lightbox (Grossansicht mit Auto-Refresh)', '    // Lightbox nur auf Laptop/Desktop');
+  const KLICK = cut('    /* ── Kamera-Klick: Laptop → Lightbox, Mobil → Bild direkt', '    /* ── Panel-Zustand vom letzten Besuch');
+  const k = camCards().find((c) => c.title === 'EDTR – Windsack, Blick nach Süden');
+  assert.deepEqual([k.src, k.crop], ['https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg', 'cx=0&amp;cy=0&amp;cw=1280&amp;ch=720&amp;precrop']);
+  const attrs = { 'data-src': k.src, 'data-crop': k.crop.replace(/&amp;/g, '&') };
+  const handlers = [], images = [];
+  const el = () => ({ textContent: '', style: {}, classList: classes([]), addEventListener: () => {}, removeAttribute() { delete this.src; } });
+  const ids = { lightbox: el(), 'lightbox-img': el(), 'lightbox-title': el(), 'lightbox-age': el(), 'lightbox-orig': el() };
+  const a = { textContent: k.title, getAttribute: (n) => (n === 'href' ? k.href : null), addEventListener: (t, f) => handlers.push(f) };
+  const img = { style: {}, dataset: { crop: attrs['data-crop'] }, addEventListener: () => {},
+    getAttribute: (n) => (Object.prototype.hasOwnProperty.call(attrs, n) ? attrs[n] : null) };
+  const card = { querySelector: (s) => ({ '.cam-header a': a, 'img.live-cam': img, '.cam-timestamp': { textContent: 'vor 3 min' } }[s] || null) };
+  const document = { getElementById: (id) => ids[id] || null, querySelectorAll: (s) => (s === '.cam-card' ? [card] : []),
+    addEventListener: () => {}, body: { style: {} }, hidden: false };
+  class FakeImage { constructor() { images.push(this); } }
+  const env = { document, Image: FakeImage, setInterval: () => 1, clearInterval: () => {}, isMobile: () => false,
+    window: { open: () => assert.fail('Mobil-Zweig') }, bust: (u, ts) => u + (u.includes('?') ? '&' : '?') + 't=' + ts };
+  new Function(...Object.keys(env), LB + KLICK).call({}, ...Object.values(env));
+  assert.equal(handlers.length, 1);
+  handlers[0]({ preventDefault: () => {}, target: img });
+  assert.ok(ids.lightbox.classList.contains('open'));
+  assert.deepEqual([ids['lightbox-title'].textContent, ids['lightbox-age'].textContent, ids['lightbox-orig'].href],
+    ['EDTR – Windsack, Blick nach Süden', 'vor 3 min', 'https://www.lsg-suedwest.de/index.php/webcam']);
+  assert.equal(images.length, 1);
+  assert.ok(/^https:\/\/wsrv\.nl\/\?url=roussis\.ch\/webcam\/snapshot\.jpg&t=\d+$/.test(images[0].src), images[0].src);
+});
+
 /* ── Seite als Ganzes ── */
 // Der OGN-Blob (Fluganalyse) ist eine eigene HTML-Seite in einem Template-String und enthält ein zweites </body>
 const BLOB_A = SRC.indexOf('      return `<!DOCTYPE html>');
@@ -1205,7 +1235,7 @@ test('Kameras: 29 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, 
   assert.deepEqual(per, { 'EDTR – Flugplatz': 2, 'Umgebung': 9, 'Weitere Flugplätze': 7, 'Fluggebiete': 11 });
   const titles = cams.map((c) => c.title);
   assert.equal(new Set(titles).size, titles.length, 'Titel doppelt: ' + titles.join(', '));
-  assert.deepEqual(titles.slice(0, 2), ['EDTR – Kamera 1', 'EDTR – Kamera 2']);
+  assert.deepEqual(titles.slice(0, 2), ['EDTR – Windsack, Blick nach Süden', 'EDTR – Blick nach Osten zur Piste']);
   assert.deepEqual(cams.slice(0, 2).map((c) => c.src), ['https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg', 'https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg']);
   const umg = cams.filter((c) => c.sec === 'Umgebung').map((c) => c.title);
   assert.equal(umg.indexOf('Rickenbach – Hotzenwald'), umg.indexOf('Wehr') + 1, 'Rickenbach direkt nach Wehr');
@@ -1228,13 +1258,18 @@ test('Kameras: 29 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, 
     assert.ok(/^https:\/\/wsrv\.nl\/\?url=[^&\s"<>]+$/.test(c.src), c.title + ': ' + c.src);
     const inner = decodeURIComponent(c.src.slice('https://wsrv.nl/?url='.length));
     assert.ok(/^(https:\/\/)?[a-z0-9.-]+\.[a-z]{2,}\/\S+$/i.test(inner), c.title + ': ' + inner);
-    if (c.crop !== null) assert.ok(/^cx=\d+&amp;cy=0&amp;cw=800&amp;ch=450&amp;precrop$/.test(c.crop), c.title + ': ' + c.crop);
+    // Ausschnitt: Panoramen 800×450 aus dem oberen Rand; die Windsack-Kamera (1280×1024) zeigt auf der Karte den oberen
+    // Bildteil 1280×720 mit Horizont und Sack (Kalibrierung vom 02.12.2026)
+    if (c.crop !== null) {
+      assert.ok(/^cx=\d+&amp;cy=0&amp;cw=800&amp;ch=450&amp;precrop$/.test(c.crop) ||
+        (c.title === 'EDTR – Windsack, Blick nach Süden' && c.crop === 'cx=0&amp;cy=0&amp;cw=1280&amp;ch=720&amp;precrop'), c.title + ': ' + c.crop);
+    }
     assert.ok(c.alt && c.alt.length > 2, c.title + ': alt');
     assert.ok(c.html.includes('src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360"'), c.title);
     assert.ok(c.html.includes('<span class="status-dot"></span>'), c.title);
   });
-  assert.deepEqual(cams.filter((c) => c.crop).map((c) => c.title),
-    ['Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Flugplatz Schupfart LSZI', 'Flughafen Grenchen LSZG', 'Passwang', 'Weissenstein']);
+  assert.deepEqual(cams.filter((c) => c.crop).map((c) => c.title), ['EDTR – Windsack, Blick nach Süden',
+    'Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Flugplatz Schupfart LSZI', 'Flughafen Grenchen LSZG', 'Passwang', 'Weissenstein']);
   // Titel passen bei 320 px auf eine Zeile (Befund N3: «Basel Bäumlihof – Dinkelberg/Hochrheintal», 41 Zeichen, war
   // abgeschnitten; die längsten übrigen, «Badenweiler – Schwarzwald-Westrand» und «Wegenstetten – FlueCam (Tafeljura)»,
   // haben 34 Zeichen)
@@ -1258,11 +1293,13 @@ test('keine Reste: Thermik, Halle, gauge-data, EDSF, Hotzenwald, HST_01, LSZK, F
     /^\s*<a href="http:\/\/www\.lgh-platz\.de\/cam\/cam61\.jpg" target="_blank" rel="noopener">Hütten EDSF – Start Piste 11<\/a>$/,
     /^\s*<img class="live-cam" data-src="https:\/\/wsrv\.nl\/\?url=www\.lgh-platz\.de\/cam\/cam61\.jpg" [^>]*alt="Flugplatz Hütten, Start Piste 11">$/,
     /^\s*<a href="https:\/\/www\.ziis\.de\/cam\/current_WE\.jpg" target="_blank" rel="noopener">Rickenbach – Hotzenwald<\/a>$/,
-    /^\s*<img class="live-cam" data-src="https:\/\/wsrv\.nl\/\?url=www\.ziis\.de\/cam\/current_WE\.jpg" [^>]*alt="Rickenbach im Hotzenwald">$/
+    /^\s*<img class="live-cam" data-src="https:\/\/wsrv\.nl\/\?url=www\.ziis\.de\/cam\/current_WE\.jpg" [^>]*alt="Rickenbach im Hotzenwald">$/,
+    // «Schweizerhalle» ist der Industriestandort bei Pratteln, keine Halle der Vorlage
+    /^\s*<img class="live-cam" data-src="https:\/\/wsrv\.nl\/\?url=bussimmobilien\.roundshot\.com\/cams\/943\/medium" [^>]*alt="Pratteln, Blick nach Nordosten über Schweizerhalle zum Dinkelberg und Richtung Herten">$/
   ];
   const treffer = SRC.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => re.test(l));
   treffer.forEach(([n, l]) => assert.ok(erlaubt.some((r) => r.test(l)), 'Zeile ' + n + ': ' + l.trim()));
-  assert.equal(treffer.length, 4);
+  assert.equal(treffer.length, 5);
   // weitere Reste der Vorlagen
   ['Hütten-Hotzenwald', 'Wetterstation EDSF', 'cloudbasevalue', 'thermik-card', 'loadThermik', 'AI_TH_STUFE', 'aiMeter', 'AI_ELEV_M',
     'lock-overlay', 'Flugzeughalle', 'Europe/Zurich', 'Pfäffikon', 'LSMD', '47.633', '7.941', 'p11', 'p29', '@@'].forEach((x) => {
