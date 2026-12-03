@@ -2,24 +2,34 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 022030Z AUTO 26003KT 230V290 CAVOK 00/00 Q1031 TEMPO 4000 BR",
-  "obs_utc": "2026-12-02T20:30:00+00:00",
+  "rawOb": "METAR LFSB 030330Z AUTO 17003KT 4300 BR SCT002 OVC100 00/00 Q1033 TEMPO 0700 FG VV///",
+  "obs_utc": "2026-12-03T03:30:00+00:00",
   "source": "aviationweather.gov",
   "temp": 0,
   "dewp": 0,
-  "wdir": 260,
+  "wdir": 170,
   "wspd": 3,
-  "visib": "6+",
-  "altim": 1031,
-  "cover": "CAVOK",
-  "clouds": [],
-  "fltCat": "VFR"
+  "visib": 2.67,
+  "altim": 1033,
+  "wxString": "BR",
+  "cover": "OVC",
+  "clouds": [
+   {
+    "cover": "SCT",
+    "base": 200
+   },
+   {
+    "cover": "OVC",
+    "base": 10000
+   }
+  ],
+  "fltCat": "IFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 021700Z 0218/0318 VRB03KT CAVOK PROB40 TEMPO 0221/0308 4000 BR PROB30 TEMPO 0303/0306 0700 FG VV/// TEMPO 0316/0318 4000 BR",
-  "issue_utc": "2026-12-02T17:00:00+00:00",
-  "valid_from_utc": "2026-12-02T18:00:00+00:00",
-  "valid_to_utc": "2026-12-03T18:00:00+00:00",
+  "rawTAF": "TAF LFSB 022300Z 0300/0324 VRB03KT 6000 NSC TEMPO 0300/0308 4000 BR PROB30 TEMPO 0303/0306 0700 FG VV/// BECMG 0317/0319 4000 BR TEMPO 0319/0324 0400 FG VV///",
+  "issue_utc": "2026-12-02T23:00:00+00:00",
+  "valid_from_utc": "2026-12-03T00:00:00+00:00",
+  "valid_to_utc": "2026-12-04T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
