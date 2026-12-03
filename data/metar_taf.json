@@ -2,28 +2,32 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 030400Z AUTO 16003KT 4200 BR BKN002 OVC110 01/01 Q1033 TEMPO 0700 FG VV///",
-  "obs_utc": "2026-12-03T04:00:00+00:00",
+  "rawOb": "METAR LFSB 030430Z AUTO 19003KT 4400 BR FEW002 OVC100 OVC230 01/01 Q1033 TEMPO 0700 FG VV///",
+  "obs_utc": "2026-12-03T04:30:00+00:00",
   "source": "aviationweather.gov",
   "temp": 1,
   "dewp": 1,
-  "wdir": 160,
+  "wdir": 190,
   "wspd": 3,
-  "visib": 2.61,
+  "visib": 2.73,
   "altim": 1033,
   "wxString": "BR",
   "cover": "OVC",
   "clouds": [
    {
-    "cover": "BKN",
+    "cover": "FEW",
     "base": 200
    },
    {
     "cover": "OVC",
-    "base": 11000
+    "base": 10000
+   },
+   {
+    "cover": "OVC",
+    "base": 23000
    }
   ],
-  "fltCat": "LIFR"
+  "fltCat": "IFR"
  },
  "taf": {
   "rawTAF": "TAF LFSB 022300Z 0300/0324 VRB03KT 6000 NSC TEMPO 0300/0308 4000 BR PROB30 TEMPO 0303/0306 0700 FG VV/// BECMG 0317/0319 4000 BR TEMPO 0319/0324 0400 FG VV///",
