@@ -2,8 +2,8 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 041130Z AUTO 11009KT 9999 OVC013 03/00 Q1036 NOSIG",
-  "obs_utc": "2026-12-04T11:30:00+00:00",
+  "rawOb": "METAR LFSB 041200Z AUTO 11009KT 9999 OVC012 03/00 Q1036 NOSIG",
+  "obs_utc": "2026-12-04T12:00:00+00:00",
   "source": "aviationweather.gov",
   "temp": 3,
   "dewp": 0,
@@ -15,7 +15,7 @@
   "clouds": [
    {
     "cover": "OVC",
-    "base": 1300
+    "base": 1200
    }
   ],
   "fltCat": "MVFR"
