@@ -35,8 +35,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=https%3A%2F%2Fwww.colmar.aeroport.fr%2Fwp-content%2Fuploads%2F2025%2F07%2FImg_Cam.jpg": {
-    "hash": "712fd6c4b8dc3af1ca13dd50772ca33920b1037d",
-    "lastChange": 1796491452000,
+    "hash": "e2809e0799d7394000ca068c700a2aaa376587f6",
+    "lastChange": 1796491750000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=images-webcams.windy.com/38/1406140938/current/original/1406140938.jpg": {
@@ -50,13 +50,13 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg": {
-    "hash": "d44635a3f7face3f4a3e14bc6df91ba1afcb46de",
-    "lastChange": 1796491450000,
+    "hash": "fe26a3cb273371e30578ae3fdfcc08bade9cba40",
+    "lastChange": 1796491751000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg": {
-    "hash": "696df24f2ce045998316da23c422cc06503d6ced",
-    "lastChange": 1796491457000,
+    "hash": "ec2a2a80d0fa6e2402f3358de9b41f4b74b7e285",
+    "lastChange": 1796491758000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=sg-dittingen.ch/webcam/cam5/live_g.jpg": {
@@ -70,13 +70,13 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=webcam-gewerbepark.ftp-land-in-sicht.de/snap_c1.jpg": {
-    "hash": "70b1097eb6eed421231377a9aaeb2dd27e32599b",
-    "lastChange": 1796491490000,
+    "hash": "f4d66cd3ab763513733f58c586976331cefdd2b2",
+    "lastChange": 1796491806000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=webcam.endenburg.info/aktuell_image.php": {
-    "hash": "e4ed9580f0bd75ebf6c1cfa794133c7d427929fe",
-    "lastChange": 1796491463310,
+    "hash": "de1d1a4d06e29f3bb7341a1d52fdd3f55877c1ab",
+    "lastChange": 1796491765654,
     "source": "bot"
   },
   "https://wsrv.nl/?url=wtvpict.feratel.com/picture/35/3380.jpeg": {
@@ -90,8 +90,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.feldberger-hof.de/static/webcam/fh-webcam.jpg": {
-    "hash": "84be1f1e7d34cada21fddf1aa62d843b1919c97e",
-    "lastChange": 1796491214000,
+    "hash": "dce32b9110e6787b40cdeaf85ececabe82a8f19c",
+    "lastChange": 1796491816000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.freit-ag.ch/images/fluecam.jpg": {
@@ -100,8 +100,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.jacomet.ch/fotos/itingencam/itingencam.jpg": {
-    "hash": "8feeed772f28a05912d49ecacd2b4f93fa1bd4c8",
-    "lastChange": 1796491501000,
+    "hash": "fe769f4547c07d1fa6a6d415da91030fc7a722f1",
+    "lastChange": 1796491801000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.lgh-platz.de/cam/cam61.jpg": {
@@ -110,8 +110,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.mahrer.ch%2Fcam%2FAlte%2520Br%25C3%25BCcke.jpg": {
-    "hash": "901dd2931dcfc63194b03672883d173e2ccb0669",
-    "lastChange": 1796491393000,
+    "hash": "e82de68f34f59dce0ec07457bdd1d3dfe619a6c7",
+    "lastChange": 1796491626000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.mahrer.ch/cam/Warmbach.jpg": {
@@ -120,23 +120,23 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.officekomplett.com/wp-content/webcam/haus.jpg": {
-    "hash": "16304fa22055104da26a14a5484f3460fdee09de",
-    "lastChange": 1796491443000,
+    "hash": "19f266fa017d7eace4ed0061544c849f9881f19e",
+    "lastChange": 1796491803000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.schopfheim.de/webcam/gersbach/video.jpg": {
-    "hash": "744ea8f3f8b517aaf305845610fd460da9d288db",
-    "lastChange": 1796491512000,
+    "hash": "229df5487c04c2df4698dac266604686a550486f",
+    "lastChange": 1796491812000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.wetterstation-badenweiler.de/cam.jpg": {
-    "hash": "ae742a13ad7490a72d6f116c3c2c0b302ce9c690",
-    "lastChange": 1796491392000,
+    "hash": "31f62480543b4e4e06f866266225e263b3b00068",
+    "lastChange": 1796491742000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.ziis.de/cam/current_WE.jpg": {
-    "hash": "db5f88a0dc6770ab89a220f30ec2afd5827ba649",
-    "lastChange": 1796491204000,
+    "hash": "346667d49d8476a509b93f934207c7f4cea4fe31",
+    "lastChange": 1796491804000,
     "source": "origin"
   }
 }
