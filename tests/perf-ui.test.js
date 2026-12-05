@@ -429,7 +429,7 @@ function p2008Dev() {
 const DEV_START = '* Abweichung vom AFM S. MT5-7, 0 ft / 25 °C: über 15 m gedruckt 399 m (Druckfehler), gerechnet mit 401 m (Probe <en>: 1.316 ft).';
 const DEV_LANDING = '* Abweichung vom AFM S. MT5-14, 1.000 ft / 0 °C: Rollstrecke gedruckt 107 m (Druckfehler), gerechnet mit 170 m.';
 const DEV_600 = '* Abweichung vom AFM S. MT5-8, 0 ft / 0 °C: Rollstrecke gedruckt 515 m (Druckfehler), gerechnet mit 155 m (Probe <en>: 509 ft).';
-const DEV_READING = 'Das AFM hat 4 Druckfehler in den Tabellen; korrigierte Werte sind mit * markiert.';
+const DEV_READING = '4 Druckfehler in den AFM-Tabellen sind korrigiert und mit * markiert.';
 const devRow = (s) => '<tr class="perf-steps-dev"><td class="perf-steps-note" colspan="3">' + s + '</td></tr>';
 
 test('Abweichungen vom AFM (P2008-Kopie): Stern an der Zelle, Zeile direkt nach dem Ausschnitt, Lesehilfe, Quelle; Zahlen gleich', () => {
@@ -525,8 +525,41 @@ test('Abweichungen vom AFM: fehlerhafte Einträge fallen weg, kein Feld oder kei
   nolbl.afmDeviations = [Object.assign({}, good, { source: 'leer', originalFt: 1316 })];
   const d = details(parts(wxMoe(), { aircraft: nolbl, detailsOpen: true }).body);
   assert.ok(has(d, 'gerechnet mit 401 m. ') && !has(d, '1.316 ft') && !d.includes('Quelle:'), text(d));
-  assert.ok(has(d, 'Das AFM hat 1 Druckfehler in den Tabellen'), text(d));
+  assert.ok(text(d).trim().endsWith('1 Druckfehler in den AFM-Tabellen sind korrigiert und mit * markiert.'), text(d));
   [null, undefined, 'x', 5].forEach((ac) => assert.deepEqual(ui.afmDeviations(ac), []));
+});
+
+test('Abweichungen vom AFM: Seite mit Sonderzeichen maskiert; Druckhöhenachse in m ohne Stern und Zeile; CSS-Regeln vorhanden', () => {
+  const good = { phase: 'takeoff', massKg: 650, pressureAltitudeFt: 0, temperatureC: 25, output: 'overObstacle', printed: 399, used: 401, unit: 'm' };
+  // (a) page mit Sonderzeichen: in der Zeile maskiert
+  const ac = clone(P2008);
+  ac.afmDeviations = [Object.assign({ page: '5-16<b>&' }, good)];
+  const d = details(parts(wxMoe(), { aircraft: ac, detailsOpen: true }).body);
+  assert.ok(d.includes(devRow('* Abweichung vom AFM S. 5-16&lt;b&gt;&amp;, 0&nbsp;ft / 25&nbsp;°C: über 15&nbsp;m gedruckt 399&nbsp;m (Druckfehler), gerechnet mit 401&nbsp;m.')), d);
+  assert.ok(!d.includes('<b>'), 'roh');
+  // (b) Druckhöhenachse in m (Schema 3, E1): Zeile 0 m und Spalte 25 °C stünden im Ausschnitt, gehören aber nicht zu
+  // «Druckhöhe in ft» – kein Stern, keine Zeile; der Satz der Lesehilfe bleibt
+  const m = clone(P2008);
+  m.schema = 3;
+  const mAxis = (t) => { t.axes[0].unit = 'm'; t.axes[0].values = [0, 305, 610, 914, 1219, 1524, 1829, 2134, 2438, 2743, 3048]; };
+  mAxis(m.charts.takeoff.table);
+  m.charts.takeoff.lowerWeights.forEach((e) => mAxis(e.table));
+  mAxis(m.charts.landing.table);
+  m.afmDeviations = [Object.assign({ page: 'MT5-7' }, good)];
+  assert.deepEqual(core.validateAircraft(m), { ok: true, errors: [] });
+  const dm = details(parts(wxMoe(), { aircraft: m, detailsOpen: true }).body);
+  assert.ok(dm.includes('<th scope="row">0&nbsp;m</th>') && dm.includes('<td>231<span class="perf-afm-2">401</span></td>'), 'Zelle 0 m / 25 °C im Ausschnitt, ohne Stern');
+  assert.ok(!dm.includes('perf-afm-dev') && !dm.includes('perf-steps-dev'), 'kein Stern, keine Zeile');
+  assert.ok(text(dm).trim().endsWith('1 Druckfehler in den AFM-Tabellen sind korrigiert und mit * markiert.'), text(dm));
+  // dieselbe Abweichung mit Achse in ft: Stern und Zeile (Gegenprobe)
+  const ft = clone(P2008);
+  ft.afmDeviations = m.afmDeviations;
+  const dft = details(parts(wxMoe(), { aircraft: ft, detailsOpen: true }).body);
+  assert.ok(dft.includes('perf-afm-dev') && dft.includes('perf-steps-dev'), 'Gegenprobe');
+  // (c) CSS: Stern und Zeile in der Hinweisfarbe
+  const css = ui.CSS.split(/\n/);
+  assert.ok(css.includes('.perf-afm-dev { color: #fcd34d; }'), 'Regel .perf-afm-dev');
+  assert.ok(css.includes('.perf-steps tr.perf-steps-dev td.perf-steps-note { color: #fcd34d; }'), 'Regel .perf-steps-dev');
 });
 
 /* ── Gewicht ───────────────────────────────────────────────── */
@@ -1123,8 +1156,8 @@ test('boot: Gewichtsfeld beim P2008 – Höchstgewicht im Feld, Tippen rechnet n
 const C172_START = ' ‖ 10 °C | [15,0 °C] | 20 °C ‖ 0 ft: 283/481 | ~ | 304/516 ‖ [925 ft]: ~ | *318,9375/541,5125* | ~ ‖ 1.000 ft: 309/525 | ~ | 333/565';
 const C172_LANDING = ' ‖ 10 °C | [15,0 °C] | 20 °C ‖ 0 ft: 173/403 | ~ | 179/412 ‖ [925 ft]: ~ | *181,55/416,75* | ~ ‖ 1.000 ft: 179/412 | ~ | 185/423';
 const C172_DEV_START = '* Abweichung vom AFM S. 5-16, 0 ft / 20 °C: über 15 m gedruckt 348 m (Druckfehler), gerechnet mit 368 m (englisches Original: 1.205 ft).';
-const C172_DEV_LANDING = '* Abweichung vom AFM S. 5-23, 5.000 ft / 20 °C: Rollstrecke gedruckt 206 m (Druckfehler), gerechnet mit 215 m (englisches Original: 705 ft).';
-const C172_READING = 'Das AFM hat 4 Druckfehler in den Tabellen; korrigierte Werte sind mit * markiert.';
+const C172_DEV_LANDING = '* Abweichung vom AFM S. 5-23, 5.000 ft / 20 °C: Rollstrecke gedruckt 206 m (Druckfehler), gerechnet mit 216 m (englisches Original: 705 ft).';
+const C172_READING = '4 Druckfehler in den AFM-Tabellen sind korrigiert und mit * markiert.';
 const C172_QUELLE = 'Quelle: Handbuch der baugleichen D-EKSK (deutsche Ausgabe). Massgebend ist das Handbuch der D-ELSH.';
 
 test('C172S Anzeige (Fall F): Zahlen wie die Handrechnung, Auswahl, Unterzeile, Gewichtshinweis, Rechenweg mit Quelle und Graszuschlag, keine Faktorzeile', () => {
@@ -1171,7 +1204,7 @@ test('C172S Anzeige (Fall F): Zahlen wie die Handrechnung, Auswahl, Unterzeile, 
   ['Druckfehler', 'Quelle:', 'D-EKSK'].forEach((w) => assert.ok(!p.body.replace(details(p.body), '').includes(w) && !p.teaser.includes(w), w));
 });
 
-test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne; Landung auf 4.500 ft «215*»; kaputte Liste rechnet', () => {
+test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne; Landung auf 4.500 ft «216*»; kaputte Liste rechnet', () => {
   // 1.050 kg windstill (Fall D an 925 ft): Ausschnitt 999 kg mit der korrigierten Zelle 0 ft / 20 °C
   const d = details(parts(wxMoe({ windKt: 0.6 }), { aircraft: C172S, detailsOpen: true, massText: '1050' }).body);
   assert.deepEqual(devGrids(d).slice(0, 2), [
@@ -1187,7 +1220,7 @@ test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne
   // 1.158 kg windstill: weder Stern noch Zeile, aber der Satz
   const e = details(parts(wxMoe({ windKt: 0.6 }), { aircraft: C172S, detailsOpen: true }).body);
   assert.ok(!e.includes('perf-afm-dev') && !e.includes('perf-steps-dev') && text(e).includes(C172_READING), text(e));
-  // Landung auf einer Platzkopie in 4.500 ft, 20 °C: Zeilen 4.000 und 5.000 ft, Spalte 20 °C; 215 mit Stern, 206 (4.000 ft,
+  // Landung auf einer Platzkopie in 4.500 ft, 20 °C: Zeilen 4.000 und 5.000 ft, Spalte 20 °C; 216 mit Stern, 206 (4.000 ft,
   // so gedruckt und richtig) ohne
   const af = clone(AF);
   af.elevation.value = 4500;
@@ -1195,9 +1228,9 @@ test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne
   assert.equal(l.kind, 'result');
   const ld = details(l.body);
   const lg = devGrids(ld);
-  assert.equal(lg[lg.length - 1], ' ‖ [20 °C] ‖ 4.000 ft: ~206/456 ‖ [4.500 ft]: *210,5/467,5* ‖ 5.000 ft: ~215*/479');
-  assert.ok(ld.includes('<td class="perf-afm-in">215' + DEV_MARK + '<span class="perf-afm-2">479</span></td>'), ld);
-  assert.ok(text(ld).includes(C172_DEV_LANDING + ' interpoliert 210,5 m 467,5 m'), text(ld));
+  assert.equal(lg[lg.length - 1], ' ‖ [20 °C] ‖ 4.000 ft: ~206/456 ‖ [4.500 ft]: *211/467,5* ‖ 5.000 ft: ~216*/479');
+  assert.ok(ld.includes('<td class="perf-afm-in">216' + DEV_MARK + '<span class="perf-afm-2">479</span></td>'), ld);
+  assert.ok(text(ld).includes(C172_DEV_LANDING + ' interpoliert 211 m 467,5 m'), text(ld));
   assert.ok(!text(ld).includes(C172_DEV_START));
   // fehlerhafte afmDeviations: Karte rechnet wie ohne Abweichungen, keine Ausnahme
   [undefined, 'kaputt', { a: 1 }, [null, { phase: 'landing' }], C172S.afmDeviations.map((x) => Object.assign({}, x, { output: 'gesamt' }))].forEach((list, i) => {

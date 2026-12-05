@@ -24,16 +24,16 @@
       "publisher": "The Cessna Aircraft Company",
       "issue": "Original Issue 8 July 1998, eingelegt Revision 5 (19 July 2004); Figure 5-5 (S. 5-14 bis 5-16, July 8/98) und Figure 5-11 (S. 5-23/5-24, Revision 4), Werte in ft",
       "applicabilityDe": "Handbuch der N552SP (Serial No. 172S9404). Nur Beleg für die vier korrigierten Tabellenwerte (afmDeviations); gerechnet wird mit der deutschen Ausgabe in Metern.",
-      "caveatDe": "Die Tabellen der deutschen Ausgabe sind die des Originals mal 0,3048, auf ganze Meter aufgerundet."
+      "caveatDe": "Die Tabellen der deutschen Ausgabe sind die des Originals mal 0,305, auf ganze Meter aufgerundet."
     }
   },
   "afmDeviations": [
     { "phase": "takeoff", "massKg": 999, "pressureAltitudeFt": 0, "temperatureC": 20, "output": "overObstacle", "printed": 348, "used": 368, "unit": "m", "page": "5-16", "source": "pohEn", "originalFt": 1205 },
-    { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 5000, "temperatureC": 20, "output": "groundRoll", "printed": 206, "used": 215, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 705 },
+    { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 5000, "temperatureC": 20, "output": "groundRoll", "printed": 206, "used": 216, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 705 },
     { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 6000, "temperatureC": 20, "output": "groundRoll", "printed": 216, "used": 223, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 730 },
     { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 7000, "temperatureC": 20, "output": "groundRoll", "printed": 223, "used": 232, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 760 }
   ],
-  "afmDeviationsNoteDe": "Vier Tabellenwerte der deutschen Ausgabe sind offensichtlich verdruckt und zu kurz; gerechnet wird mit dem Wert des englischen Originals, in Meter umgerechnet und aufgerundet. Vier weitere Werte sind länger als im Original und bleiben wie gedruckt (Start 1158 kg: 5000 ft/0 °C Rollstrecke 434 m und 6000 ft/40 °C Rollstrecke 615 m; Landung: 4000 ft/30 °C und 5000 ft/20 °C Strecke über 15 m je 479 m).",
+  "afmDeviationsNoteDe": "Vier Tabellenwerte der deutschen Ausgabe sind offensichtlich verdruckt und zu kurz; gerechnet wird mit dem Wert des englischen Originals, wie in der deutschen Ausgabe mit 0,305 in Meter umgerechnet und aufgerundet. Vier weitere Werte sind länger als im Original und bleiben wie gedruckt (Start 1158 kg: 5000 ft/0 °C Rollstrecke 434 m und 6000 ft/40 °C Rollstrecke 615 m; Landung: 4000 ft/30 °C und 5000 ft/20 °C Strecke über 15 m je 479 m).",
   "charts": {
     "takeoff": {
       "source": "afm",
@@ -132,7 +132,7 @@
       "source": "afm",
       "title": "Landestrecke für Kurzlandungen mit einer Abflugmasse von 1158 kg",
       "ref": { "figure": "Abb. 5-11", "page": "5-23" },
-      "conditionsDe": "Kurzlandeverfahren (Kapitel 4): Klappen 30°, Leerlauf, maximales Bremsen, 61 KIAS in 15 m Höhe; Asphaltbahn, trocken, eben, ohne Wind. Der Titel der Seite nennt «Abflugmasse»; die höchstzulässige Landemasse ist ebenfalls 1158 kg. 5000, 6000 und 7000 ft bei 20 °C: Rollstrecke gedruckt 206, 216 und 223 m, hier 215, 223 und 232 m (siehe afmDeviations).",
+      "conditionsDe": "Kurzlandeverfahren (Kapitel 4): Klappen 30°, Leerlauf, maximales Bremsen, 61 KIAS in 15 m Höhe; Asphaltbahn, trocken, eben, ohne Wind. Der Titel der Seite nennt «Abflugmasse»; die höchstzulässige Landemasse ist ebenfalls 1158 kg. 5000, 6000 und 7000 ft bei 20 °C: Rollstrecke gedruckt 206, 216 und 223 m, hier 216, 223 und 232 m (siehe afmDeviations).",
       "notesDe": [
         "Gegenwind: −10 % je 9 kt.",
         "Trockene Grasbahn: +45 % der Landerollstrecke auf beide Strecken.",
@@ -154,7 +154,7 @@
           [[179, 414], [187, 423], [193, 434], [199, 444], [205, 455]],
           [[187, 423], [193, 435], [200, 446], [206, 456], [212, 467]],
           [[193, 435], [200, 446], [206, 456], [214, 479], [222, 479]],
-          [[200, 446], [208, 458], [215, 479], [222, 481], [229, 493]],
+          [[200, 446], [208, 458], [216, 479], [222, 481], [229, 493]],
           [[208, 458], [216, 470], [223, 482], [231, 495], [238, 507]],
           [[216, 472], [223, 484], [232, 496], [240, 508], [248, 521]],
           [[225, 484], [232, 498], [241, 510], [249, 524], [257, 536]]

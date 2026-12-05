@@ -174,7 +174,7 @@
     calcStd: 'Std = Standardtemperatur der AFM-Tabelle.',
     calcRule: 'Höhe und Temperatur nach Faustregel UK CAA.',
     // Abweichungen vom AFM (VERSION 3): Satz am Schluss der Lesehilfe ({n} = Zahl der gültigen Einträge in afmDeviations)
-    calcDev: 'Das AFM hat {n} Druckfehler in den Tabellen; korrigierte Werte sind mit * markiert.',
+    calcDev: '{n} Druckfehler in den AFM-Tabellen sind korrigiert und mit * markiert.',
     // Zeilen im Rechenweg: Gegenwind ohne AFM-Korrektur, nass ohne AFM-Wert
     calcNoWindRule: 'Gegenwind: nicht angerechnet (kein AFM-Wert)',
     calcNoWet: 'nass: kein AFM-Wert, ohne Zuschlag',

@@ -1,9 +1,10 @@
 // Cessna 172S (D-ELSH), perf/aircraft/c172s.json, Stand 05.12.2026 (Plan Cessna 172S, Abschnitte 3 und 5):
 // 1. Tabellen Zelle für Zelle gegen die Abschrift der deutschen Ausgabe (tests/fixtures/c172s_de.json, wie gedruckt);
 //    anders nur genau die vier Druckfehler aus afmDeviations, dort der Wert des englischen Originals
-//    (tests/fixtures/c172s_en.json, ft) × 0,3048, auf ganze m aufgerundet.
-// 2. Alle 360 Werte gegen das englische Original: 0 bis +1,5 m über ft × 0,3048, ausser genau den vier zu langen, die
-//    wie gedruckt bleiben.
+//    (tests/fixtures/c172s_en.json, ft) × 0,305, auf ganze m aufgerundet (so rechnet die deutsche Ausgabe).
+// 2. Alle 360 Werte gegen das englische Original: genau ft × 0,305 aufgerundet, ausser genau den vier zu langen, die
+//    wie gedruckt bleiben (Befund des Prüfers vom 05.12.2026: 352 der 360 gedruckten Zellen sind genau ceil(ft × 0,305),
+//    die übrigen 8 sind die Druckfehler; mit 0,3048 stimmen nur 237).
 // 3. Mit den gedruckten Werten lehnt der Kern die Daten ab (Landetabelle nicht monoton).
 // 4. Struktur wörtlich (Gewichte, Achsen, Ablesung, Korrekturen, Abweichungen, Kennzeichen).
 // 5. Handrechnungen A–K mit exakten Brüchen (tests/helpers/bruch.js; eigene Ablesung aus den Abschriften, ohne
@@ -50,16 +51,18 @@ const FIX = [
   ['landing', 1158, 6000, 20, 'groundRoll', 216, 730],
   ['landing', 1158, 7000, 20, 'groundRoll', 223, 760]
 ];
-// Länger gedruckt als das Original × 0,3048 (bleiben wie gedruckt, zur sicheren Seite): [Phase, kg, ft, °C, Ausgabe,
-// Überschuss in 1/10000 m]
+// Länger gedruckt als das Original × 0,305 (bleiben wie gedruckt, zur sicheren Seite): [Phase, kg, ft, °C, Ausgabe,
+// Überschuss in 1/1000 m]
 const LONG = [
-  ['takeoff', 1158, 5000, 0, 'groundRoll', 209960],     // 434 m gegen 1355 ft = 413,004 m: +20,996 m
-  ['takeoff', 1158, 6000, 40, 'groundRoll', 23520],     // 615 m gegen 2010 ft = 612,648 m: +2,352 m
-  ['landing', 1158, 4000, 30, 'overObstacle', 111320],  // 479 m gegen 1535 ft = 467,868 m: +11,132 m
-  ['landing', 1158, 5000, 20, 'overObstacle', 111320]   // 479 m gegen 1535 ft = 467,868 m: +11,132 m
+  ['takeoff', 1158, 5000, 0, 'groundRoll', 20725],     // 434 m gegen 1355 ft × 0,305 = 413,275 m: +20,725 m
+  ['takeoff', 1158, 6000, 40, 'groundRoll', 1950],     // 615 m gegen 2010 ft × 0,305 = 613,05 m: +1,95 m (aufgerundet 614)
+  ['landing', 1158, 4000, 30, 'overObstacle', 10825],  // 479 m gegen 1535 ft × 0,305 = 468,175 m: +10,825 m
+  ['landing', 1158, 5000, 20, 'overObstacle', 10825]   // 479 m gegen 1535 ft × 0,305 = 468,175 m: +10,825 m
 ];
-// ft × 0,3048, auf ganze m aufgerundet (exakt: ft · 3048 / 10000)
-const upM = (ft) => Q.frac(ft * 3048, 10000).ceil();
+// ft × 0,305, auf ganze m aufgerundet, wie die deutsche Ausgabe (exakt: ft · 305 / 1000)
+const upM = (ft) => Q.frac(ft * 305, 1000).ceil();
+// dasselbe ganzzahlig
+const upMInt = (ft) => Math.floor((ft * 305 + 999) / 1000);
 const at = (list, ph, kg, pa, t, out) => list.find((x) => x[0] === ph && x[1] === kg && x[2] === pa && x[3] === t && x[4] === out);
 
 /* ── 1. Daten gegen die Abschrift ───────────────────────────── */
@@ -90,8 +93,9 @@ test('C172S Daten gegen die Abschrift: jede Zelle wie gedruckt, ausser genau den
         assert.deepEqual([d.printed, d.originalFt, d.unit], [fx[5], fx[6], 'm'], where);
         assert.equal(printed, d.printed, where + ': Abschrift wie gedruckt');
         assert.equal(ft, d.originalFt, where + ': Original');
-        assert.equal(d.used, upM(d.originalFt), where + ': gerechnet = Original × 0,3048, aufgerundet');
-        assert.equal(d.used, Math.ceil(d.originalFt * 3048 / 10000), where);
+        assert.equal(d.used, upM(d.originalFt), where + ': gerechnet = Original × 0,305, aufgerundet');
+        assert.equal(d.used, upMInt(d.originalFt), where);
+        assert.equal(d.used, Math.ceil(d.originalFt * 305 / 1000), where);
         assert.equal(data, d.used, where + ': Datei = used');
         assert.ok(d.used > d.printed, where + ': nur zu kurze Werte ersetzt');
       }));
@@ -108,21 +112,22 @@ test('C172S Daten gegen die Abschrift: jede Zelle wie gedruckt, ausser genau den
 
 /* ── 2. Daten gegen das englische Original ──────────────────── */
 
-test('C172S Daten gegen das englische Original: alle 360 Werte 0 bis +1,5 m über ft × 0,3048, ausser genau den vier zu langen', () => {
+test('C172S Daten gegen das englische Original: alle 360 Werte genau ft × 0,305 aufgerundet, ausser genau den vier zu langen', () => {
   let n = 0, long = 0;
   TABLES.forEach((tb) => {
     const en = EN[tb.key].zellen;
     PA.forEach((pa, i) => TC.forEach((t, j) => OUT.forEach((out, o) => {
       const v = tb.cells[i][j][o], ft = en[i][j][o];
-      // ganzzahlig: Abstand in 1/10000 m
-      const diff = v * 10000 - ft * 3048;
+      // ganzzahlig: Abstand in 1/1000 m zu ft × 0,305
+      const diff = v * 1000 - ft * 305;
       const lg = at(LONG, tb.ph, tb.kg, pa, t, out);
       if (lg) {
         assert.equal(diff, lg[5], tb.key + ' ' + pa + '/' + t + ' ' + out + ': Überschuss');
-        assert.ok(diff > 15000);
+        assert.ok(v > upMInt(ft), 'länger als aufgerundet');
         long++;
       } else {
-        assert.ok(diff >= 0 && diff <= 15000, tb.key + ' ' + pa + ' ft / ' + t + ' °C ' + out + ': ' + v + ' m gegen ' + ft + ' ft (' + diff / 10000 + ' m)');
+        assert.ok(diff >= 0 && diff < 1000, tb.key + ' ' + pa + ' ft / ' + t + ' °C ' + out + ': ' + v + ' m gegen ' + ft + ' ft');
+        assert.equal(v, upMInt(ft), tb.key + ' ' + pa + ' ft / ' + t + ' °C ' + out + ': genau ft × 0,305 aufgerundet');
       }
       n++;
     })));
@@ -189,7 +194,7 @@ test('C172S Struktur wörtlich: Schema 2, Gewichte 1.158/1.090/999 kg, Achsen, A
   ['takeoff', 'landing'].forEach((ph) => assert.ok(!AC.charts[ph].corrections.some((c) => c.when === 'wet' || c.kind === 'factor'), ph));
   assert.deepEqual(AC.afmDeviations, [
     { phase: 'takeoff', massKg: 999, pressureAltitudeFt: 0, temperatureC: 20, output: 'overObstacle', printed: 348, used: 368, unit: 'm', page: '5-16', source: 'pohEn', originalFt: 1205 },
-    { phase: 'landing', massKg: 1158, pressureAltitudeFt: 5000, temperatureC: 20, output: 'groundRoll', printed: 206, used: 215, unit: 'm', page: '5-23', source: 'pohEn', originalFt: 705 },
+    { phase: 'landing', massKg: 1158, pressureAltitudeFt: 5000, temperatureC: 20, output: 'groundRoll', printed: 206, used: 216, unit: 'm', page: '5-23', source: 'pohEn', originalFt: 705 },
     { phase: 'landing', massKg: 1158, pressureAltitudeFt: 6000, temperatureC: 20, output: 'groundRoll', printed: 216, used: 223, unit: 'm', page: '5-23', source: 'pohEn', originalFt: 730 },
     { phase: 'landing', massKg: 1158, pressureAltitudeFt: 7000, temperatureC: 20, output: 'groundRoll', printed: 223, used: 232, unit: 'm', page: '5-23', source: 'pohEn', originalFt: 760 }
   ]);
@@ -361,7 +366,7 @@ test('Fall B: Leistungsdaten (Hartbelag 0 ft, 15 °C) – Start 294/499 m, Landu
 });
 
 test('Fall C: EDTR, QNH 1013 (932 ft), 15 °C, windstill, 1.158 kg – Start 367/590 m (nicht möglich, bis 1.088 bzw. 1.145 kg), Landung 264/499 m', () => {
-  // Druckhöhe 925 ft + 4,83 ft = 931,83 → 932 ft (932/1000 zwischen 0 und 1.000 ft); 15 °C: 1/2 zwischen 10 und 20 °C.
+  // Druckhöhe 925 ft + 6,83 ft = 931,83 → 932 ft (932/1000 zwischen 0 und 1.000 ft); 15 °C: 1/2 zwischen 10 und 20 °C.
   // Start 1.158 kg: 0 ft 293,5 | 498,5; 1.000 ft (309 + 333)/2 = 321 | (525 + 565)/2 = 545
   //   932 ft: 293,5 + 0,932 · 27,5 = 319,13 | 498,5 + 0,932 · 46,5 = 541,838
   //   Gras +15 % der Rollstrecke: 0,15 · 319,13 = 47,8695 → 366,9995 | 589,7075 → 367 / 590 m
@@ -471,8 +476,11 @@ test('Fall H: heiss – QNH 1000 (1.289 ft), 35 °C, 1.158 kg: Start 439/706 m (
   assert.deepEqual([rwy(h, '06').limitKg, rwy(h, '24').limitKg, rwy(r, '06').takeoffLimit.maxKg, rwy(r, '24').takeoffLimit.maxKg], [1008, 1062, 1008, 1062]);
 });
 
-test('Fall I: korrigierte Landezellen – Hartbelag 5.000 / 6.000 / 7.000 ft, 20 °C: 215/479, 223/482, 232/496 m', () => {
-  [[5000, [215, 479]], [6000, [223, 482]], [7000, [232, 496]]].forEach(([elev, m]) => {
+test('Fall I: korrigierte Landezellen – Hartbelag 5.000 / 6.000 / 7.000 ft, 20 °C: 216/479, 223/482, 232/496 m', () => {
+  // Original 705, 730, 760 ft × 0,305 = 215,025 / 222,65 / 231,8 → 216 / 223 / 232 m (gedruckt 206 / 216 / 223 m); die
+  // deutsche Ausgabe druckt 705 ft an drei anderen Stellen ebenfalls als 216 m (S. 5-16 MSL/20 °C, S. 5-23 6.000 ft/10 °C
+  // und 7.000 ft/0 °C)
+  [[5000, [216, 479]], [6000, [223, 482]], [7000, [232, 496]]].forEach(([elev, m]) => {
     const { h } = both({ qnhHpa: 1013.25, tempC: 20 }, paved(elev));
     assert.deepEqual([h.pa.table, rwy(h, '06').landing.m], [elev, m], elev + ' ft');
   });
@@ -490,6 +498,27 @@ test('Fall J und K: über 40 °C kein Wert (above-range, Temperatur, max 40); na
       [367, 590, 264, 499], id);
     assert.equal(rwy(k, id).takeoffLimit.state, 'wet-unknown', id);
   });
+});
+
+test('Fall L: unter 0 °C – EDTR, QNH 1013,25 (925 ft), −10 °C, windstill, 1.158 kg: gleich wie 0 °C, Start 328/528 m, Landung 251/480 m', () => {
+  // unter der kleinsten Temperatur gilt die Spalte 0 °C. Start 1.158 kg: 0 ft 263 | 447, 1.000 ft 287 | 488
+  //   925 ft: 263 + 0,925 · 24 = 285,2 | 447 + 0,925 · 41 = 484,925; Gras +0,15 · 285,2 = 42,78 → 327,98 | 527,705 → 328 / 528 m
+  //   (Piste 06, TORA 510 m: nicht möglich; Piste 24, TORA 575 m: möglich)
+  // Landung: 0 ft 167 | 394, 1.000 ft 173 | 403 → 167 + 0,925 · 6 = 172,55 | 394 + 0,925 · 9 = 402,325;
+  //   Gras +0,45 · 172,55 = 77,6475 → 250,1975 | 479,9725 → 251 / 480 m
+  const { r, h } = both({ qnhHpa: 1013.25, tempC: -10 });
+  assert.equal(h.pa.table, 925);
+  ['06', '24'].forEach((id) => {
+    const s = rwy(h, id);
+    assert.deepEqual([dec(s.takeoff.table), s.takeoff.inc.dec(), dec(s.takeoff.final), s.takeoff.m],
+      [['285.2', '484.925'], '42.78', ['327.98', '527.705'], [328, 528]], id);
+    assert.deepEqual([dec(s.landing.table), s.landing.inc.dec(), dec(s.landing.final), s.landing.m],
+      [['172.55', '402.325'], '77.6475', ['250.1975', '479.9725'], [251, 480]], id);
+  });
+  assert.deepEqual([rwy(r, '06').takeoffLimit.state, rwy(r, '24').takeoffLimit.state], ['limit', 'possible']);
+  // gleich wie 0 °C (Kern)
+  const zero = core.compute(AC, AF, { tempC: 0, qnhHpa: 1013.25, windKt: 0, windDirTrue: null, runwayWet: false });
+  ['06', '24'].forEach((id) => ['takeoff', 'landing'].forEach((ph) => assert.deepEqual(rwy(r, id)[ph].m, rwy(zero, id)[ph].m, id + ' ' + ph)));
 });
 
 /* ── 6. Durchlauf an EDTR ───────────────────────────────────── */
