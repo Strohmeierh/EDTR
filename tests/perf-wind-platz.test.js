@@ -173,7 +173,7 @@ test('Sollfall 060°/8, 070°/7, 055°/9 kt (35 °C, QNH 1000, 650 kg): Piste 06
   ['Platz', 'reicht nur mit dem gemessenen Gegenwind', 'nur mit dem gemessenen Gegenwind gerechnet: ohne Wind kein Wert', FEW, FEW1,
     NONE, NONE1, VARIABLE, 'Wind dreht – keine Berechnung', 'Letzte Meldung der Platzstation {age}: Wind nicht angerechnet.']);
   assert.deepEqual([ui.VERSION, core.VERSION, ui.PLATZ_STALE_MIN, ui.PLATZ_WINDOW_MIN, ui.PLATZ_MIN_SAMPLES, ui.PLATZ_CREDIT_MAX_AGE_MIN,
-    ui.PLATZ_LOCK_KT, ui.PLATZ_LOCK_TAIL_KT], [2, 2, 20, 12, 2, 12, 3, 1]);
+    ui.PLATZ_LOCK_KT, ui.PLATZ_LOCK_TAIL_KT], [3, 3, 20, 12, 2, 12, 3, 1]);
 });
 
 test('Rückenwind in einer Meldung (200°/4 kt): allein sperrt sie 06, nur Piste 24 ohne Wind 309/533 m; zwischen 060°/8 und 055°/9 kt beide gesperrt', () => {

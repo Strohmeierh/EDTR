@@ -376,6 +376,156 @@ test('Rechenweg P2008: Ausschnitt wie im AFM, Gegenwind −5 m bzw. −4 m je kt
   assert.ok(hot.includes('Über 15 m je Tabelle: 650 kg 533 m · 600 kg 443 m · 550 kg 363 m'), hot);
 });
 
+/* ── Abweichungen vom AFM und Quelle im Rechenweg (VERSION 3) ─ */
+
+// Stern hinter einer korrigierten Zahl im Ausschnitt; für afmGrids als «*» direkt hinter der Zahl («231/401*»)
+const DEV_MARK = '<span class="perf-afm-dev">*</span>';
+const devGrids = (html) => afmGrids(html.split(DEV_MARK).join('*'));
+// Liste mit nur dem P2008 (wie bis VERSION 2 ausgeliefert): der Fingerabdruck hängt so nicht an der Flugzeugliste
+const LIST_P2008 = ui.parseIndex({ schema: 2, default: 'p2008', aircraft: [{ id: 'p2008', label: 'Tecnam P2008JC', registrations: ['D-ENNX'], file: 'p2008.json' }] }).list;
+
+test('P2008 byte-gleich wie VERSION 2: Fingerabdruck über 144 Lagen; kein Stern, keine «Quelle:», kein «Druckfehler»', () => {
+  // Fingerabdruck: SHA-256 der Teile sel, mass, body und teaser (getrennt durch \0, je Lage \1 am Schluss) für alle Lagen
+  // unten, gerechnet am 05.12.2026 mit perf/perf-ui.js VERSION 2 (Stand 7508e1c) und der Liste LIST_P2008. Die Anzeige
+  // VERSION 3 darf am HTML des P2008 nichts ändern (er hat weder afmDeviations noch sourceNoteDe).
+  const crypto = require('node:crypto');
+  const WX = [{}, { windKt: 0.6 }, { windDir: 62 }, { tempC: 35, qnhHpa: 1000, windKt: 0.5 }, { rain1hMm: 0.6 }, { rain1hMm: null, rainMmH: null },
+    { tempC: -27 }, { qnhHpa: 1035 }, { windDir: 242, windKt: 25 }, { windDir: null, windKt: 2.5 }, { tempC: 50.5 }, { stale: true }];
+  const MASS = [undefined, '620', '600', '577', '500', '62.0'];
+  const h = crypto.createHash('sha256');
+  let n = 0;
+  WX.forEach((o) => MASS.forEach((mt) => [true, false].forEach((open) => {
+    const p = parts(wxMoe(o), { list: LIST_P2008, detailsOpen: open, massText: mt });
+    const all = [p.sel, p.mass, p.body, p.teaser].join('\u0000');
+    ['perf-afm-dev', 'perf-steps-dev', 'Quelle:', 'Druckfehler'].forEach((w) => assert.ok(!all.includes(w), JSON.stringify(o) + ' ' + mt + ': ' + w));
+    h.update(all + '\u0001');
+    n++;
+  })));
+  assert.equal(n, 144);
+  assert.equal(h.digest('hex'), 'd580b0c8653529365dd1c558c58d090e61b97a18ac13a75e1ba80fd332e05d51');
+  assert.deepEqual(ui.afmDeviations(P2008), []);
+});
+
+// P2008-Kopie mit künstlichen Abweichungen (Zahlen frei gewählt, nur für die Anzeige) und einer Quelle
+function p2008Dev() {
+  const ac = clone(P2008);
+  ac.sourceNoteDe = 'Probe-Handbuch <D-EXXX> & Co.';
+  ac.sources.probe = { labelDe: 'Probe <en>', title: 'Probe' };
+  ac.afmDeviations = [
+    // Start 650 kg, 0 ft / 25 °C, über 15 m (Zelle 231/401 im Referenzfall)
+    { phase: 'takeoff', massKg: 650, pressureAltitudeFt: 0, temperatureC: 25, output: 'overObstacle', printed: 399, used: 401, unit: 'm', page: 'MT5-7', source: 'probe', originalFt: 1316 },
+    // Landung 650 kg, 1.000 ft / 0 °C, Rollstrecke (Zelle 170/379), ohne Quelle: ohne Klammer
+    { phase: 'landing', massKg: 650, pressureAltitudeFt: 1000, temperatureC: 0, output: 'groundRoll', printed: 107, used: 170, unit: 'm', page: 'MT5-14' },
+    // Start 600 kg, 0 ft / 0 °C, Rollstrecke (Zelle 155/272): nur mit der 600-kg-Tabelle im Ausschnitt
+    { phase: 'takeoff', massKg: 600, pressureAltitudeFt: 0, temperatureC: 0, output: 'groundRoll', printed: 515, used: 155, unit: 'm', page: 'MT5-8', source: 'probe', originalFt: 509 },
+    // Start 650 kg, 5.000 ft / 25 °C: im Referenzfall nicht im Ausschnitt (zählt aber in der Lesehilfe)
+    { phase: 'takeoff', massKg: 650, pressureAltitudeFt: 5000, temperatureC: 25, output: 'groundRoll', printed: 1, used: 2, unit: 'm', page: 'MT5-7' }
+  ];
+  return ac;
+}
+const DEV_START = '* Abweichung vom AFM S. MT5-7, 0 ft / 25 °C: über 15 m gedruckt 399 m (Druckfehler), gerechnet mit 401 m (Probe <en>: 1.316 ft).';
+const DEV_LANDING = '* Abweichung vom AFM S. MT5-14, 1.000 ft / 0 °C: Rollstrecke gedruckt 107 m (Druckfehler), gerechnet mit 170 m.';
+const DEV_600 = '* Abweichung vom AFM S. MT5-8, 0 ft / 0 °C: Rollstrecke gedruckt 515 m (Druckfehler), gerechnet mit 155 m (Probe <en>: 509 ft).';
+const DEV_READING = 'Das AFM hat 4 Druckfehler in den Tabellen; korrigierte Werte sind mit * markiert.';
+const devRow = (s) => '<tr class="perf-steps-dev"><td class="perf-steps-note" colspan="3">' + s + '</td></tr>';
+
+test('Abweichungen vom AFM (P2008-Kopie): Stern an der Zelle, Zeile direkt nach dem Ausschnitt, Lesehilfe, Quelle; Zahlen gleich', () => {
+  const ac = p2008Dev();
+  assert.equal(ui.afmDeviations(ac).length, 4);
+  const p = parts(wxMoe(), { aircraft: ac, detailsOpen: true });
+  const ref = parts(wxMoe(), { detailsOpen: true });
+  assertClean(p.body);
+  // gerechnet wird mit den Zellen der Daten: Karte und Kurzzeile gleich wie ohne Abweichungen
+  assert.equal(block(p.body, '24'), block(ref.body, '24'));
+  assert.equal(p.teaser, ref.teaser);
+  const d = details(p.body);
+  assert.deepEqual(devGrids(d), [' ‖ ' + GRID_START_650.replace('231/401', '231/401*'), GRID_LANDING.replace('170/379', '170*/379')]);
+  // die Zeile steht direkt nach der Zeile mit dem Ausschnitt; Text mit geschützten Leerzeichen, Etikett maskiert
+  const start = '* Abweichung vom AFM S. MT5-7, 0&nbsp;ft / 25&nbsp;°C: über 15&nbsp;m gedruckt 399&nbsp;m (Druckfehler), gerechnet mit 401&nbsp;m (Probe &lt;en&gt;: 1.316&nbsp;ft).';
+  assert.ok(d.includes('</table></td></tr>' + devRow(start) + '<tr><th scope="row">interpoliert</th>'), d);
+  const land = '* Abweichung vom AFM S. MT5-14, 1.000&nbsp;ft / 0&nbsp;°C: Rollstrecke gedruckt 107&nbsp;m (Druckfehler), gerechnet mit 170&nbsp;m.';
+  assert.ok(d.includes('</table></td></tr>' + devRow(land) + '<tr><th scope="row">interpoliert</th>'), d);
+  assert.equal((d.match(/perf-steps-dev/g) || []).length, 2, 'nur die Zellen im Ausschnitt');
+  assert.ok(!has(d, 'MT5-8, 0 ft / 0 °C') && !has(d, '5.000 ft / 25 °C'), 'andere Tabelle bzw. Zelle ausserhalb des Ausschnitts');
+  // Lesehilfe: der Satz am Schluss, mit der Zahl aller gültigen Einträge
+  assert.ok(text(d).trim().endsWith('Nicht berücksichtigt: Pistenneigung, Sicherheitszuschlag. ' + DEV_READING), text(d));
+  // Quelle direkt nach der Zeile «AFM:», maskiert
+  assert.ok(d.includes('<p><span class="perf-calc-h">AFM:</span> ' + ui.escapeHtml(P2008.techniqueDe) + '</p>' +
+    '<p><span class="perf-calc-h">Quelle:</span> Probe-Handbuch &lt;D-EXXX&gt; &amp; Co.</p>'), d);
+  // ohne Wind (beide Pisten, eine Tabelle): dieselben Zeilen, einmal
+  const calm = details(parts(wxMoe({ windKt: 0.6 }), { aircraft: ac, detailsOpen: true }).body);
+  assert.ok(has(calm, 'Pisten 06 und 24 · windstill') && (calm.match(/perf-steps-dev/g) || []).length === 2, text(calm));
+  // nicht in Kurzzeile und Karte ausserhalb des Rechenwegs
+  const outside = p.body.replace(d, '');
+  ['Druckfehler', 'Quelle:', 'perf-afm-dev', 'Abweichung vom AFM'].forEach((w) => assert.ok(!outside.includes(w) && !p.teaser.includes(w), w));
+});
+
+test('Abweichungen vom AFM: Gewichte – Tabelle je Ausschnitt (650 und 600 kg), unter der leichtesten; Schnittpunkt ohne Interpolation', () => {
+  const ac = p2008Dev();
+  // 620 kg: Ausschnitte 650 und 600 kg, je mit ihrer Zeile direkt danach
+  const d = details(parts(wxMoe(), { aircraft: ac, detailsOpen: true, massText: '620' }).body);
+  const g = devGrids(d);
+  assert.deepEqual(g.slice(0, 2), [
+    '650 kg ‖ ' + GRID_START_650.replace('231/401', '231/401*'),
+    '600 kg ‖ 0 °C | [15,0 °C] | 25 °C ‖ 0 ft: 155*/272 | ~ | 191/333 ‖ [925 ft]: ~ | *191,215/334,13* | ~ ‖ 1.000 ft: 169/296 | ~ | 208/363'
+  ]);
+  const t = text(d);
+  const i650 = t.indexOf(DEV_START), i600 = t.indexOf(DEV_600), iInt = t.indexOf('interpoliert für 620 kg');
+  assert.ok(i650 > 0 && i600 > i650 && iInt > i600, t);
+  assert.ok(t.indexOf('600 kg 0 °C') > i650 && t.indexOf('600 kg 0 °C') < i600, 'Zeile 650 kg vor dem Ausschnitt 600 kg');
+  // 600 kg genau: nur die 600-kg-Tabelle
+  const d600 = text(details(parts(wxMoe(), { aircraft: ac, detailsOpen: true, massText: '600' }).body));
+  assert.ok(d600.includes(DEV_600) && !d600.includes(DEV_START), d600);
+  // 500 kg: Tabelle 550 kg, keine Abweichung im Start
+  const d500 = text(details(parts(wxMoe(), { aircraft: ac, detailsOpen: true, massText: '500' }).body));
+  assert.ok(!d500.includes(DEV_600) && !d500.includes(DEV_START) && d500.includes(DEV_LANDING) && d500.includes(DEV_READING), d500);
+  // Platz auf 0 ft, 25 °C, QNH 1013,25: Schnittpunkt ist die Zelle selbst (keine Interpolation) – Stern auch dort
+  const af0 = clone(AF);
+  af0.elevation.value = 0;
+  assert.deepEqual(core.validateAirfield(af0), { ok: true, errors: [] });
+  const x = details(parts(wxMoe({ tempC: 25, windKt: 0.6 }), { aircraft: ac, airfield: af0, detailsOpen: true }).body);
+  assert.ok(x.includes('<td class="perf-afm-x">231<span class="perf-afm-2">401' + DEV_MARK + '</span></td>'), x);
+  assert.equal((x.match(/perf-steps-dev/g) || []).length, 1, text(x));
+});
+
+test('Abweichungen vom AFM: fehlerhafte Einträge fallen weg, kein Feld oder keine Liste ergibt keine Abweichung, keine Ausnahme', () => {
+  const good = { phase: 'takeoff', massKg: 650, pressureAltitudeFt: 0, temperatureC: 25, output: 'overObstacle', printed: 399, used: 401, unit: 'm', page: 'MT5-7' };
+  const bad = [null, 'x', 5, [], {},
+    Object.assign({}, good, { phase: 'taxi' }), Object.assign({}, good, { massKg: '650' }), Object.assign({}, good, { pressureAltitudeFt: null }),
+    Object.assign({}, good, { temperatureC: NaN }), Object.assign({}, good, { output: 'total' }), Object.assign({}, good, { printed: 0 }),
+    Object.assign({}, good, { used: -1 }), Object.assign({}, good, { unit: 'cm' }), Object.assign({}, good, { page: '' }),
+    Object.assign({}, good, { page: 7 }), Object.assign({}, good, { source: 'gibtesnicht' }), Object.assign({}, good, { source: 3 }),
+    Object.assign({}, good, { originalFt: 'x' }), Object.assign({}, good, { originalFt: 0 }), Object.assign({}, good, { used: Infinity })];
+  bad.forEach((b, i) => {
+    const ac = clone(P2008);
+    ac.afmDeviations = [b];
+    assert.deepEqual(ui.afmDeviations(ac), [], 'Eintrag ' + i);
+  });
+  // gültige bleiben, in ihrer Reihenfolge
+  const mix = clone(P2008);
+  mix.afmDeviations = [bad[5], good, null, Object.assign({}, good, { source: 'afm', originalFt: 1316 })];
+  assert.deepEqual(ui.afmDeviations(mix), [good, Object.assign({}, good, { source: 'afm', originalFt: 1316 })]);
+  [undefined, null, 'x', 5, {}, { 0: good, length: 1 }, bad].forEach((list, i) => {
+    const ac = clone(P2008);
+    ac.afmDeviations = list;
+    let p;
+    assert.doesNotThrow(() => { p = parts(wxMoe(), { aircraft: ac, detailsOpen: true }); }, 'Liste ' + i);
+    assert.equal(p.kind, 'result', 'Liste ' + i);
+    assert.deepEqual(ui.afmDeviations(ac), [], 'Liste ' + i);
+    // ohne gültige Abweichung: HTML wie beim P2008
+    assert.equal(p.body, parts(wxMoe(), { detailsOpen: true }).body, 'Liste ' + i);
+  });
+  // Quelle eines Eintrags ohne Etikett: ohne Klammer; leere sourceNoteDe: keine Zeile «Quelle:»
+  const nolbl = clone(P2008);
+  nolbl.sources.leer = { title: 'ohne Etikett' };
+  nolbl.sourceNoteDe = '';
+  nolbl.afmDeviations = [Object.assign({}, good, { source: 'leer', originalFt: 1316 })];
+  const d = details(parts(wxMoe(), { aircraft: nolbl, detailsOpen: true }).body);
+  assert.ok(has(d, 'gerechnet mit 401 m. ') && !has(d, '1.316 ft') && !d.includes('Quelle:'), text(d));
+  assert.ok(has(d, 'Das AFM hat 1 Druckfehler in den Tabellen'), text(d));
+  [null, undefined, 'x', 5].forEach((ac) => assert.deepEqual(ui.afmDeviations(ac), []));
+});
+
 /* ── Gewicht ───────────────────────────────────────────────── */
 
 test('Gewichtsfeld: «Zwischen 550, 600 und 650 kg interpoliert (darunter 550 kg).»; 620 kg zwischen, 500 kg unter den Tabellen', () => {
@@ -422,7 +572,7 @@ test('parseMass und massIncomplete (P2008): 325 bis 650 kg, Tausenderpunkt und A
   const kg = (t) => ui.parseMass(t, P2008).kg;
   [['650', 650], ['620', 620], [' 620 ', 620], ['325', 325], ["0'620", 620], ['0.620', 620]].forEach(([t, v]) => assert.equal(kg(t), v, t));
   ['62.0', '6.20', '620,0', '620kg', 'abc', '.620', '1..050'].forEach((t) => {
-    assert.equal(ui.parseMass(t, P2008).error, ui.TEXT.massNotInt, t);
+    assert.equal(ui.parseMass(t, P2008).error, 'Bitte ganze kg eingeben, z. B. 620.', t);
   });
   // Fehlertexte mit geschütztem Leerzeichen vor «kg» (kein Umbruch zwischen Zahl und Einheit)
   const err = (t) => ui.parseMass(t, P2008).error.replace(/ /g, ' ');
@@ -432,7 +582,8 @@ test('parseMass und massIncomplete (P2008): 325 bis 650 kg, Tausenderpunkt und A
   assert.ok(ui.parseMass('651', P2008).error.includes('651 kg'));
   assert.equal(ui.parseMass('', P2008).error, ui.TEXT.massEmpty);
   assert.equal(ui.TEXT.massEmpty, 'Bitte Gewicht in kg eingeben.');
-  assert.equal(ui.TEXT.massNotInt, 'Bitte ganze kg eingeben, z. B. 620.');
+  // Vorlage mit dem Beispiel je Muster (Höchstgewicht − 30 kg, VERSION 3): beim P2008 weiter wörtlich «z. B. 620.»
+  assert.equal(ui.TEXT.massNotInt, 'Bitte ganze kg eingeben, z. B. {kg}.');
   // noch am Tippen: leer, Ziffern unter der Untergrenze, angefangener Tausenderpunkt
   ['', '6', '62', '324', '1.', "6'"].forEach((t) => assert.equal(ui.massIncomplete(t, P2008), true, t));
   ['325', '620', '651', 'x', '62,0', '1.050'].forEach((t) => assert.equal(ui.massIncomplete(t, P2008), false, t));
@@ -607,8 +758,8 @@ test('Tabellenausschnitt: jede Zelle gleich der AFM-Tabelle, Grenzen benachbart,
   assert.ok(grids >= 100 && cells >= 300 && xs >= 60, [grids, cells, xs].join(' '));
 });
 
-test('Version: perf.js und perf-ui.js VERSION 2, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
-  assert.equal(ui.VERSION, 2);
+test('Version: perf.js und perf-ui.js VERSION 3, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
+  assert.equal(ui.VERSION, 3);
   assert.equal(core.VERSION, ui.VERSION);
   const src = fs.readFileSync(path.join(ROOT, 'perf', 'perf-ui.js'), 'utf8');
   assert.ok(src.includes("var core = isNode ? require('./perf.js') : (root && root.PerfCore);"));
@@ -947,7 +1098,7 @@ test('boot: Gewichtsfeld beim P2008 – Höchstgewicht im Feld, Tippen rechnet n
   // ungültig: Fehlertext am Feld, keine Zahlen
   el.typed('62.0');
   env.mass.listeners.change({ target: el });
-  assert.equal(env.mass.querySelector('.perf-mass-err').textContent, ui.TEXT.massNotInt);
+  assert.equal(env.mass.querySelector('.perf-mass-err').textContent, 'Bitte ganze kg eingeben, z. B. 620.');
   assert.equal(el.getAttribute('aria-invalid'), 'true');
   assert.equal(teaserText(env), 'Start- und Landestrecke · Tecnam P2008JC Gewicht ungültig – keine Berechnung');
   // über dem Höchstgewicht

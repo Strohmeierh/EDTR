@@ -56,6 +56,12 @@
    Gutschrift sagt, dass die Ausrichtung des Windmessers nicht überprüft ist (M2). Die Messwertzeile nennt einen QNH aus
    Möhlin und einen ungeprüften Platz-QNH (N2); ein QNH ohne Messzeit qnhTime oder älter als STALE_MIN gilt bei der
    Platzstation als fehlend (N3), ebenso eine unbrauchbare Liste der Meldungen (windSamples).
+   VERSION 3 (05.12.2026, Plan Cessna 172S): zweites Muster Cessna 172S (D-ELSH). Weicht eine Tabellenzelle der Daten
+   bewusst vom gedruckten AFM ab (Feld afmDeviations der Flugzeugdaten, afmDeviations()), markiert der Rechenweg die
+   Zelle im Tabellenausschnitt mit «*» und nennt darunter gedruckten und gerechneten Wert; die Lesehilfe nennt die Zahl
+   der Druckfehler. Die Quelle der Daten (sourceNoteDe) steht im Rechenweg unter «AFM:». Der Fehlertext für keine ganze
+   Zahl im Gewichtsfeld nennt ein Beispiel je Muster (Höchstgewicht − 30 kg). Ohne diese Felder (Tecnam P2008) ist das
+   HTML unverändert.
    Browser: window.EdtrPerf = { update, version, _tick }. Node: reine Funktionen für die Tests.
    VERSION gleich dem ?v= in index.html und in perf/perf.js halten.
    Browsercode in ES2015, ohne Optional Chaining, Nullish Coalescing und Lookbehind. */
@@ -68,7 +74,7 @@
 }(typeof self !== 'undefined' ? self : this, function (core) {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
 
   var STALE_MIN = 45;          // Messwerte älter: keine Zahlen
   var FUTURE_MIN = 5;          // Messzeit weiter in der Zukunft: keine Zahlen
@@ -167,6 +173,8 @@
     calcLimits: 'Nicht berücksichtigt: Pistenneigung, Sicherheitszuschlag.',
     calcStd: 'Std = Standardtemperatur der AFM-Tabelle.',
     calcRule: 'Höhe und Temperatur nach Faustregel UK CAA.',
+    // Abweichungen vom AFM (VERSION 3): Satz am Schluss der Lesehilfe ({n} = Zahl der gültigen Einträge in afmDeviations)
+    calcDev: 'Das AFM hat {n} Druckfehler in den Tabellen; korrigierte Werte sind mit * markiert.',
     // Zeilen im Rechenweg: Gegenwind ohne AFM-Korrektur, nass ohne AFM-Wert
     calcNoWindRule: 'Gegenwind: nicht angerechnet (kein AFM-Wert)',
     calcNoWet: 'nass: kein AFM-Wert, ohne Zuschlag',
@@ -177,7 +185,8 @@
     // parseMass) und Sätze der Zeile «Start … nicht möglich» je Piste
     massLabel: 'Abfluggewicht in kg',
     massEmpty: 'Bitte Gewicht in kg eingeben.',
-    massNotInt: 'Bitte ganze kg eingeben, z. B. 620.',
+    // {kg}: Höchstgewicht − 30 kg des Musters (parseMass): «z. B. 620» beim P2008, «z. B. 1.128» bei der C172S
+    massNotInt: 'Bitte ganze kg eingeben, z. B. {kg}.',
     limitMinimum: 'mit Mindestzuschlag',
     limitLowest: 'Für weniger Gewicht hat das AFM keine Tabelle.',
     limitWet: 'Ob mit weniger Gewicht möglich, ist nass offen: kein AFM-Wert.',
@@ -338,6 +347,9 @@
     '.perf-steps .perf-afm td.perf-afm-x { color: #7dd3fc; background: rgba(56, 189, 248, 0.26); font-weight: 700; }',
     '.perf-afm-2 { display: block; opacity: 0.75; }',
     '.perf-steps .perf-afm .perf-afm-in .perf-afm-2, .perf-steps .perf-afm td.perf-afm-x .perf-afm-2 { opacity: 1; }',
+    // Abweichung vom AFM (VERSION 3): Stern hinter der korrigierten Zahl und Zeile darunter in der Hinweisfarbe (.perf-note)
+    '.perf-afm-dev { color: #fcd34d; }',
+    '.perf-steps tr.perf-steps-dev td.perf-steps-note { color: #fcd34d; }',
     // Pflichthinweis: immer rot und fett (Wunsch 20.11.), gleiche Grösse wie die übrigen kleinen Zeilen der Karte;
     // #f87171 auf --card-bg hat Kontrast 5 : 1
     '.perf-foot { font-size: 0.78rem; color: #f87171; font-weight: 700; line-height: 1.5; border-top: 1px solid var(--card-border); padding-top: 8px; margin-top: 4px; }',
@@ -348,7 +360,8 @@
     // Flach: wenig Innenabstand und enge Zeilenhöhe. Am Desktop eine Zeile. Am iPhone (375/393 px) steht der Kopf auf der
     // ersten Zeile, «Rollstrecke: …» darunter, und eine Phase mit dem Grund dabei (Strecke über 15 m, «nur mit
     // Gegenwind») wechselt als Ganzes auf die nächste Zeile. Beim P2008 an EDTR ist die Landung immer amber (Befund B1):
-    // am iPhone sind es darum drei Zeilen, nicht zwei.
+    // am iPhone sind es darum drei Zeilen, nicht zwei. Bei der Cessna 172S ebenso (ohne Wind ist die Landung über 15 m
+    // immer länger als die LDA von 405 m); mit «Cessna 172S» im Kopf ist die erste Zeile etwas länger.
     '.perf-teaser { display: block; list-style: none; cursor: pointer; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; padding: 6px 12px; }',
     '.perf-teaser::-webkit-details-marker { display: none; }',
     '.perf-teaser:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
@@ -755,7 +768,7 @@
   function parseMass(text, ac) {
     var t = massDigits(text);
     if (!t) return { kg: null, error: TEXT.massEmpty };
-    if (!/^\d{1,6}$/.test(t)) return { kg: null, error: TEXT.massNotInt };
+    if (!/^\d{1,6}$/.test(t)) return { kg: null, error: TEXT.massNotInt.replace('{kg}', fmtInt(ac.mass.kg - 30)) };
     var kg = Number(t), max = ac.mass.kg, min = massMinKg(ac);
     if (kg > max) {
       return { kg: null, error: fmtInt(kg) + NBSP + 'kg: über dem Höchstgewicht von ' + fmtInt(max) + NBSP + 'kg – keine Berechnung.' };
@@ -1339,8 +1352,12 @@
      Strecke) → AFM-Faktoren → (ft → m) → aufgerundet. Fehlt die Phase im AFM, steht nur «kein AFM-Wert».
      Zwischenwerte exakt; nur das letzte Wertepaar vor dem Aufrunden auf ganze Meter (bei Tabellen in ft das Paar
      in m) erscheint auf 0,01 aufgerundet. Das ist zulässig, weil ceil(ceil_0,01(x)) = ceil(x).
-     Nicht angezeigt werden footerDe, readingRuleDe, massNoteDe, conditionsDe, notesDe, variantDe, der Titel der Tabelle
-     und die Einzelheiten der Quellen (title, number, issue …); sie bleiben als Beleg in den Flugzeugdaten. */
+     Seit VERSION 3 angezeigt: sourceNoteDe (Zeile «Quelle:» nach «AFM:») und die gültigen Einträge von afmDeviations
+     (Stern im Tabellenausschnitt, Zeile darunter mit gedrucktem und gerechnetem Wert, dazu ein Satz in der Lesehilfe;
+     beim Eintrag mit source und originalFt das Etikett labelDe dieser Quelle).
+     Nicht angezeigt werden footerDe, readingRuleDe, massNoteDe, conditionsDe, conditionsRefDe, notesDe, variantDe,
+     afmDeviationsNoteDe, der Titel der Tabelle und die übrigen Einzelheiten der Quellen (title, number, issue …); sie
+     bleiben als Beleg in den Flugzeugdaten. */
   // Einheit einer Tabellenachse: aus der Ablesung (lookup.axes[k].unit), sonst nach der Grösse
   var UNIT_LABEL = { ft: 'ft', m: 'm', degC: '°C', kt: 'kt' };
   var AXIS_UNIT = { pressureAltitude: 'ft', temperature: '°C', temperatureDeviation: '°C', headwind: 'kt' };
@@ -1365,6 +1382,58 @@
     }
     var unit = axisUnit(a);
     return fmtExact(v) + (unit ? '&nbsp;' + unit : '');
+  }
+
+  /* Abweichungen vom AFM (VERSION 3): Tabellenzellen, die in den Daten bewusst anders stehen als gedruckt (Druckfehler
+     im AFM, belegt an einer zweiten Quelle). Gerechnet wird mit den Zellen der Daten; afmDeviations dient nur der Anzeige.
+     Gültig ist ein Eintrag mit phase aus core.PHASES, massKg, pressureAltitudeFt und temperatureC als Zahlen, output
+     groundRoll oder overObstacle, printed und used über 0, unit m oder ft und nicht leerer page; freiwillig source (ein
+     Schlüssel in ac.sources) und originalFt (Zahl über 0). Ungültige Einträge fallen weg; fehlt das Feld oder ist es
+     keine Liste, gibt es keine Abweichung. */
+  var DEV_OUTPUT = { groundRoll: 'Rollstrecke', overObstacle: 'über 15&nbsp;m' };
+
+  function afmDeviations(ac) {
+    if (!ac || typeof ac !== 'object' || !Array.isArray(ac.afmDeviations)) return [];
+    var sources = ac.sources && typeof ac.sources === 'object' ? ac.sources : {};
+    return ac.afmDeviations.filter(function (d) {
+      return !!d && typeof d === 'object' && core.PHASES.indexOf(d.phase) >= 0 &&
+        isNum(d.massKg) && isNum(d.pressureAltitudeFt) && isNum(d.temperatureC) &&
+        (d.output === 'groundRoll' || d.output === 'overObstacle') &&
+        isNum(d.printed) && d.printed > 0 && isNum(d.used) && d.used > 0 &&
+        (d.unit === 'm' || d.unit === 'ft') && str(d.page) !== '' &&
+        (d.source === undefined || (typeof d.source === 'string' && Object.prototype.hasOwnProperty.call(sources, d.source))) &&
+        (d.originalFt === undefined || (isNum(d.originalFt) && d.originalFt > 0));
+    });
+  }
+
+  // Zeile unter dem Tabellenausschnitt: «* Abweichung vom AFM S. 5-16, 0 ft / 20 °C: über 15 m gedruckt 348 m
+  // (Druckfehler), gerechnet mit 368 m (englisches Original: 1.205 ft).»; die Klammer nur mit source und originalFt
+  function deviationText(d, ac) {
+    var src = d.source !== undefined && isNum(d.originalFt) ? ac.sources[d.source] : null;
+    var lbl = src && typeof src === 'object' ? str(src.labelDe) : '';
+    return '* Abweichung vom AFM S. ' + esc(d.page) + ', ' + fmtInt(d.pressureAltitudeFt) + '&nbsp;ft / ' + fmtInt(d.temperatureC) +
+      '&nbsp;°C: ' + DEV_OUTPUT[d.output] + ' gedruckt ' + fmtInt(d.printed) + '&nbsp;' + d.unit + ' (Druckfehler), gerechnet mit ' +
+      fmtInt(d.used) + '&nbsp;' + d.unit + (lbl ? ' (' + esc(lbl) + ': ' + fmtInt(d.originalFt) + '&nbsp;ft)' : '') + '.';
+  }
+
+  // Abweichungen, die ein Tabellenausschnitt zeigen kann: nur bei genau zwei Achsen, Druckhöhe in ft und Temperatur
+  // (devs: Einträge { d, text } der Phase und des Tabellengewichts)
+  function lookupDeviations(lk, devs) {
+    if (!devs || !devs.length || lk.point || !lk.axes || lk.axes.length !== 2) return [];
+    var a0 = lk.axes[0], a1 = lk.axes[1];
+    return a0.quantity === 'pressureAltitude' && a0.unit === 'ft' && a1.quantity === 'temperature' ? devs : [];
+  }
+
+  // Abweichungen einer Tabellenzelle (Druckhöhe rv, Temperatur cv) je Ausgabe: { groundRoll: true, … } oder null
+  function cellDeviations(devs, rv, cv) {
+    var out = null;
+    (devs || []).forEach(function (x) {
+      if (rv !== null && cv !== null && x.d.pressureAltitudeFt === rv && x.d.temperatureC === cv) {
+        out = out || {};
+        out[x.d.output] = true;
+      }
+    });
+    return out;
   }
 
   /* Tabellenausschnitt wie im AFM (VERSION 10, Wunsch des Benutzers vom 21.11.2026, Variante A): Zeilen = erste Achse
@@ -1435,13 +1504,17 @@
     return lo && hi ? afmLerp(lo, hi, a0) : null;
   }
 
-  // Zelle: Rollstrecke, darunter über 15 m
-  function afmPair(v) {
-    return v ? fmtExact(v.groundRoll) + '<span class="perf-afm-2">' + fmtExact(v.overObstacle) + '</span>' : '';
+  // Zelle: Rollstrecke, darunter über 15 m; dev: Abweichungen der Zelle je Ausgabe (Stern hinter der Zahl, VERSION 3)
+  var DEV_MARK = '<span class="perf-afm-dev">*</span>';
+  function afmPair(v, dev) {
+    if (!v) return '';
+    return fmtExact(v.groundRoll) + (dev && dev.groundRoll ? DEV_MARK : '') + '<span class="perf-afm-2">' + fmtExact(v.overObstacle) +
+      (dev && dev.overObstacle ? DEV_MARK : '') + '</span>';
   }
 
-  // Ein Ausschnitt; cap: Kopf links oben («1.100 kg», «Gegenwind 5 kt»), x: Wert im Schnittpunkt
-  function afmTable(lk, combo, cap, x) {
+  // Ein Ausschnitt; cap: Kopf links oben («1.100 kg», «Gegenwind 5 kt»), x: Wert im Schnittpunkt; devs: Abweichungen der
+  // Tabelle (lookupDeviations). Der Schnittpunkt ist nur ohne Interpolation eine Tabellenzelle (dann auch mit Stern).
+  function afmTable(lk, combo, cap, x, devs) {
     var rows = afmLine(lk.axes[0]), cols = afmLine(lk.axes[1]);
     var h = '<table class="perf-afm"><thead><tr><th class="perf-afm-cap" scope="col">' + cap + '</th>' +
       cols.map(function (c) { return '<th scope="col"' + (c.x ? ' class="perf-afm-in"' : '') + '>' + c.label + '</th>'; }).join('') +
@@ -1449,9 +1522,9 @@
     rows.forEach(function (r) {
       h += '<tr><th scope="row"' + (r.x ? ' class="perf-afm-in"' : '') + '>' + r.label + '</th>';
       cols.forEach(function (c) {
-        if (r.x && c.x) h += '<td class="perf-afm-x">' + afmPair(x) + '</td>';
+        if (r.x && c.x) h += '<td class="perf-afm-x">' + afmPair(x, cellDeviations(devs, r.v, c.v)) + '</td>';
         else if (r.input || c.input) h += '<td class="perf-afm-in"></td>';
-        else h += '<td' + (r.x || c.x ? ' class="perf-afm-in"' : '') + '>' + afmPair(afmCell(lk, r.v, c.v, combo)) + '</td>';
+        else h += '<td' + (r.x || c.x ? ' class="perf-afm-in"' : '') + '>' + afmPair(afmCell(lk, r.v, c.v, combo), cellDeviations(devs, r.v, c.v)) + '</td>';
       });
       h += '</tr>';
     });
@@ -1462,21 +1535,28 @@
   // «interpoliert», «interpoliert für 6 kt» (weitere Achse) bzw. «Tabellenwert». pre: Gewicht der Tabelle, wenn zwischen
   // zwei Tabellen interpoliert wird («1.100 kg»), sonst leer; dann steht der Wert nur im Ausschnitt (die Zeile
   // «interpoliert für … kg» folgt in stepRows), ausser es gibt mehrere Ausschnitte. Punkt-Tabelle (E8): «AFM 0 ft / 15 °C».
-  function lookupRows(lk, u, pre, up) {
+  // devs: Abweichungen vom AFM der Phase und dieses Tabellengewichts ({ d, text }, VERSION 3): Stern in der Zelle und
+  // direkt nach dem Ausschnitt je verwendeter Tabellenzelle (lookup.corners) mit Abweichung eine Zeile
+  function lookupRows(lk, u, pre, up, devs) {
     var p0 = pre ? pre + ' · ' : '';
     if (lk.point) {
       var c = lk.conditions || {};
       return stepRow('AFM ' + p0 + (isNum(c.pressureAltitudeFt) ? fmtInt(c.pressureAltitudeFt) : '0') + '&nbsp;ft / ' +
         (isNum(c.temperatureC) ? fmtInt(c.temperatureC) : '15') + '&nbsp;°C', lk.values, u, up);
     }
-    var extra = lk.axes.slice(2), combos = afmCombos(lk);
+    var extra = lk.axes.slice(2), combos = afmCombos(lk), dv = lookupDeviations(lk, devs);
     var grids = combos.map(function (combo) {
       var cap = [pre].concat(extra.map(function (a, i) {
         return (AXIS_NAME[a.quantity] ? AXIS_NAME[a.quantity] + ' ' : '') + axisValueText(a, combo[i]);
       })).filter(Boolean).join(' · ');
-      return afmTable(lk, combo, cap, combos.length > 1 ? afmValue(lk, combo) : lk.values);
+      return afmTable(lk, combo, cap, combos.length > 1 ? afmValue(lk, combo) : lk.values, dv);
     }).join('');
     var h = '<tr class="perf-steps-afm"><td colspan="3">' + grids + '</td></tr>';
+    lk.corners.forEach(function (c) {
+      dv.forEach(function (x) {
+        if (c.axisValues[0] === x.d.pressureAltitudeFt && c.axisValues[1] === x.d.temperatureC) h += noteRow(x.text, 'perf-steps-dev');
+      });
+    });
     if (pre && combos.length < 2) return h;
     var more = extra.filter(function (a) { return a.interpolated; });
     var label = more.length ? 'interpoliert für ' + more.map(axisInputText).join(' / ')
@@ -1608,26 +1688,35 @@
     var add = '';
     if (mass && mass.tableCount > 1) add = tablesAdd(mass);
     else if (ph === 'landing' && tm && tm.tableCount > 1) add = ' · max. ' + fmtInt(mass ? mass.maxKg : tm.maxKg) + '&nbsp;kg';
+    // Abweichungen vom AFM dieser Phase (VERSION 3), je mit dem Text der Zeile unter dem Ausschnitt
+    var devs = afmDeviations(ac).filter(function (d) { return d.phase === ph; }).map(function (d) { return { d: d, text: deviationText(d, ac) }; });
     return '<tr class="perf-steps-ph"><th colspan="3" scope="rowgroup">' + PHASE_LABEL[ph] + ' <span class="perf-steps-src">· ' +
-      name + (where ? ' ' + where : '') + add + '</span></th></tr>' + stepRows(p, ch) + (extra || '');
+      name + (where ? ' ' + where : '') + add + '</span></th></tr>' + stepRows(p, ch, devs, mass) + (extra || '');
+  }
+
+  // Abweichungen einer Tabelle nach ihrem Gewicht (kg)
+  function devsForKg(devs, kg) {
+    return (devs || []).filter(function (x) { return isNum(kg) && x.d.massKg === kg; });
   }
 
   // Schritte einer Phase. Alle Werte stammen aus der Rechnung (p). Aus den Flugzeugdaten (ch) kommt nur bei der
   // Prozentregel des Winds deren Satz je kt (das Ergebnis der Rechnung enthält nur das abgerundete Prozent).
   // Ablesung: die Legende, der Tabellenausschnitt und der Wert daraus; bei Interpolation im Gewicht zuerst der Ausschnitt
   // der schwereren, dann der leichteren Tabelle und zuletzt der Wert für das Gewicht.
-  function stepRows(p, ch) {
+  // devs: Abweichungen vom AFM der Phase (VERSION 3); mass: Gewicht und Tabelle(n) der Phase (masses[ph]). Je Ausschnitt
+  // gelten die Abweichungen seines Tabellengewichts: bei Interpolation im Gewicht upperKg bzw. lowerKg, sonst tableKg.
+  function stepRows(p, ch, devs, mass) {
     var h = '';
     var u = p.unit, lk = p.lookup, last = lastStep(p), w = p.wind;
     h += stdRow(lk);
     if (!(lk.mass ? lk.mass.upper : lk).point) h += noteRow('AFM-Tabelle in ' + u + ': ' + TEXT.calcAfm);
     if (lk.mass) {
       var mm = lk.mass;
-      h += lookupRows(mm.upper, u, fmtInt(mm.upperKg) + '&nbsp;kg', false) +
-        lookupRows(mm.lower, u, fmtInt(mm.lowerKg) + '&nbsp;kg', false) +
+      h += lookupRows(mm.upper, u, fmtInt(mm.upperKg) + '&nbsp;kg', false, devsForKg(devs, mm.upperKg)) +
+        lookupRows(mm.lower, u, fmtInt(mm.lowerKg) + '&nbsp;kg', false, devsForKg(devs, mm.lowerKg)) +
         stepRow('interpoliert für ' + fmtInt(mm.kg) + '&nbsp;kg', p.table, u, last === 'table');
     } else {
-      h += lookupRows(lk, u, '', last === 'table');
+      h += lookupRows(lk, u, '', last === 'table', devsForKg(devs, mass ? mass.tableKg : null));
     }
     h += ruleRows(p, u, last);
     if (!p.ok && p.reason === 'headwind-limit') return h + stopRow('Gegenwind ' + w.kt + '&nbsp;kt: über ' + fmtInt(p.limitKt) + '&nbsp;kt');
@@ -1754,6 +1843,9 @@
     if (f.point) s.push(TEXT.calcRule);
     else if (f.std) s.push(TEXT.calcStd);
     else if (isNum(f.hwMax)) s.push('Über ' + fmtInt(f.hwMax) + '&nbsp;kt Gegenwind gilt der ' + fmtInt(f.hwMax) + '-kt-Wert.');
+    // Abweichungen vom AFM (VERSION 3): immer, auch wenn keine korrigierte Zelle in die Rechnung eingeht
+    var nDev = afmDeviations(ac).length;
+    if (nDev > 0) s.push(TEXT.calcDev.replace('{n}', String(nDev)));
     return s.join(' ');
   }
 
@@ -1786,6 +1878,8 @@
     ].join(' · ') + '</p>');
     // Bedingungen laut AFM (eine kurze Zeile aus techniqueDe)
     if (str(ac.techniqueDe)) h.push('<p><span class="perf-calc-h">AFM:</span> ' + esc(ac.techniqueDe) + '</p>');
+    // Herkunft der Daten, wenn sie nicht aus dem Handbuch der Maschine stammen (VERSION 3)
+    if (str(ac.sourceNoteDe)) h.push('<p><span class="perf-calc-h">Quelle:</span> ' + esc(ac.sourceNoteDe) + '</p>');
     // Ist der Start auf einer gerechneten Piste nicht möglich, steht unter jedem Start die Zeile je Starttabelle
     // (nur bei mehreren Starttabellen)
     var byMass = mass.tableCount > 1 && res.runways.some(function (rw) { return rw.computed && rw.takeoffByMass && startNotPossible(rw); });
@@ -2013,7 +2107,9 @@
      zwei nicht umbrechenden Teilen; sie wechselt als Ganzes auf die nächste Zeile und bricht nur dann zwischen
      «Landung 279 m,» und «über 15 m 628 m» um, wenn sie allein breiter ist als die Zeile.
      Für den P2008 an EDTR ist die Landung in jedem Wetter amber: Die Strecke über 15 m ist mit dem AFM-Faktor 1,67 länger
-     als die LDA von 405 m (Befund B1 des Plans, dem Benutzer bekannt). */
+     als die LDA von 405 m (Befund B1 des Plans, dem Benutzer bekannt). Für die Cessna 172S ohne Wind ebenso (über 15 m
+     mindestens 470 m mit dem Graszuschlag), und mit dem Höchstgewicht ist an einem Standardtag auch der Start amber
+     (Plan Cessna 172S, Befund 6). */
   // Zeigt diese Phase eine Zahl? Nur wenn jede gerechnete Piste in der Phase einen Wert hat, sonst «kein Wert».
   function phaseHasValue(ph, computed) {
     return computed.every(function (r) { return r[ph] && r[ph].ok; });
@@ -2589,6 +2685,7 @@
     CSS: CSS,
     parseMass: parseMass,
     massIncomplete: massIncomplete,
+    afmDeviations: afmDeviations,
     escapeHtml: esc,
     fmtInt: fmtInt,
     fmtDec: fmtDec,

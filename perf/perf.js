@@ -37,6 +37,8 @@
    abgelesen wird (ohne Gleitkommarest); mit VERSION 11 nur die Anzeige.
    VERSION 2 (02.12.2026): Rechnung unverändert (byte-gleich wie VERSION 1); nur die Nummer zusammen mit der Anzeige
    erhöht (perf/perf-ui.js VERSION 2: Wind der Wetterstation am Platz nach Regel V4).
+   VERSION 3 (05.12.2026): Rechnung unverändert; nur die Nummer zusammen mit der Anzeige erhöht (zweites Muster
+   Cessna 172S, Abweichungen vom AFM im Rechenweg).
    VERSION gleich dem ?v= in index.html und in perf/perf-ui.js halten. */
 (function (root, factory) {
   var api = factory();
@@ -45,7 +47,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = 2;
+  var VERSION = 3;
 
   var EPS = 1e-9;
   var FT_M = 0.3048;
