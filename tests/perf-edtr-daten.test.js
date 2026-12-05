@@ -60,7 +60,7 @@ test('EDTR-Daten: Muster und Platz (Schema 2) werden angenommen, Index passt; wa
   assert.deepEqual(core.validateAirfield(AF), { ok: true, errors: [] });
   assert.deepEqual(core.validateAircraft(AC), { ok: true, errors: [] });
   assert.deepEqual([AF.schema, AC.schema], [2, 2]);
-  assert.deepEqual(INDEX.aircraft.map((a) => [a.id, a.file]), [['p2008', 'p2008.json']]);
+  assert.deepEqual(INDEX.aircraft.map((a) => [a.id, a.file]), [['p2008', 'p2008.json'], ['c172s', 'c172s.json']]);
   INDEX.aircraft.forEach((a) => assert.equal(readJson('perf/aircraft/' + a.file).id, a.id, a.file));
   assert.equal(INDEX.default, 'p2008');
   // Platz und Muster wie in der Handrechnung (Pisten, Längen, Gewichte, Regeln)

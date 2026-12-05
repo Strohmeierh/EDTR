@@ -2,6 +2,7 @@
   "schema": 2,
   "default": "p2008",
   "aircraft": [
-    { "id": "p2008", "label": "Tecnam P2008JC", "registrations": ["D-ENNX"], "file": "p2008.json" }
+    { "id": "p2008", "label": "Tecnam P2008JC", "registrations": ["D-ENNX"], "file": "p2008.json" },
+    { "id": "c172s", "label": "Cessna 172S", "registrations": ["D-ELSH"], "file": "c172s.json" }
   ]
 }

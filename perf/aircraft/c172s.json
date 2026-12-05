@@ -1,0 +1,169 @@
+{
+  "schema": 2,
+  "id": "c172s",
+  "label": "Cessna 172S",
+  "mass": { "kg": 1158, "lb": 2553 },
+  "massNoteDe": "Höchstzulässige Abflugmasse und höchstzulässige Landemasse 1158 kg (Leistungsdaten, S. iv; höchstzulässige Rollmasse 1161 kg). Das deutsche Handbuch nennt die Massen nur in kg; die Pfund sind umgerechnet.",
+  "variantDe": "Cessna Modell 172S; Tabellen der deutschen Handbuchausgabe in Metern",
+  "techniqueDe": "Kurzstart mit Klappen 10° und Kurzlandung mit Klappen 30° (Kapitel 4), Geschwindigkeiten nach AFM",
+  "sourceNoteDe": "Handbuch der baugleichen D-EKSK (deutsche Ausgabe). Massgebend ist das Handbuch der D-ELSH.",
+  "readingRuleDe": "Druckhöhe, Temperatur und beim Start das Gewicht linear zwischen den Tabellenwerten interpoliert; unter dem kleinsten Tabellenwert gilt dieser (unter 0 °C die Spalte 0 °C, unter 999 kg die Tabelle für 999 kg), über dem grössten gibt es keinen Wert (über 40 °C, über 8000 ft Druckhöhe). Das Flugplanungsbeispiel im Handbuch (Kapitel 5, S. 5-4 und 5-8) liest zur sicheren Seite beim nächsthöheren Massen-, Höhen- und Temperaturwert ab.",
+  "footerDe": "Richtwert nach AFM ohne eigenen Sicherheitszuschlag: Kurzstart- und Kurzlandeverfahren, ebene Graspiste; Start mit dem eingegebenen Abfluggewicht (zwischen den Tabellen interpoliert), Landung mit der höchstzulässigen Landemasse. Die Tabellen des AFM gelten für trockene Asphaltbahn; für trockenes Gras sind die Zuschläge des AFM eingerechnet (Start 15 %, Landung 45 % der Rollstrecke). Für nasses Gras nennt das AFM weder beim Start noch bei der Landung einen Wert; die Strecken können dann deutlich länger sein. Nicht berücksichtigt sind Pistenneigung, Zustand von Flugzeug und Motor sowie die Pilotentechnik. Massgebend sind das AFM der Maschine und die eigene Beurteilung.",
+  "sources": {
+    "afm": {
+      "labelDe": "AFM",
+      "title": "Pilot's Operating Handbook and FAA Approved Airplane Flight Manual, Cessna Model 172S; deutsche Ausgabe «Cessna Modell 172S»",
+      "publisher": "The Cessna Aircraft Company",
+      "issue": "Original Issue 8 July 1998; Seitenstand der Leistungsseiten 19. Okt/98",
+      "applicabilityDe": "Handbuch der D-EKSK (Titelblatt: Serial No. 172S8571). Am 05.12.2026 als baugleich zur D-ELSH bezeichnet; das Handbuch der D-ELSH lag nicht vor.",
+      "caveatDe": "Stand der vorliegenden Kopie (Scan ohne Textebene, am Seitenbild abgelesen); massgebend ist das Handbuch im Flugzeug."
+    },
+    "pohEn": {
+      "labelDe": "englisches Original",
+      "title": "Pilot's Operating Handbook and FAA Approved Airplane Flight Manual, Cessna Model 172S",
+      "publisher": "The Cessna Aircraft Company",
+      "issue": "Original Issue 8 July 1998, eingelegt Revision 5 (19 July 2004); Figure 5-5 (S. 5-14 bis 5-16, July 8/98) und Figure 5-11 (S. 5-23/5-24, Revision 4), Werte in ft",
+      "applicabilityDe": "Handbuch der N552SP (Serial No. 172S9404). Nur Beleg für die vier korrigierten Tabellenwerte (afmDeviations); gerechnet wird mit der deutschen Ausgabe in Metern.",
+      "caveatDe": "Die Tabellen der deutschen Ausgabe sind die des Originals mal 0,3048, auf ganze Meter aufgerundet."
+    }
+  },
+  "afmDeviations": [
+    { "phase": "takeoff", "massKg": 999, "pressureAltitudeFt": 0, "temperatureC": 20, "output": "overObstacle", "printed": 348, "used": 368, "unit": "m", "page": "5-16", "source": "pohEn", "originalFt": 1205 },
+    { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 5000, "temperatureC": 20, "output": "groundRoll", "printed": 206, "used": 215, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 705 },
+    { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 6000, "temperatureC": 20, "output": "groundRoll", "printed": 216, "used": 223, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 730 },
+    { "phase": "landing", "massKg": 1158, "pressureAltitudeFt": 7000, "temperatureC": 20, "output": "groundRoll", "printed": 223, "used": 232, "unit": "m", "page": "5-23", "source": "pohEn", "originalFt": 760 }
+  ],
+  "afmDeviationsNoteDe": "Vier Tabellenwerte der deutschen Ausgabe sind offensichtlich verdruckt und zu kurz; gerechnet wird mit dem Wert des englischen Originals, in Meter umgerechnet und aufgerundet. Vier weitere Werte sind länger als im Original und bleiben wie gedruckt (Start 1158 kg: 5000 ft/0 °C Rollstrecke 434 m und 6000 ft/40 °C Rollstrecke 615 m; Landung: 4000 ft/30 °C und 5000 ft/20 °C Strecke über 15 m je 479 m).",
+  "charts": {
+    "takeoff": {
+      "source": "afm",
+      "title": "Startstrecke für Kurzstarts mit einer Abflugmasse von 1158 kg",
+      "ref": { "figure": "Abb. 5-5 (1 Blatt von 3)", "page": "5-14" },
+      "conditionsDe": "Kurzstartverfahren (Kapitel 4): Klappen 10°, Vollgas vor Lösen der Bremsen, Abheben mit 51 KIAS, 56 KIAS in 15 m Höhe; Asphaltbahn, trocken, eben, kein Wind.",
+      "notesDe": [
+        "Gegenwind: −10 % je 9 kt.",
+        "Trockene Grasbahn: +15 % der Startrollstrecke auf beide Strecken.",
+        "Für nasses Gras nennt das AFM beim Start keinen Wert.",
+        "Über 3000 ft Platzhöhe das Gemisch vor dem Start auf maximale Drehzahl verarmen.",
+        "Nicht gerechnet: Rückenwind (im AFM bis 10 kt: +10 % je 2 kt)."
+      ],
+      "base": { "surface": "paved", "surfaceCondition": "dry" },
+      "massRead": "linear",
+      "table": {
+        "type": "grid",
+        "axes": [
+          { "quantity": "pressureAltitude", "unit": "ft", "values": [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000], "read": "linear", "below": "lowest", "above": "none" },
+          { "quantity": "temperature", "unit": "degC", "values": [0, 10, 20, 30, 40], "read": "linear", "below": "lowest", "above": "none" }
+        ],
+        "outputs": [{ "id": "groundRoll", "unit": "m" }, { "id": "overObstacle", "unit": "m" }],
+        "obstacle": { "value": 50, "unit": "ft" },
+        "cells": [
+          [[263, 447], [283, 481], [304, 516], [327, 553], [351, 594]],
+          [[287, 488], [309, 525], [333, 565], [357, 607], [385, 652]],
+          [[313, 536], [339, 577], [365, 621], [392, 668], [421, 719]],
+          [[344, 588], [371, 635], [400, 684], [431, 739], [463, 795]],
+          [[377, 647], [408, 700], [440, 757], [473, 819], [507, 879]],
+          [[434, 716], [447, 777], [484, 841], [521, 908], [557, 978]],
+          [[456, 795], [493, 864], [533, 938], [572, 1013], [615, 1094]],
+          [[502, 888], [545, 967], [586, 1050], [630, 1138], [676, 1234]],
+          [[556, 996], [601, 1091], [647, 1184], [696, 1289], [748, 1408]]
+        ]
+      },
+      "lowerWeights": [
+        {
+          "mass": { "kg": 1090, "lb": 2403 },
+          "title": "Startstrecke für Kurzstarts mit einer Abflugmasse von 1090 kg",
+          "ref": { "figure": "Abb. 5-5 (2 Blatt von 3)", "page": "5-15" },
+          "conditionsRefDe": "Bedingungen und Anmerkungen auf S. 5-15 wie auf S. 5-14, aber Abheben mit 48 KIAS und 54 KIAS in 15 m Höhe. Das Handbuch nennt die Masse nur in kg; die Pfund sind umgerechnet.",
+          "table": {
+            "type": "grid",
+            "axes": [
+              { "quantity": "pressureAltitude", "unit": "ft", "values": [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000], "read": "linear", "below": "lowest", "above": "none" },
+              { "quantity": "temperature", "unit": "degC", "values": [0, 10, 20, 30, 40], "read": "linear", "below": "lowest", "above": "none" }
+            ],
+            "outputs": [{ "id": "groundRoll", "unit": "m" }, { "id": "overObstacle", "unit": "m" }],
+            "obstacle": { "value": 50, "unit": "ft" },
+            "cells": [
+              [[228, 389], [244, 418], [263, 449], [283, 479], [304, 514]],
+              [[248, 424], [267, 456], [287, 490], [309, 525], [331, 563]],
+              [[270, 464], [292, 499], [315, 537], [339, 577], [363, 620]],
+              [[296, 508], [321, 548], [345, 589], [371, 635], [399, 681]],
+              [[325, 559], [351, 603], [379, 650], [408, 700], [437, 749]],
+              [[357, 615], [386, 665], [415, 719], [447, 772], [479, 829]],
+              [[392, 681], [424, 736], [458, 797], [492, 856], [527, 920]],
+              [[432, 754], [467, 819], [504, 885], [540, 954], [580, 1028]],
+              [[476, 841], [516, 915], [554, 989], [595, 1068], [639, 1156]]
+            ]
+          }
+        },
+        {
+          "mass": { "kg": 999, "lb": 2202 },
+          "title": "Startstrecke für Kurzstarts mit einer Abflugmasse von 999 kg",
+          "ref": { "figure": "Abb. 5-5 (3 Blatt von 3)", "page": "5-16" },
+          "conditionsRefDe": "Bedingungen und Anmerkungen auf S. 5-16 wie auf S. 5-14, aber Abheben mit 44 KIAS und 50 KIAS in 15 m Höhe. Das Handbuch nennt die Masse nur in kg; die Pfund sind umgerechnet. MSL/20 °C: Strecke über 15 m gedruckt 348 m, hier 368 m (siehe afmDeviations).",
+          "table": {
+            "type": "grid",
+            "axes": [
+              { "quantity": "pressureAltitude", "unit": "ft", "values": [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000], "read": "linear", "below": "lowest", "above": "none" },
+              { "quantity": "temperature", "unit": "degC", "values": [0, 10, 20, 30, 40], "read": "linear", "below": "lowest", "above": "none" }
+            ],
+            "outputs": [{ "id": "groundRoll", "unit": "m" }, { "id": "overObstacle", "unit": "m" }],
+            "obstacle": { "value": 50, "unit": "ft" },
+            "cells": [
+              [[187, 322], [200, 345], [216, 368], [232, 394], [249, 421]],
+              [[203, 350], [220, 376], [235, 402], [254, 431], [272, 460]],
+              [[222, 382], [240, 409], [258, 438], [277, 470], [298, 504]],
+              [[243, 417], [263, 447], [283, 479], [304, 514], [325, 551]],
+              [[266, 455], [287, 490], [309, 527], [333, 566], [356, 603]],
+              [[292, 499], [315, 539], [339, 580], [365, 621], [389, 664]],
+              [[321, 549], [345, 592], [373, 638], [400, 684], [427, 731]],
+              [[351, 606], [380, 655], [409, 704], [438, 755], [470, 809]],
+              [[388, 670], [418, 725], [450, 780], [482, 838], [517, 900]]
+            ]
+          }
+        }
+      ],
+      "corrections": [
+        { "kind": "headwind", "type": "percentPer", "percent": -10, "per": 9, "unit": "kt" },
+        { "kind": "surface", "type": "addPercentOf", "surface": "grass", "surfaceCondition": "dry", "percent": 15, "of": "groundRoll" }
+      ]
+    },
+    "landing": {
+      "source": "afm",
+      "title": "Landestrecke für Kurzlandungen mit einer Abflugmasse von 1158 kg",
+      "ref": { "figure": "Abb. 5-11", "page": "5-23" },
+      "conditionsDe": "Kurzlandeverfahren (Kapitel 4): Klappen 30°, Leerlauf, maximales Bremsen, 61 KIAS in 15 m Höhe; Asphaltbahn, trocken, eben, ohne Wind. Der Titel der Seite nennt «Abflugmasse»; die höchstzulässige Landemasse ist ebenfalls 1158 kg. 5000, 6000 und 7000 ft bei 20 °C: Rollstrecke gedruckt 206, 216 und 223 m, hier 215, 223 und 232 m (siehe afmDeviations).",
+      "notesDe": [
+        "Gegenwind: −10 % je 9 kt.",
+        "Trockene Grasbahn: +45 % der Landerollstrecke auf beide Strecken.",
+        "Für nasses Gras nennt das AFM bei der Landung keinen Wert.",
+        "Nicht gerechnet: Rückenwind (im AFM bis 10 kt: +10 % je 2 kt) und die Landung mit eingefahrenen Klappen (+9 KIAS, rund 35 % länger)."
+      ],
+      "base": { "surface": "paved", "surfaceCondition": "dry" },
+      "table": {
+        "type": "grid",
+        "axes": [
+          { "quantity": "pressureAltitude", "unit": "ft", "values": [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000], "read": "linear", "below": "lowest", "above": "none" },
+          { "quantity": "temperature", "unit": "degC", "values": [0, 10, 20, 30, 40], "read": "linear", "below": "lowest", "above": "none" }
+        ],
+        "outputs": [{ "id": "groundRoll", "unit": "m" }, { "id": "overObstacle", "unit": "m" }],
+        "obstacle": { "value": 50, "unit": "ft" },
+        "cells": [
+          [[167, 394], [173, 403], [179, 412], [185, 421], [191, 432]],
+          [[173, 403], [179, 412], [185, 423], [191, 434], [199, 443]],
+          [[179, 414], [187, 423], [193, 434], [199, 444], [205, 455]],
+          [[187, 423], [193, 435], [200, 446], [206, 456], [212, 467]],
+          [[193, 435], [200, 446], [206, 456], [214, 479], [222, 479]],
+          [[200, 446], [208, 458], [215, 479], [222, 481], [229, 493]],
+          [[208, 458], [216, 470], [223, 482], [231, 495], [238, 507]],
+          [[216, 472], [223, 484], [232, 496], [240, 508], [248, 521]],
+          [[225, 484], [232, 498], [241, 510], [249, 524], [257, 536]]
+        ]
+      },
+      "corrections": [
+        { "kind": "headwind", "type": "percentPer", "percent": -10, "per": 9, "unit": "kt" },
+        { "kind": "surface", "type": "addPercentOf", "surface": "grass", "surfaceCondition": "dry", "percent": 45, "of": "groundRoll" }
+      ]
+    }
+  }
+}

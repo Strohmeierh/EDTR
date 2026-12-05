@@ -109,7 +109,8 @@ test('P2008 Daten: Plausibilität – monoton, Landung überall 209 m Luftstreck
 test('P2008 Daten: Gewichte, Quellen, Bedingungen und Korrekturen wie im AFM; Kennzeichen D-ENNX', () => {
   assert.deepEqual(core.validateAircraft(P2008), { ok: true, errors: [] });
   assert.deepEqual([P2008.id, P2008.label, P2008.schema], ['p2008', 'Tecnam P2008JC', 2]);
-  assert.deepEqual(LIST, [{ id: 'p2008', label: 'Tecnam P2008JC', file: 'p2008.json', registrations: ['D-ENNX'] }]);
+  assert.deepEqual(LIST, [{ id: 'p2008', label: 'Tecnam P2008JC', file: 'p2008.json', registrations: ['D-ENNX'] },
+    { id: 'c172s', label: 'Cessna 172S', file: 'c172s.json', registrations: ['D-ELSH'] }]);
   // Section 2, Ziffer 14 (S. MT2-12): MTOW = MLW = 650 kg (1433 lb); Starttabellen 650, 600, 550 kg (das AFM nennt dort nur kg)
   assert.deepEqual(P2008.mass, { kg: 650, lb: 1433 });
   assert.deepEqual(P2008.charts.takeoff.lowerWeights.map((e) => [e.mass.kg, e.mass.lb, e.ref.page, e.title]),

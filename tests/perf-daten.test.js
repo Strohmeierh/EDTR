@@ -1,4 +1,5 @@
-// Daten wörtlich (Stand 01.12.2026): Platz EDTR, Flugzeugliste und Tecnam P2008JC (D-ENNX). Geprüft werden die Zahlen
+// Daten wörtlich (Stand 01.12.2026, Cessna 172S seit 05.12.2026): Platz EDTR, Flugzeugliste und Tecnam P2008JC (D-ENNX).
+// Die Cessna 172S (D-ELSH) prüft Zelle für Zelle tests/perf-c172s.test.js; hier ihre Texte (texte.json). Geprüft werden die Zahlen
 // gegen unabhängige Angaben (Platz: DFS-Flugplatzkarte und Sichtflugkarte vom 13 NOV 2025 laut Faktenblatt; Muster:
 // Supplement S9 des AFM), die Texte Zeichen für Zeichen gegen tests/fixtures/texte.json und der Inhalt von p2008.json
 // gegen die Vorlage im zweiten Dashboard-Repo (einzige Änderung sources.afm.applicabilityDe, Plan Abschnitt 5).
@@ -23,8 +24,8 @@ const INDEX = readJson('perf/aircraft/index.json').data;
 const AF = readJson('perf/airfields/edtr.json').data;
 const AC = readJson('perf/aircraft/p2008.json').data;
 
-const FILES = ['perf/aircraft/index.json', 'perf/aircraft/p2008.json', 'perf/airfields/edtr.json',
-  'tests/fixtures/texte.json', 'tests/fixtures/p2008_isa.json'];
+const FILES = ['perf/aircraft/index.json', 'perf/aircraft/p2008.json', 'perf/aircraft/c172s.json', 'perf/airfields/edtr.json',
+  'tests/fixtures/texte.json', 'tests/fixtures/p2008_isa.json', 'tests/fixtures/c172s_de.json', 'tests/fixtures/c172s_en.json'];
 
 test('Daten: JSON ohne BOM und nur mit LF, alle Dateien vorhanden', () => {
   FILES.forEach((rel) => {
@@ -33,8 +34,8 @@ test('Daten: JSON ohne BOM und nur mit LF, alle Dateien vorhanden', () => {
     assert.ok(!buf.includes(13), rel + ' enthält CR');
     assert.equal(buf[buf.length - 1], 10, rel + ': LF am Schluss');
   });
-  // nur die erwarteten Datendateien (ein Muster, ein Platz)
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'perf', 'aircraft')).sort(), ['index.json', 'p2008.json']);
+  // nur die erwarteten Datendateien (zwei Muster, ein Platz)
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'perf', 'aircraft')).sort(), ['c172s.json', 'index.json', 'p2008.json']);
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'perf', 'airfields')).sort(), ['edtr.json']);
 });
 
@@ -57,10 +58,13 @@ test('Daten wörtlich: Platz EDTR – 925 ft, Pisten 06/24 rechtweisend 062°/24
   assert.ok(AF.remarks.some((r) => r.includes('Warnblinkleuchte der Winde')));
 });
 
-test('Daten wörtlich: Flugzeugliste – ein Muster Tecnam P2008JC (D-ENNX), Standard p2008', () => {
+test('Daten wörtlich: Flugzeugliste – Tecnam P2008JC (D-ENNX) und Cessna 172S (D-ELSH), Standard p2008', () => {
   assert.deepEqual(INDEX, {
     schema: 2, default: 'p2008',
-    aircraft: [{ id: 'p2008', label: 'Tecnam P2008JC', registrations: ['D-ENNX'], file: 'p2008.json' }]
+    aircraft: [
+      { id: 'p2008', label: 'Tecnam P2008JC', registrations: ['D-ENNX'], file: 'p2008.json' },
+      { id: 'c172s', label: 'Cessna 172S', registrations: ['D-ELSH'], file: 'c172s.json' }
+    ]
   });
 });
 

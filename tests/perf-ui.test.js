@@ -17,6 +17,7 @@ const core = require(path.join(ROOT, 'perf', 'perf.js'));
 const H = require('./helpers/p2008-hand.js');
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 const P2008 = readJson('perf/aircraft/p2008.json');
+const C172S = readJson('perf/aircraft/c172s.json');
 const AF = readJson('perf/airfields/edtr.json');
 const INDEX_RAW = readJson('perf/aircraft/index.json');
 const LIST = ui.parseIndex(INDEX_RAW).list;
@@ -303,8 +304,10 @@ test('Referenzfall: Zahlen wie die Handrechnung, nur Piste 24, Unterzeile, Einga
   assert.equal(block(html, '06'), null, 'Rückenwindpiste gezeigt');
   assert.ok(has(block(html, '24'), 'Start 205 m 393 m 575 m Landung 239 m 589 m 405 m'), text(block(html, '24')));
   assert.ok(block(html, '24').includes('<div class="perf-finding perf-amber">Landung: über 15 m länger als verfügbar.</div>'));
-  assert.ok(html.includes('<div class="perf-ac perf-ac-one">Tecnam P2008JC</div>'), 'ein Muster: Name ohne Auswahl');
-  assert.ok(!html.includes('<select'), 'keine Auswahl bei einem Muster');
+  // zwei Muster: Auswahl mit Beschriftung, P2008 gewählt
+  assert.ok(html.includes('<label class="perf-ac-label" for="perf-ac">Flugzeug wählen</label>'), 'Beschriftung der Auswahl');
+  assert.ok(html.includes('<option value="p2008" selected>Tecnam P2008JC</option><option value="c172s">Cessna 172S</option></select>'), 'Auswahl');
+  assert.ok(!html.includes('perf-ac-one'), 'kein Name ohne Auswahl');
   const m = /<div class="perf-ac-sub" id="perf-ac-sub">(.*?)<\/div>/.exec(html);
   assert.equal(text(m[1]).trim(), 'D-ENNX · max. 650 kg');
   assert.ok(html.endsWith('<div class="perf-foot">' + ui.TEXT.advice + '</div>'), 'Pflichthinweis am Schluss');
@@ -881,7 +884,8 @@ function fakeBrowser(opts) {
     clock: NOW, fetchUrls: [], failPerf: !!opts.failPerf, intervals: [], timeouts: [], docListeners: {},
     writes: 0, writesBy: {}, nodes: {}, valueWrites: 0, store: Object.assign({}, opts.store),
     files: Object.assign({
-      'perf/aircraft/index.json': INDEX_RAW, 'perf/airfields/edtr.json': AF, 'perf/aircraft/p2008.json': P2008
+      'perf/aircraft/index.json': INDEX_RAW, 'perf/airfields/edtr.json': AF, 'perf/aircraft/p2008.json': P2008,
+      'perf/aircraft/c172s.json': C172S
     }, opts.files)
   };
   const card = fakeEl(env, 'perf-card');
@@ -1037,7 +1041,7 @@ test('boot: Platzstation mit QNH aus Möhlin – der Takt prüft dessen Messzeit
 });
 
 test('boot: Auf- und Zuklappen gemerkt (edtr-perf-open), Musterwahl gespeichert (edtr-perf-aircraft), privater Modus', async (t) => {
-  // zweites Muster nur für diesen Test (die ausgelieferte Liste hat eines, dann gibt es keine Auswahl)
+  // drittes Muster nur für diesen Test (Kopie des P2008 mit eigener Kennung; die ausgelieferte Liste prüft der Test zur C172S)
   const B = clone(P2008);
   B.id = 'p2008b';
   B.label = 'Tecnam P2008JC Probe';
@@ -1071,7 +1075,7 @@ test('boot: Auf- und Zuklappen gemerkt (edtr-perf-open), Musterwahl gespeichert 
   await settle();
   assert.ok(teaserText(next).startsWith('Tecnam P2008JC Probe'), teaserText(next));
   // gespeichertes Muster gibt es nicht mehr: Standard
-  const gone = fakeBrowser({ store: { 'edtr-perf-aircraft': 'c172' }, initialWx: wxMoe() });
+  const gone = fakeBrowser({ store: { 'edtr-perf-aircraft': 'gibtesnicht' }, initialWx: wxMoe() });
   ui.boot(gone.win);
   await settle();
   assert.equal(teaserText(gone), REF_TEASER);
@@ -1111,4 +1115,142 @@ test('boot: Gewichtsfeld beim P2008 – Höchstgewicht im Feld, Tippen rechnet n
   assert.equal(env.mass.querySelector('.perf-mass-err').textContent, '');
   assert.equal(el.getAttribute('aria-invalid'), 'false');
   assert.ok(teaserText(env).startsWith('Tecnam P2008JC · 600 kg · Piste 24'), teaserText(env));
+});
+
+/* ── Cessna 172S (D-ELSH), zweites Muster (Plan Cessna 172S, Abschnitt 3) ─ */
+// Sollwerte aus der Handrechnung in tests/perf-c172s.test.js (Fälle C, D, F, F′, F″)
+
+const C172_START = ' ‖ 10 °C | [15,0 °C] | 20 °C ‖ 0 ft: 283/481 | ~ | 304/516 ‖ [925 ft]: ~ | *318,9375/541,5125* | ~ ‖ 1.000 ft: 309/525 | ~ | 333/565';
+const C172_LANDING = ' ‖ 10 °C | [15,0 °C] | 20 °C ‖ 0 ft: 173/403 | ~ | 179/412 ‖ [925 ft]: ~ | *181,55/416,75* | ~ ‖ 1.000 ft: 179/412 | ~ | 185/423';
+const C172_DEV_START = '* Abweichung vom AFM S. 5-16, 0 ft / 20 °C: über 15 m gedruckt 348 m (Druckfehler), gerechnet mit 368 m (englisches Original: 1.205 ft).';
+const C172_DEV_LANDING = '* Abweichung vom AFM S. 5-23, 5.000 ft / 20 °C: Rollstrecke gedruckt 206 m (Druckfehler), gerechnet mit 215 m (englisches Original: 705 ft).';
+const C172_READING = 'Das AFM hat 4 Druckfehler in den Tabellen; korrigierte Werte sind mit * markiert.';
+const C172_QUELLE = 'Quelle: Handbuch der baugleichen D-EKSK (deutsche Ausgabe). Massgebend ist das Handbuch der D-ELSH.';
+
+test('C172S Anzeige (Fall F): Zahlen wie die Handrechnung, Auswahl, Unterzeile, Gewichtshinweis, Rechenweg mit Quelle und Graszuschlag, keine Faktorzeile', () => {
+  const html = render(wxMoe(), { aircraft: C172S, selectedId: 'c172s', detailsOpen: true });
+  assertClean(html);
+  assert.equal(block(html, '06'), null, 'Rückenwindpiste gezeigt');
+  const b = block(html, '24');
+  assert.ok(has(b, 'Piste 24 · Gegenwind 9 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 335 m 536 m 575 m Landung 246 m 457 m 405 m'), text(b));
+  // Kippfall (F′): ohne Wind 590 m über 15 m, nur bis 1.145 kg
+  assert.ok(has(b, 'Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 590 m über 15 m (verfügbar 575 m) und nur bis 1.145 kg möglich.'), text(b));
+  assert.ok(has(b, 'Landung: über 15 m länger als verfügbar.'), text(b));
+  assert.ok(html.includes('<option value="p2008">Tecnam P2008JC</option><option value="c172s" selected>Cessna 172S</option>'), 'Auswahl');
+  assert.equal(text(/<div class="perf-ac-sub" id="perf-ac-sub">(.*?)<\/div>/.exec(html)[1]).trim(), 'D-ELSH · max. 1.158 kg');
+  assert.equal(text(/<div class="perf-mass-hint" id="perf-mass-hint">(.*?)<\/div>/.exec(html)[1]), 'Zwischen 999, 1.090 und 1.158 kg interpoliert (darunter 999 kg).');
+  assert.ok(!has(html, 'Eingerechnet nach AFM'), 'keine Faktorzeile');
+  const d = details(html), dt = text(d);
+  assert.deepEqual(afmGrids(d), [C172_START, C172_LANDING]);
+  [
+    'Eingaben: 1.158 kg, Landung 1.158 kg · Druckhöhe 925 ft (QNH 1013,3, Platz 925 ft) · 15,0 °C · trocken',
+    'AFM: Kurzstart mit Klappen 10° und Kurzlandung mit Klappen 30° (Kapitel 4), Geschwindigkeiten nach AFM ' + C172_QUELLE,
+    'Piste 24 (242°) · Gegenwind 9,99 kt → 9 kt',
+    'Start · AFM S. 5-14 · 1.158 kg ' + AFM_LEGEND,
+    'interpoliert 318,9375 m 541,5125 m',
+    'Gegenwind 9 kt: −10 % je 9 kt = −10 % ≈287,04 m ≈487,36 m',
+    'Gras +15 % der Rollstrecke (≈+47,84 m) 334,89 m 535,21 m',
+    'aufgerundet 335 m 536 m',
+    'Landung · AFM S. 5-23 · max. 1.158 kg ' + AFM_LEGEND,
+    'interpoliert 181,55 m 416,75 m',
+    'Gegenwind 9 kt: −10 % je 9 kt = −10 % 163,395 m 375,075 m',
+    'Gras +45 % der Rollstrecke (+81,6975 m) 245,1 m 456,78 m',
+    'aufgerundet 246 m 457 m',
+    'Nicht berücksichtigt: Pistenneigung, Sicherheitszuschlag. ' + C172_READING
+  ].forEach((s) => assert.ok(dt.includes(s), 'fehlt: ' + s + '\n' + dt));
+  // 1.158 kg: keine korrigierte Zelle im Ausschnitt, aber der Satz in der Lesehilfe
+  assert.ok(!d.includes('perf-afm-dev') && !d.includes('perf-steps-dev'), 'kein Stern, keine Zeile');
+  assert.ok(dt.trim().endsWith(C172_READING), dt);
+  // nass: das AFM nennt für nasses Gras keinen Wert (Start und Landung), «möglich bis» offen
+  const wet = render(wxMoe({ rain1hMm: 0.6 }), { aircraft: C172S });
+  const warn = /<div class="perf-cond perf-warn" role="note"><div>(.*?)<\/div><\/div>/.exec(wet);
+  assert.equal(text(warn[1]), 'Nass (Möhlin: 0,6 mm Regen in der letzten Stunde): kein AFM-Wert für nasses Gras – Strecken können deutlich länger sein.');
+  assert.ok(has(block(wet, '24'), 'Ob mit weniger Gewicht möglich, ist nass offen: kein AFM-Wert.'), text(block(wet, '24')));
+  // nicht in Kurzzeile und Karte ausserhalb des Rechenwegs
+  const p = parts(wxMoe(), { aircraft: C172S, detailsOpen: true });
+  ['Druckfehler', 'Quelle:', 'D-EKSK'].forEach((w) => assert.ok(!p.body.replace(details(p.body), '').includes(w) && !p.teaser.includes(w), w));
+});
+
+test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne; Landung auf 4.500 ft «215*»; kaputte Liste rechnet', () => {
+  // 1.050 kg windstill (Fall D an 925 ft): Ausschnitt 999 kg mit der korrigierten Zelle 0 ft / 20 °C
+  const d = details(parts(wxMoe({ windKt: 0.6 }), { aircraft: C172S, detailsOpen: true, massText: '1050' }).body);
+  assert.deepEqual(devGrids(d).slice(0, 2), [
+    '1.090 kg ‖ 10 °C | [15,0 °C] | 20 °C ‖ 0 ft: 244/418 | ~ | 263/449 ‖ [925 ft]: ~ | *275,2375/470,0375* | ~ ‖ 1.000 ft: 267/456 | ~ | 287/490',
+    '999 kg ‖ 10 °C | [15,0 °C] | 20 °C ‖ 0 ft: 200/345 | ~ | 216/368* ‖ [925 ft]: ~ | *226,0375/386,5625* | ~ ‖ 1.000 ft: 220/376 | ~ | 235/402'
+  ]);
+  assert.ok(d.includes('216<span class="perf-afm-2">368' + DEV_MARK + '</span>'), 'Stern hinter 368, in der Zeile über 15 m');
+  assert.equal(d.split('perf-steps-dev').length - 1, 1, 'eine Zeile (beide Pisten teilen die Tabelle)');
+  const dt = text(d);
+  assert.ok(dt.includes('235 402 ' + C172_DEV_START + ' interpoliert für 1.050 kg ≈253,61 m ≈433,35 m'), dt);
+  assert.ok(dt.includes('Gras +15 % der Rollstrecke (≈+38,04 m) 291,66 m 471,39 m aufgerundet 292 m 472 m'), dt);
+  assert.ok(dt.trim().endsWith(C172_READING));
+  // 1.158 kg windstill: weder Stern noch Zeile, aber der Satz
+  const e = details(parts(wxMoe({ windKt: 0.6 }), { aircraft: C172S, detailsOpen: true }).body);
+  assert.ok(!e.includes('perf-afm-dev') && !e.includes('perf-steps-dev') && text(e).includes(C172_READING), text(e));
+  // Landung auf einer Platzkopie in 4.500 ft, 20 °C: Zeilen 4.000 und 5.000 ft, Spalte 20 °C; 215 mit Stern, 206 (4.000 ft,
+  // so gedruckt und richtig) ohne
+  const af = clone(AF);
+  af.elevation.value = 4500;
+  const l = parts(wxMoe({ windKt: 0.6, tempC: 20 }), { aircraft: C172S, airfield: af, detailsOpen: true });
+  assert.equal(l.kind, 'result');
+  const ld = details(l.body);
+  const lg = devGrids(ld);
+  assert.equal(lg[lg.length - 1], ' ‖ [20 °C] ‖ 4.000 ft: ~206/456 ‖ [4.500 ft]: *210,5/467,5* ‖ 5.000 ft: ~215*/479');
+  assert.ok(ld.includes('<td class="perf-afm-in">215' + DEV_MARK + '<span class="perf-afm-2">479</span></td>'), ld);
+  assert.ok(text(ld).includes(C172_DEV_LANDING + ' interpoliert 210,5 m 467,5 m'), text(ld));
+  assert.ok(!text(ld).includes(C172_DEV_START));
+  // fehlerhafte afmDeviations: Karte rechnet wie ohne Abweichungen, keine Ausnahme
+  [undefined, 'kaputt', { a: 1 }, [null, { phase: 'landing' }], C172S.afmDeviations.map((x) => Object.assign({}, x, { output: 'gesamt' }))].forEach((list, i) => {
+    const ac = clone(C172S);
+    ac.afmDeviations = list;
+    let p;
+    assert.doesNotThrow(() => { p = parts(wxMoe({ windKt: 0.6 }), { aircraft: ac, detailsOpen: true, massText: '1050' }); }, 'Liste ' + i);
+    assert.equal(p.kind, 'result', 'Liste ' + i);
+    assert.ok(!p.body.includes('perf-afm-dev') && !p.body.includes('Druckfehler'), 'Liste ' + i);
+    assert.ok(has(block(p.body, '24'), 'Start 292 m 472 m 575 m'), 'Liste ' + i);
+  });
+});
+
+test('C172S parseMass: 579 bis 1.158 kg, «1.050» gilt; Fehlertexte mit Beispiel «1.128»', () => {
+  const kg = (t) => ui.parseMass(t, C172S).kg;
+  [['1.050', 1050], ['1050', 1050], ['1158', 1158], ['579', 579], ["1'050", 1050]].forEach(([t, v]) => assert.equal(kg(t), v, t));
+  const err = (t) => ui.parseMass(t, C172S).error.replace(/ /g, ' ');
+  assert.equal(err('578'), '578 kg: unplausibel tief (unter 579 kg) – keine Berechnung.');
+  assert.equal(err('1159'), '1.159 kg: über dem Höchstgewicht von 1.158 kg – keine Berechnung.');
+  ['abc', '1.05', '1050,5', '10.50'].forEach((t) => assert.equal(err(t), 'Bitte ganze kg eingeben, z. B. 1.128.', t));
+  assert.equal(ui.parseMass('62.0', P2008).error, 'Bitte ganze kg eingeben, z. B. 620.');
+});
+
+test('boot mit der ausgelieferten Liste: Start P2008, Wechsel auf C172S (Laden, Speicher, Kurzzeile, Feld 1.158, 1.050 kg), zurück, neuer Seitenaufruf', async (t) => {
+  const env = startBrowser(t, { initialWx: wxMoe() });
+  await settle();
+  assert.equal(teaserText(env), REF_TEASER);
+  assert.ok(!env.fetchUrls.some((u) => u.startsWith('perf/aircraft/c172s.json')), 'C172S noch nicht geladen');
+  assert.equal(env.sel.querySelector('select').value, 'p2008');
+  choose(env, 'c172s');
+  assert.equal(teaserText(env), 'Start- und Landestrecke Lade Flugzeug- und Platzdaten …');
+  await settle();
+  assert.equal(env.store['edtr-perf-aircraft'], 'c172s');
+  assert.equal(teaserText(env), 'Cessna 172S · Piste 24 · Wind Möhlin Rollstrecke: Start 335 m, nur mit Gegenwind · Landung 246 m, über 15 m 457 m');
+  assert.ok(shown(env).includes('D-ELSH · max. 1.158 kg'), shown(env));
+  const el = env.mass.querySelector('input');
+  assert.equal(el.value, '1158', 'Höchstgewicht im Feld');
+  // 1.050 kg tippen: nach der Ruhezeit gerechnet (Fall F″)
+  el.typed('1050');
+  env.mass.listeners.input({ target: el });
+  env.timeouts[env.timeouts.length - 1].fn();
+  assert.ok(teaserText(env).startsWith('Cessna 172S · 1.050 kg · Piste 24'), teaserText(env));
+  assert.ok(shown(env).includes('Start 267 m 429 m 575 m'), shown(env));
+  // zurück zum P2008: Gewicht wieder sein Höchstgewicht, Zahlen wie zuvor
+  choose(env, 'p2008');
+  await settle();
+  assert.equal(env.mass.querySelector('input').value, '650');
+  assert.equal(teaserText(env), REF_TEASER);
+  assert.equal(env.store['edtr-perf-aircraft'], 'p2008');
+  // neuer Seitenaufruf mit gespeicherter C172S: beginnt mit ihr
+  const next = fakeBrowser({ store: { 'edtr-perf-aircraft': 'c172s' }, initialWx: wxMoe() });
+  ui.boot(next.win);
+  await settle();
+  assert.ok(teaserText(next).startsWith('Cessna 172S · Piste 24'), teaserText(next));
+  assert.equal(next.mass.querySelector('input').value, '1158');
 });
