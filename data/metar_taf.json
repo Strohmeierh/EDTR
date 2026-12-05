@@ -2,8 +2,8 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 050700Z AUTO 09007KT 9999 OVC012 01/M01 Q1034 TEMPO OVC008",
-  "obs_utc": "2026-12-05T07:00:00+00:00",
+  "rawOb": "METAR LFSB 050730Z AUTO 09007KT 060V120 9999 OVC012 01/M01 Q1034 TEMPO OVC008",
+  "obs_utc": "2026-12-05T07:30:00+00:00",
   "source": "aviationweather.gov",
   "temp": 1,
   "dewp": -1,
