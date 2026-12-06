@@ -1228,11 +1228,22 @@ function camCards() {
   });
   return out;
 }
-test('Kameras: 29 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, data-src gültig und ohne Ausschnitt', () => {
+test('Kameras: 31 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, data-src gültig und ohne Ausschnitt', () => {
   const cams = camCards();
   const per = {};
   cams.forEach((c) => { per[c.sec] = (per[c.sec] || 0) + 1; });
-  assert.deepEqual(per, { 'EDTR – Flugplatz': 2, 'Umgebung': 9, 'Weitere Flugplätze': 7, 'Fluggebiete': 11 });
+  assert.deepEqual(per, { 'EDTR – Flugplatz': 2, 'Umgebung': 9, 'Weitere Flugplätze': 9, 'Fluggebiete': 11 });
+  assert.deepEqual(cams.filter((c) => c.sec === 'Weitere Flugplätze').map((c) => c.title), ['Flugplatz Schupfart LSZI', 'Hütten EDSF – Start Piste 11',
+    'Flugplatz Dittingen LSPD', 'Flugplatz Bremgarten EDTG', 'Freiburg – beim Flugplatz EDTF', 'Reiselfingen – Blick nach Norden',
+    'Reiselfingen – Blick nach Osten', 'Flughafen Grenchen LSZG', 'Flugplatz Colmar LFGA']);
+  // Reiselfingen (06.12.2026): zwei Panoramen 7680×2160 der Segelfluggruppe, die Karte zeigt die linke Bildhälfte
+  [['Reiselfingen – Blick nach Norden', 'https://wsrv.nl/?url=sfg-reiselfingen.de/webcam/snapshot.jpg', 'Flugplatz Reiselfingen, Blick nach Norden über das Flugfeld'],
+    ['Reiselfingen – Blick nach Osten', 'https://wsrv.nl/?url=sfg-reiselfingen.de/webcam/snapshot1.jpg', 'Flugplatz Reiselfingen, Blick nach Osten mit Fahnenmast']
+  ].forEach(([title, src, alt]) => {
+    const c = cams.find((x) => x.title === title);
+    assert.ok(c, title);
+    assert.deepEqual([c.href, c.src, c.crop, c.alt], ['https://sfg-reiselfingen.de/webcams.html', src, 'cx=0&amp;cy=0&amp;cw=3840&amp;ch=2160&amp;precrop', alt], title);
+  });
   const titles = cams.map((c) => c.title);
   assert.equal(new Set(titles).size, titles.length, 'Titel doppelt: ' + titles.join(', '));
   assert.deepEqual(titles.slice(0, 2), ['EDTR – Windsack, Blick nach Süden', 'EDTR – Blick nach Osten zur Piste']);
@@ -1243,8 +1254,8 @@ test('Kameras: 29 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, 
     assert.equal(cams.find((c) => c.title === t).sec, 'Fluggebiete', t);
   });
   const srcs = cams.filter((c) => c.src).map((c) => c.src);
-  assert.equal(srcs.length, 28);
-  assert.equal(new Set(srcs).size, 28, 'Bildquelle doppelt');
+  assert.equal(srcs.length, 30);
+  assert.equal(new Set(srcs).size, 30, 'Bildquelle doppelt');
   cams.forEach((c) => {
     assert.ok(c.title && c.title.trim() === c.title, 'Titel');
     assert.ok(/^https?:\/\/[^\s"<>]+$/.test(c.href) && !/&(?!amp;)/.test(c.href), c.title + ': Link ' + c.href);
@@ -1259,17 +1270,20 @@ test('Kameras: 29 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, 
     const inner = decodeURIComponent(c.src.slice('https://wsrv.nl/?url='.length));
     assert.ok(/^(https:\/\/)?[a-z0-9.-]+\.[a-z]{2,}\/\S+$/i.test(inner), c.title + ': ' + inner);
     // Ausschnitt: Panoramen 800×450 aus dem oberen Rand; die Windsack-Kamera (1280×1024) zeigt auf der Karte den oberen
-    // Bildteil 1280×720 mit Horizont und Sack (Kalibrierung vom 02.12.2026)
+    // Bildteil 1280×720 mit Horizont und Sack (Kalibrierung vom 02.12.2026); die Reiselfinger Panoramen (7680×2160) zeigen
+    // die linke Bildhälfte 3840×2160
     if (c.crop !== null) {
       assert.ok(/^cx=\d+&amp;cy=0&amp;cw=800&amp;ch=450&amp;precrop$/.test(c.crop) ||
-        (c.title === 'EDTR – Windsack, Blick nach Süden' && c.crop === 'cx=0&amp;cy=0&amp;cw=1280&amp;ch=720&amp;precrop'), c.title + ': ' + c.crop);
+        (c.title === 'EDTR – Windsack, Blick nach Süden' && c.crop === 'cx=0&amp;cy=0&amp;cw=1280&amp;ch=720&amp;precrop') ||
+        (/^Reiselfingen – /.test(c.title) && c.crop === 'cx=0&amp;cy=0&amp;cw=3840&amp;ch=2160&amp;precrop'), c.title + ': ' + c.crop);
     }
     assert.ok(c.alt && c.alt.length > 2, c.title + ': alt');
     assert.ok(c.html.includes('src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="640" height="360"'), c.title);
     assert.ok(c.html.includes('<span class="status-dot"></span>'), c.title);
   });
   assert.deepEqual(cams.filter((c) => c.crop).map((c) => c.title), ['EDTR – Windsack, Blick nach Süden',
-    'Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Flugplatz Schupfart LSZI', 'Flughafen Grenchen LSZG', 'Passwang', 'Weissenstein']);
+    'Pratteln – Blick zum Dinkelberg', 'Basel Bäumlihof – Dinkelberg', 'Flugplatz Schupfart LSZI', 'Reiselfingen – Blick nach Norden',
+    'Reiselfingen – Blick nach Osten', 'Flughafen Grenchen LSZG', 'Passwang', 'Weissenstein']);
   // Titel passen bei 320 px auf eine Zeile (Befund N3: «Basel Bäumlihof – Dinkelberg/Hochrheintal», 41 Zeichen, war
   // abgeschnitten; die längsten übrigen, «Badenweiler – Schwarzwald-Westrand» und «Wegenstetten – FlueCam (Tafeljura)»,
   // haben 34 Zeichen)
