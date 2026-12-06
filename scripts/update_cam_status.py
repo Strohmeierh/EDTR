@@ -13,6 +13,11 @@ Schema:
 Preferred timestamp source is the origin server's HTTP Last-Modified header
 (exact file mtime). When that's unavailable, we fall back to the bot's run
 time -- which is imprecise because GitHub Actions cron drifts heavily.
+
+Headers only (since 06.12.2026): for the hosts in HEAD_ONLY_HOSTS the job asks
+only for the HTTP headers (HEAD) and takes the image time from Last-Modified,
+instead of downloading a large image in every run. Their "hash" is then
+"lm:<lastChange>" instead of a SHA-1.
 """
 import email.utils
 import hashlib
@@ -22,7 +27,7 @@ import sys
 import time
 from datetime import timezone
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 import requests
 
@@ -40,6 +45,13 @@ SRC_PATTERN = re.compile(r'data-src="(https://wsrv\.nl/\?url=[^"]+)"')
 
 TIMEOUT = 20
 USER_AGENT = "Mozilla/5.0 (compatible; CamStatusBot/1.0)"
+
+# Hosts with large images whose server reports the image time in Last-Modified:
+# headers only (HEAD) instead of a download in every run. Reiselfingen: two
+# panoramas of about 2 MB each, a new image about every minute. If the HEAD
+# request fails or brings no usable Last-Modified, the image is downloaded as
+# for every other camera.
+HEAD_ONLY_HOSTS = {"sfg-reiselfingen.de"}
 
 
 def collect_cam_urls():
@@ -73,21 +85,55 @@ def fetch_meta(url):
         if not r.content:
             return None, None
         h = hashlib.sha1(r.content).hexdigest()
-
-        lm_ms = None
-        lm = r.headers.get("Last-Modified")
-        if lm:
-            try:
-                dt = email.utils.parsedate_to_datetime(lm)
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
-                lm_ms = int(dt.timestamp() * 1000)
-            except (TypeError, ValueError, OverflowError):
-                pass
-        return h, lm_ms
+        return h, last_modified_ms(r.headers.get("Last-Modified"))
     except Exception as e:
         print(f"[warn] {url}: {e}", file=sys.stderr)
         return None, None
+
+
+def last_modified_ms(value):
+    """Value of a Last-Modified header as ms since the epoch, or None."""
+    if not value:
+        return None
+    try:
+        dt = email.utils.parsedate_to_datetime(value)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp() * 1000)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def fetch_head(url):
+    """Headers only: return ("lm:<ms>", ms) from Last-Modified, or (None, None)
+    if the request fails, the file is empty or the header is missing."""
+    try:
+        r = requests.head(
+            url,
+            timeout=TIMEOUT,
+            headers={"User-Agent": USER_AGENT, "Cache-Control": "no-cache"},
+            allow_redirects=True,
+        )
+        r.raise_for_status()
+    except Exception as e:
+        print(f"[warn] HEAD {url}: {e}", file=sys.stderr)
+        return None, None
+    if r.headers.get("Content-Length") == "0":
+        return None, None
+    lm_ms = last_modified_ms(r.headers.get("Last-Modified"))
+    if lm_ms is None:
+        return None, None
+    return f"lm:{lm_ms}", lm_ms
+
+
+def fetch_status(url):
+    """fetch_meta, but headers only for HEAD_ONLY_HOSTS. Without a usable HEAD
+    answer the image is downloaded."""
+    if (urlparse(url).hostname or "") in HEAD_ONLY_HOSTS:
+        h, lm_ms = fetch_head(url)
+        if h is not None:
+            return h, lm_ms
+    return fetch_meta(url)
 
 
 def load_status():
@@ -119,7 +165,7 @@ def main():
 
     for wsrv_url in cam_urls:
         origin = origin_url(wsrv_url)
-        h, lm_ms = fetch_meta(origin)
+        h, lm_ms = fetch_status(origin)
         prev = status.get(wsrv_url, {})
 
         if h is None:

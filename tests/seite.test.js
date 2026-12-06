@@ -1296,7 +1296,13 @@ test('Kameras: 31 Karten in vier Abschnitten, eindeutige Titel und Bildquellen, 
   assert.ok(!/\(\?P<|\(\?[aiLmsux]|\\[AZ]/.test(pm[1]), 'Muster mit Python-eigener Syntax: ' + pm[1]);
   const py = [...SRC.matchAll(new RegExp(pm[1], 'g'))].map((m) => m[1]);
   assert.deepEqual(py, srcs);
+  // Reiselfingen: Bilder von rund 2 MB, darum fragt der Statusjob dort nur die Kopfzeilen ab (HEAD, Zeit aus Last-Modified).
+  // Den Ablauf prüft der Pyodide-Test tools\cam-status\kopfzeile_test.html (lokal, nicht im Repo).
+  assert.ok(/^HEAD_ONLY_HOSTS = \{"sfg-reiselfingen\.de"\}\r?$/m.test(pySrc), 'HEAD_ONLY_HOSTS');
+  assert.ok(/^        h, lm_ms = fetch_status\(origin\)\r?$/m.test(pySrc) && !/= fetch_meta\(/.test(pySrc), 'main ruft fetch_status');
   assert.ok(!/data-locksrc|data-status-key/.test(SRC), 'keine Sperr- oder Statusschlüssel-Attribute');
+  // Freiburg: der Stellplatz liefert das Bild seit November 2026 unter /uploads/webcam/ (die alte Adresse /images/ steht seit 02.11.2026)
+  assert.equal(cams.find((c) => c.title === 'Freiburg – beim Flugplatz EDTF').src, 'https://wsrv.nl/?url=stellplatz-freiburg.de/uploads/webcam/webcam.jpg');
   // Colmar braucht https:// in der inneren Adresse (Kamerabericht)
   assert.ok(srcs.includes('https://wsrv.nl/?url=https%3A%2F%2Fwww.colmar.aeroport.fr%2Fwp-content%2Fuploads%2F2025%2F07%2FImg_Cam.jpg'));
 });
