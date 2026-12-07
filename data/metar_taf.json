@@ -2,8 +2,8 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 071900Z AUTO 32004KT 5000 BR FEW004 OVC014 M01/M01 Q1038 BECMG OVC016",
-  "obs_utc": "2026-12-07T19:00:00+00:00",
+  "rawOb": "METAR LFSB 071930Z AUTO 32004KT 5000 BR OVC014 M01/M01 Q1038 BECMG OVC016",
+  "obs_utc": "2026-12-07T19:30:00+00:00",
   "source": "aviationweather.gov",
   "temp": -1,
   "dewp": -1,
@@ -14,10 +14,6 @@
   "wxString": "BR",
   "cover": "OVC",
   "clouds": [
-   {
-    "cover": "FEW",
-    "base": 400
-   },
    {
     "cover": "OVC",
     "base": 1400
