@@ -21,10 +21,10 @@
   "fltCat": "MVFR"
  },
  "taf": {
-  "rawTAF": "TAF AMD LFSB 071619Z 0716/0812 33004KT 7000 OVC016 PROB40 TEMPO 0716/0809 4000 BR OVC006",
-  "issue_utc": "2026-12-07T16:19:00+00:00",
-  "valid_from_utc": "2026-12-07T16:00:00+00:00",
-  "valid_to_utc": "2026-12-08T12:00:00+00:00",
+  "rawTAF": "TAF LFSB 071700Z 0718/0818 33004KT 7000 OVC016 PROB40 TEMPO 0718/0809 4000 BR OVC006",
+  "issue_utc": "2026-12-07T17:00:00+00:00",
+  "valid_from_utc": "2026-12-07T18:00:00+00:00",
+  "valid_to_utc": "2026-12-08T18:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
