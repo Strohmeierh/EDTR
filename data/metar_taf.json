@@ -2,10 +2,10 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 071100Z AUTO 05004KT 010V110 9999 OVC016 00/M03 Q1039 NOSIG",
-  "obs_utc": "2026-12-07T11:00:00+00:00",
+  "rawOb": "METAR LFSB 071130Z AUTO 05004KT 350V140 9999 OVC016 01/M03 Q1039 NOSIG",
+  "obs_utc": "2026-12-07T11:30:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 0,
+  "temp": 1,
   "dewp": -3,
   "wdir": 50,
   "wspd": 4,
