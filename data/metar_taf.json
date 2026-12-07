@@ -2,23 +2,23 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 071500Z AUTO 34006KT 9999 FEW017 M00/M02 Q1038 BECMG 4000 BR OVC006",
-  "obs_utc": "2026-12-07T15:00:00+00:00",
+  "rawOb": "METAR LFSB 071530Z AUTO 33005KT 7000 OVC018 M01/M02 Q1038 BECMG 4000 BR OVC006",
+  "obs_utc": "2026-12-07T15:30:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 0,
+  "temp": -1,
   "dewp": -2,
-  "wdir": 340,
-  "wspd": 6,
-  "visib": "6+",
+  "wdir": 330,
+  "wspd": 5,
+  "visib": 4.35,
   "altim": 1038,
-  "cover": "FEW",
+  "cover": "OVC",
   "clouds": [
    {
-    "cover": "FEW",
-    "base": 1700
+    "cover": "OVC",
+    "base": 1800
    }
   ],
-  "fltCat": "VFR"
+  "fltCat": "MVFR"
  },
  "taf": {
   "rawTAF": "TAF AMD LFSB 071433Z 0714/0812 36004KT 9999 FEW016 BECMG 0716/0719 4000 BR OVC006 PROB30 TEMPO 0719/0809 0400 FG VV/// BECMG 0809/0812 6000 NSW BKN004",
