@@ -1338,7 +1338,13 @@ test('keine Reste: Thermik, Halle, gauge-data, EDSF, Hotzenwald, HST_01, LSZK, F
     // «Schweizerhalle» ist der Industriestandort bei Pratteln, keine Halle der Vorlage
     /^\s*<img class="live-cam" data-src="https:\/\/wsrv\.nl\/\?url=bussimmobilien\.roundshot\.com\/cams\/943\/medium" [^>]*alt="Pratteln, Blick nach Nordosten über Schweizerhalle zum Dinkelberg und Richtung Herten">$/
   ];
-  const treffer = SRC.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => re.test(l));
+  // seit Paket 2 (08.12.2026): Kern und Stil des Zeitstrahls sind in allen drei Dashboards wortgleich (SHA in
+  // tests/paket2-kern.test.js) und nennen das Thermikband der anderen Plätze; sie zählen hier nicht als Reste
+  const zeilen = SRC.split('\n');
+  const block = (a, b) => { const i = zeilen.indexOf(a), j = zeilen.indexOf(b); assert.ok(i > 0 && j > i, a); return [i, j]; };
+  const geteilt = [block('    /* ── Paket-2-Stil (in allen drei Dashboards wortgleich, Test mit SHA-256) ── */', '    /* ── Ende Paket-2-Stil ── */'),
+    block('    // ── Paket-2-Kern (in allen drei Dashboards wortgleich, Test mit SHA-256) ──', '    // ── Ende Paket-2-Kern ──')];
+  const treffer = zeilen.map((l, i) => [i + 1, l]).filter(([n, l]) => re.test(l) && !geteilt.some(([a, b]) => n - 1 >= a && n - 1 <= b));
   treffer.forEach(([n, l]) => assert.ok(erlaubt.some((r) => r.test(l)), 'Zeile ' + n + ': ' + l.trim()));
   assert.equal(treffer.length, 5);
   // weitere Reste der Vorlagen
@@ -1350,9 +1356,10 @@ test('keine Reste: Thermik, Halle, gauge-data, EDSF, Hotzenwald, HST_01, LSZK, F
   assert.ok(!/\d(?:&nbsp;|\s)?m(?:&nbsp;|\s)MSL|m MSL'|' m über/.test(OHNE_BLOB), 'Höhe in m');
   assert.ok(SRC.includes('EDTR – Flugplatz Herten-Rheinfelden · 925 ft MSL'));
   // Lokalzeit Herten, Koordinaten EDTR überall
-  // seit Paket 1 (08.12.2026) schreibt nur noch renderSun die Sonnenzeile (vorher auch renderAll): zwei Aufrufe
+  // seit Paket 1 (08.12.2026) schreibt nur noch renderSun die Sonnenzeile (vorher auch renderAll): zwei Aufrufe; seit
+  // Paket 2 (08.12.2026) der dritte in p2Tag (Tagesgrenzen im Zeitstrahl)
   assert.deepEqual([...SRC.matchAll(/calcSunTimes\(([^)]*)\)/g)].map((m) => m[1]).filter((a) => a !== 'lat, lon'),
-    ['47.5600, 7.7483', '47.5600, 7.7483']);
+    ['47.5600, 7.7483', '47.5600, 7.7483', '47.5600, 7.7483']);
   assert.ok(SRC.includes("    var P1 = { site: 'edtr', tz: 'Europe/Berlin', rwy: { deg: 62, lo: '06', hi: '24' }, ms: 15000,"), 'Speicher edtr-p1-…');
   assert.ok(SRC.includes("'?latitude=47.5600&longitude=7.7483' +") && SRC.includes('&timezone=Europe%2FBerlin'));
   // localStorage-Schlüssel nur edtr-…

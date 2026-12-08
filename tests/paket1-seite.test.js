@@ -826,7 +826,8 @@ function stationTxt(t0, over) {
   return JSON.stringify(Object.assign({}, ST_REPO, { samples: [s(t0, over), s(t0 - 5 * MIN, { gust_kt: 10 })], problem: null }), null, 1);
 }
 const ST_ZEIT = NOW - 5 * MIN, MOE_ZEIT = Date.parse('2026-12-08T13:30:00Z');
-// Open-Meteo wie mit forecast_days=2 (die acht Felder des Trends), 48 h ab 08.12. 00:00 Ortszeit
+// Open-Meteo wie mit forecast_days=2 (die acht Felder des Trends), 48 h ab 08.12. 00:00 Ortszeit (die sieben Felder
+// aus Paket 2 fehlen hier; der Zeitstrahl zeigt dafür «–», geprüft in tests/paket2-seite.test.js)
 function omAntwort(wind) {
   const time = [];
   for (let i = 0; i < 48; i++) time.push('2026-12-' + (i < 24 ? '08' : '09') + 'T' + p2(i % 24) + ':00');
@@ -836,7 +837,10 @@ function omAntwort(wind) {
   Object.keys(v).forEach((k) => { hourly[k] = time.map(() => v[k]); });
   return { latitude: 47.56, longitude: 7.75, utc_offset_seconds: 3600, timezone: 'Europe/Berlin', elevation: 282, hourly_units: {}, hourly };
 }
-const OM_FELDER = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation_probability', 'precipitation', 'cloud_cover', 'cape', 'weather_code'];
+const OM_FELDER = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation_probability', 'precipitation', 'cloud_cover', 'cape', 'weather_code',
+  // Paket 2 (08.12.2026): Zeitstrahl «Prognose nächste 6 h»
+  'visibility', 'cloud_cover_low', 'freezing_level_height', 'wind_speed_850hPa', 'wind_direction_850hPa', 'wind_speed_700hPa',
+  'wind_direction_700hPa'];
 // Netz: eingefrorene Datendateien (tests/fixtures/paket1) vom 08.12.2026; Platzstation, Möhlin (bis 13:20 UTC) und VQHA80 (13:30 UTC) gestellt.
 // o.station: Dateitext der Platzstation (Vorgabe: jüngste Meldung 5 min alt)
 function netzOk(url, o) {
@@ -946,7 +950,7 @@ test('Rauchtest: Start ohne Speicher, alles geladen: Schnittstelle, Wind-Chip (P
     assert.deepEqual(chips, ['CAPE 20', 'Böen 12 kt (Platz)', 'Regen 10 %']);
     s.t.openBrfModal();
     assert.ok(s.els['brf-modal-content'].innerHTML.includes('Wind / Böen') && s.els['brf-modal-content'].innerHTML.includes('gemessen am Platz'), 'Wind-Eintrag im Erklärfenster');
-    // genau ein Open-Meteo-Abruf, 48 h, die acht Felder wie bisher (kein Thermikteil)
+    // genau ein Open-Meteo-Abruf, 48 h, die acht Felder des Trends und seit Paket 2 die sieben des Zeitstrahls (kein Thermikteil)
     const om = s.fetched.filter((u) => u.startsWith('https://api.open-meteo.com/'));
     assert.equal(om.length, 1, om.join('\n'));
     assert.ok(om[0].includes('&forecast_days=2&wind_speed_unit=kn&timezone=Europe%2FBerlin') && !om[0].includes('forecast_hours'), om[0]);

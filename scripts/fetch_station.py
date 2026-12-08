@@ -29,7 +29,7 @@ temperature and pressure at the airfield; MeteoSchweiz Moehlin is the fallback) 
   pressure hPa. Values only as plain decimal text within fixed ranges; directions 0...360, 360 -> 0.
 - A sample is made only with a usable wind speed (time, unit and value checked); every other field may be null.
 - Writing: a new sample only for a new report (more than 45 s from the newest stored one; a report older than that
-  is the problem time). Newest first, at most 6 samples, at most 35 min before the newest one. No fetch timestamp:
+  is the problem time). Newest first, at most 40 samples, at most 185 min before the newest one. No fetch timestamp:
   the file is written (atomically: temp file + replace) only when its content changes, problem.since_utc stays as
   long as the code stays. On a failure the stored samples remain; an unreadable existing file is rebuilt.
 - The file holds no text from the answer except the checked station name (few harmless characters, at most 60) and
@@ -67,8 +67,8 @@ CHAIN = ("http", "format", "errcode", "no_device", "time", "unit", "value")  # o
 MAX_TIMESPAN = 900                  # s: an older report is not used
 LABEL_TOLERANCE = 120               # s: label vs. time of the report
 SAME_REPORT = timedelta(seconds=45)
-MAX_SAMPLES = 6
-MAX_SPAN = timedelta(minutes=35)    # oldest sample vs. the newest one
+MAX_SAMPLES = 40
+MAX_SPAN = timedelta(minutes=185)   # oldest sample vs. the newest one (3 h for the history curve on the page, Paket 2)
 MAX_FUTURE = timedelta(seconds=60)  # stored times later than now + MAX_FUTURE are not plausible
 DEG_C = ("\u2103", "\u00b0C")  # as delivered: U+2103; also accepted: degree sign + C
 DEG = ("\u00ba", "\u00b0")  # as delivered: U+00BA (ordinal indicator); also accepted: degree sign

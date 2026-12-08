@@ -11,12 +11,13 @@
 # Fälle: Testgerüst; echte Antworten (byte-gleich; gleiche Meldung zweimal ohne Schreiben); andere Einheit je Gruppe;
 # errcode; leere und falsche Geräteliste (kein zweiter Abruf); HTML-Seite, leerer Body; Netzfehler; «Today 23:59» um 00:01;
 # «Yesterday», Label 1 h daneben, Toleranz 2 min; timespan 5000/901/negativ/Text; fehlende Gruppen und Felder; Wert «--»,
-# Wertebereiche, Prüfkette; 45-s-Dublettenschutz, ältere Meldung; 7 Meldungen -> 6, 35-min-Fenster; problem setzen,
+# Wertebereiche, Prüfkette; 45-s-Dublettenschutz, ältere Meldung; 41 Meldungen -> 40, 5-min-Takt über 3 h, 185-min-Fenster
+# (seit Paket 2, 08.12.2026; vorher 7 -> 6 und 35 min); problem setzen,
 # halten, löschen; kaputte bestehende Datei; Sommerzeit 28.03. und 31.10.2027; Host-Prüfung; Lauf als __main__ (POST,
 # User-Agent, Body, Exit 0); unerwartete Ausnahme (Exit 1); Stationsname, utc_offset; keine fremden Texte in Datei und Log;
 # 5 Mutationsproben (Plan Abschnitt 7, 02.12.2026): Label-Prüfung, timespan-Grenze, Einheitenprüfung, errcode-Prüfung und
 # Dublettenschutz je einzeln weg, jede muss einen Fall rot machen.
-# Erwartet: «ALLE OK (199)».
+# Erwartet: «ALLE OK (200)».
 import contextlib
 import importlib.util
 import io
@@ -504,19 +505,25 @@ def fall_doppelt():
 
 
 def fall_historie():
-    six = [sample(TS0 - timedelta(minutes=5 * k), 64) for k in range(6)]  # 22:08:21Z bis 21:43:21Z
+    # Seit Paket 2 (08.12.2026) hält die Datei 3 h für die Verlaufskurve der Seite: höchstens 40 Meldungen, höchstens
+    # 185 min vor der jüngsten (vorher 6 Meldungen in 35 min).
     now = utc(2026, 12, 1, 22, 14, 25)  # Meldung 22:13:21Z = «Today 23:13»
     new = sample(utc(2026, 12, 1, 22, 13, 21), 64)
-    r = run(home=home_with(label("Today 23:13")), prev=station(six), now=now)
-    check("7 Meldungen innert 30 min: auf die 6 jüngsten gekürzt, jüngste zuerst",
-          r.rc == 0 and r.js == station([new] + six[:5]), (r.js, r.out))
-    old = [S0, sample(utc(2026, 12, 1, 21, 38, 21), 64), sample(utc(2026, 12, 1, 21, 37, 20), 64)]
+    forty = [sample(TS0 - timedelta(minutes=4 * k), 64) for k in range(40)]  # 22:08:21Z bis 19:32:21Z, alle 4 min
+    r = run(home=home_with(label("Today 23:13")), prev=station(forty), now=now)
+    check("41 Meldungen innert 3 h: auf die 40 jüngsten gekürzt, jüngste zuerst",
+          r.rc == 0 and r.js == station([new] + forty[:39]), (r.js, r.out))
+    takt = [sample(TS0 - timedelta(minutes=5 * k), 64) for k in range(40)]  # 22:08:21Z bis 18:53:21Z, alle 5 min
+    r = run(home=home_with(label("Today 23:13")), prev=station(takt), now=now)
+    check("5-min-Takt über mehr als 3 h: das 185-min-Fenster greift vor der Anzahl (neue plus 37 gespeicherte)",
+          r.rc == 0 and r.js == station([new] + takt[:37]), (r.js, r.out))
+    old = [S0, sample(utc(2026, 12, 1, 19, 8, 21), 64), sample(utc(2026, 12, 1, 19, 7, 20), 64)]
     r = run(home=home_with(label("Today 23:13")), prev=station(old), now=now)
-    check("35-min-Fenster: 35:00 vor der jüngsten Meldung bleibt, 36:01 fällt heraus",
+    check("185-min-Fenster: 185:00 vor der jüngsten Meldung bleibt, 186:01 fällt heraus",
           r.rc == 0 and r.js == station([new] + old[:2]), (r.js, r.out))
-    old = [S0, sample(utc(2026, 12, 1, 21, 38, 20), 64)]
+    old = [S0, sample(utc(2026, 12, 1, 19, 8, 20), 64)]
     r = run(home=home_with(label("Today 23:13")), prev=station(old), now=now)
-    check("35-min-Fenster: 35:01 vor der jüngsten Meldung fällt heraus",
+    check("185-min-Fenster: 185:01 vor der jüngsten Meldung fällt heraus",
           r.rc == 0 and r.js == station([new, S0]), (r.js, r.out))
 
 
