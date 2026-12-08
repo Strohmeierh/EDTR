@@ -2,9 +2,23 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "LFSB 080700Z AUTO 23003KT 190V260 9999 OVC011 M01/M02 Q1036 TEMPO 4000 BR BECMG SCT010 BKN015",
+  "rawOb": "METAR LFSB 080700Z AUTO 23003KT 190V260 9999 OVC011 M01/M02 Q1036 TEMPO 4000 BR BECMG SCT010 BKN015",
   "obs_utc": "2026-12-08T07:00:00+00:00",
-  "source": "tgftp.nws.noaa.gov"
+  "source": "aviationweather.gov",
+  "temp": -1,
+  "dewp": -2,
+  "wdir": 230,
+  "wspd": 3,
+  "visib": "6+",
+  "altim": 1036,
+  "cover": "OVC",
+  "clouds": [
+   {
+    "cover": "OVC",
+    "base": 1100
+   }
+  ],
+  "fltCat": "MVFR"
  },
  "taf": {
   "rawTAF": "TAF LFSB 080507Z 0806/0906 18003KT 8000 SCT010 BKN015 TEMPO 0806/0812 OVC010 PROB30 TEMPO 0806/0809 4000 BR BKN008 TEMPO 0903/0906 25010KT BKN008",
