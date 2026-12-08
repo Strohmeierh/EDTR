@@ -709,8 +709,9 @@ test('Seitentakt: Messwerte alle 5 min (eigenes Intervall), Stationsdatei mit ?t
     assert.deepEqual(s.perfCalls, [s.window.EDTR_WX]);
     assert.ok(s.fetched.some((u) => /^data\/station\.json\?t=\d+$/.test(u)), s.fetched.join('\n'));
     assert.ok(s.els['wx-content'].innerHTML.includes('Wetterstation am Platz (LSG Südwest):'));
-    // seit Paket 1 (08.12.2026) kein Wind-Chip mehr: Wind mit Zusatz in der «Jetzt»-Zeile
-    assert.ok(jetztText(s.els['briefing-bar'].innerHTML).startsWith('Wind 070°/6 kt, Böen 11 (Platz) · '), s.els['briefing-bar'].innerHTML);
+    // Nachbesserung Paket 1 (08.12.2026): wieder der Wind-Chip mit Zusatz wie vor Paket 1, keine «Jetzt»-Zeile
+    assert.ok(s.els['briefing-bar'].innerHTML.includes('Böen 11 kt (Platz)'), s.els['briefing-bar'].innerHTML);
+    assert.equal(jetztText(s.els['briefing-bar'].innerHTML), '', 'keine «Jetzt»-Zeile');
     // Datei fehlt (HTTP 404): Möhlin mit «nicht lesbar»
     const n = smoke({ station: null });
     await settle();
@@ -1435,7 +1436,8 @@ function smoke(opts) {
   return { window, document, els, fetched, errors, perfCalls };
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
-// Text der «Jetzt»-Zeile (Paket 1) aus der Ampelleiste, ohne Tags; Speicher für den Rauchtest mit localStorage
+// Text der «Jetzt»-Zeile (Paket 1) aus der Ampelleiste, ohne Tags (seit der Nachbesserung leer); Speicher für den
+// Rauchtest mit localStorage
 function jetztText(h) { const m = /<div class="brf-jetzt[^"]*">(.*?)<\/div>/.exec(h); return m ? m[1].replace(/<[^>]*>/g, '') : ''; }
 function mapStore() {
   const m = new Map();
@@ -1456,10 +1458,11 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     assert.ok(s.els['wx-content'].innerHTML.includes('MeteoSchweiz Möhlin, 10&nbsp;km östlich des Platzes:'));
     assert.ok(s.els['metar-content'].innerHTML.includes('>METAR LFSB:</a>') && s.els['metar-content'].innerHTML.includes('class="taf-line"'));
     assert.equal(s.els['metar-lage'].textContent, ' · rund 17 km west-nordwestlich');
-    // seit Paket 1 (08.12.2026) kein Wind-Chip mehr: Wind mit Zusatz in der «Jetzt»-Zeile; Sonnenzeile mit «Flugtag bis»
-    assert.equal(jetztText(s.els['briefing-bar'].innerHTML), 'Wind 137°/3 kt, Böen 5 (Möhlin) · Seitenwind 3 kt · Piste 06 · QNH 1029 · vor 5 min',
+    // Nachbesserung Paket 1 (08.12.2026): wieder der Wind-Chip mit Zusatz wie vor Paket 1, keine «Jetzt»-Zeile; Sonnenzeile
+    // mit «Flugtag bis»
+    assert.ok(s.els['briefing-bar'].innerHTML.includes('brf-chip"><span class="brf-dot" style="background:#10b981"></span>Böen 5 kt (Möhlin)</span>'),
       s.els['briefing-bar'].innerHTML);
-    assert.ok(!s.els['briefing-bar'].innerHTML.includes('brf-chip"><span class="brf-dot" style="background:#10b981"></span>Böen'), 'kein Wind-Chip');
+    assert.equal(jetztText(s.els['briefing-bar'].innerHTML), '', 'keine «Jetzt»-Zeile');
     assert.ok(s.els['sunrise-bar'].textContent.startsWith('☀ Aufgang '));
     assert.ok(/ · Flugtag bis \d\d:\d\d, beendet$/.test(s.els['sunrise-bar'].textContent), s.els['sunrise-bar'].textContent);
     // Etappe 2: das Briefing wird geladen; fehlt die Datei (404), bleibt es still im Zustand «noch keines vorhanden»
@@ -1472,7 +1475,7 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     const b = smoke({ moe: null, vq: ohneZeilen(VQ_CSV, /^MOE;/) });
     await settle();
     assert.deepEqual([b.errors, b.window.EDTR_WX.src], [[], 'bas']);
-    assert.ok(jetztText(b.els['briefing-bar'].innerHTML).startsWith('Windstill, Böen 1 (Basel) · '), b.els['briefing-bar'].innerHTML);
+    assert.ok(b.els['briefing-bar'].innerHTML.includes('Böen 1 kt (Basel)'), b.els['briefing-bar'].innerHTML);
     // alles aus: keine Fehler, leere Schnittstelle, METAR-Karte mit Hinweis
     const n = smoke({ moe: null, vq: null, metar: null });
     await settle();

@@ -133,8 +133,8 @@
       font-size: 0.8rem; color: var(--text); white-space: nowrap;
     }
     .brf-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-    /* Paket 1: «Jetzt»-Zeile (erste Zeile, grau = veraltet oder ohne Daten) und Verbindungszeile (letzte Zeile);
-       Umbruch nur zwischen den Teilen */
+    /* Paket 1: .brf-jetzt, .brf-alt und .brf-teil zurzeit ungenutzt («Jetzt»-Zeile auf Wunsch entfernt, Nachbesserung;
+       p1Jetzt im Kern bleibt); .brf-netz: Verbindungszeile (letzte Zeile der Leiste) */
     .brf-jetzt { margin: 2px 6px 4px; font-size: 0.85rem; font-weight: 600; color: var(--text); line-height: 1.5; }
     .brf-jetzt .brf-dot { display: inline-block; margin-right: 6px; }
     .brf-jetzt.brf-alt { color: var(--text-muted); font-weight: 400; }
@@ -1732,6 +1732,7 @@
     var fallbackSvg = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="%2394a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="background:%23000;padding:2rem;"><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/><line x1="18" y1="2" x2="22" y2="6"/><line x1="22" y1="2" x2="18" y2="6"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
 
     var camStatus = {};
+    var camStatusAb = 0;                   // Geräteuhr beim Start des Abrufs, der camStatus lieferte (gespeichert: dessen t)
     var camFehler = 0, camFehlerSeit = 0;  // Statusfehler in Folge und Zeit des ersten der Reihe (Paket 1, Punkt 3)
     var camSeq = 0;                        // Laufnummer der Statusabrufe: eine ältere Antwort überschreibt keine neuere
     var CAM_LEBT_MIN = 30;                 // die Statusdatei lebt, solange ihr jüngstes lastChange höchstens so alt ist
@@ -1828,6 +1829,21 @@
       return base.indexOf('wsrv.nl/') !== -1 ? base + DISPLAY_PARAMS : base;
     }
 
+    // Nachbesserung Paket 1: Eine Adresse mit der Uhrzeit S statt t=lastChange liefert das neueste Bild zum Zeitpunkt S.
+    // Begann der Abruf des geltenden Status vor S (camStatusAb <= S, beides Geräteuhr), enthält dieses Bild seinen Stand:
+    // übernehmen statt ein zweites Mal laden, beim laufenden Versuch (unter 60 s) für dessen onload, beim angezeigten Bild
+    // sofort (nicht nach einem Ladefehler). lastChange (Serveruhr; Last-Modified kann vor der Bereitstellung liegen) wird
+    // nicht mit S verglichen: ein später abgerufener Status mit anderem Stand lädt wie bisher.
+    function camSchonDa(img, e, now) {
+      var laeuft = img.p1Laeuft && now - img.p1Laeuft < 60000;
+      var s = laeuft ? img.p1LaeuftS : ((img.dataset.p1Bild === '1' && img.dataset.loadError !== '1') ? img.p1BildS : 0);
+      if (!e || !e.lastChange || !s || camStatusAb > s) return false;
+      if (laeuft) img.p1LaeuftStand = String(e.lastChange);
+      else img.dataset.loadedChange = String(e.lastChange);
+      applyStatusToCam(img);
+      return true;
+    }
+
     // Paket 1, Punkte 2 und 4: Adresse mit der Änderungszeit aus dem Status (t=lastChange; der Browser-Zwischenspeicher
     // liefert ein unverändertes Bild ohne Netz), solange die Statusdatei lebt (camLebt); sonst, ohne Eintrag oder mit
     // P1.bildZeit === false mit der Uhrzeit (ts erzwingt eine Zeit). Ein angezeigtes Bild bleibt beim Nachladen und bei
@@ -1839,11 +1855,13 @@
       var now = Date.now();
       var e = camStatus[statusKey(img)];
       var stand = (e && e.lastChange) ? String(e.lastChange) : '';
+      if ((ts === undefined || ts === null) && camSchonDa(img, e, now)) return;
       if (img.p1Laeuft && now - img.p1Laeuft < 60000 && img.p1LaeuftStand === stand) return;
       var t = (ts !== undefined && ts !== null) ? ts : ((stand && P1.bildZeit !== false && camLebt(now)) ? e.lastChange : now);
       var nr = (img.p1Nr || 0) + 1, nachgefasst = false;
       img.p1Nr = nr;
       img.p1Laeuft = now;
+      img.p1LaeuftS = (e && t === e.lastChange) ? 0 : t;   // Uhrzeit in der Adresse (0 bei t=lastChange), für camSchonDa
       img.p1LaeuftStand = stand;
 
       var container = img.closest('.media-container');
@@ -1864,13 +1882,14 @@
         img.classList.add('loaded');
         container.classList.add('loaded');
         img.dataset.p1Bild = '1';
-        img.dataset.loadedChange = stand;
+        img.dataset.loadedChange = img.p1LaeuftStand;   // Stand der Anfrage (oder von camSchonDa übernommen)
+        img.p1BildS = img.p1LaeuftS;
         img.dataset.loadError = '';
         applyStatusToCam(img);
       };
       fresh.onerror = function() {
         if (img.p1Nr !== nr) return;
-        if (!nachgefasst) { nachgefasst = true; fresh.src = adresse(Date.now()); return; }   // einmal sofort mit frischer Adresse
+        if (!nachgefasst) { nachgefasst = true; img.p1Laeuft = img.p1LaeuftS = Date.now(); fresh.src = adresse(img.p1LaeuftS); return; }   // einmal sofort mit frischer Adresse (neuer Versuch)
         img.p1Laeuft = 0;
         if (img.dataset.p1Bild === '1') {
           img.dataset.loadError = '1';     // altes Bild bleibt, Punkt rot
@@ -1933,9 +1952,10 @@
     imgs.forEach(function (img) { io.observe(img); });
     document.querySelectorAll('iframe[data-src]').forEach(function (f) { io.observe(f); });
 
-    // Statusergebnis { d, t, ok } übernehmen; ein Fehlschlag lässt camStatus stehen (Paket 1, Punkt 3)
-    function camStatusNeu(r) {
-      if (r.ok) { camStatus = r.d; camFehler = 0; camFehlerSeit = 0; }
+    // Statusergebnis { d, t, ok } übernehmen; ein Fehlschlag lässt camStatus stehen (Paket 1, Punkt 3); ab: Geräteuhr beim
+    // Start des Abrufs (Nachbesserung, für camSchonDa)
+    function camStatusNeu(r, ab) {
+      if (r.ok) { camStatus = r.d; camStatusAb = ab; camFehler = 0; camFehlerSeit = 0; }
       else { if (!camFehler) camFehlerSeit = Date.now(); camFehler++; }
       return r.ok;
     }
@@ -1944,19 +1964,23 @@
     // Fehlschläge in rascher Folge (etwa Rückkehr in den Tab) lösen den Rückfall weiter nicht aus
     function camRueckfall() { return camFehler >= 3 && Date.now() - camFehlerSeit >= 1.5 * REFRESH_MS; }
 
-    // Erstladung (Paket 1, Punkt 4): sofort mit einem gespeicherten Status bis 15 min Alter, sonst höchstens 2 s auf den
-    // ersten Abruf warten; danach gilt der gespeicherte Status jeden Alters, ohne ihn die Uhrzeit wie bisher.
+    // Erstladung (Paket 1, Punkt 4): sofort mit einem gespeicherten Status bis 15 min Alter, sonst höchstens CAM_WARTE_MS
+    // auf den ersten Abruf warten (Nachbesserung: vorher 2 s); danach gilt der gespeicherte Status jeden Alters, ohne ihn
+    // die Uhrzeit wie bisher. Kommt der Status später, übernimmt camSchonDa seinen Stand (sein Abruf begann vor dem Bild),
+    // statt ein Bild zweimal zu laden.
+    var CAM_WARTE_MS = 300;
     var camReady = new Promise(function (resolve) {
       var g = p1Get('cam', Date.now());
       if (g && camObjekt(g.d)) {
         camStatus = g.d;
+        camStatusAb = g.t;
         if (Date.now() - g.t <= 15 * 60000) resolve();
       }
-      setTimeout(resolve, 2000);
-      var seq = ++camSeq;
+      setTimeout(resolve, CAM_WARTE_MS);
+      var seq = ++camSeq, ab = Date.now();
       refreshCamStatus().then(function (r) {
         if (seq !== camSeq) { resolve(); return; }   // überholt
-        camStatusNeu(r);
+        camStatusNeu(r, ab);
         resolve();
         imgs.forEach(function (img) {
           if (r.ok && img.dataset.initialized && needsReload(img)) loadImg(img);
@@ -1969,10 +1993,10 @@
     // P1 + P2: nur geänderte Kameras nachladen, im Hintergrund pausieren. Paket 1: Scheitert der Status, lädt kein Bild
     // und «Letzter Refresh» bleibt; nach drei Fehlschlägen über 1,5 Takte wieder zeitgesteuert mit frischer Adresse.
     function refreshCams() {
-      var seq = ++camSeq;
+      var seq = ++camSeq, ab = Date.now();
       refreshCamStatus().then(function (r) {
         if (seq !== camSeq) return;        // überholt
-        camStatusNeu(r);
+        camStatusNeu(r, ab);
         var zeit = !r.ok && camRueckfall();
         visible.forEach(function (img) {
           if (img.tagName !== 'IMG') return;
@@ -1990,7 +2014,7 @@
     }
     setInterval(function () { if (!document.hidden) refreshCams(); }, REFRESH_MS);
     // Rückkehr in den Tab (Paket 1, Punkt 5): Kameras; Briefing nach 10 min; Messwerte nach 5 min; Prognose (eigene
-    // 15-min-Sperre); abgelaufene Platzstation neu auswerten; «Jetzt»-Zeile und Sonnenzeile neu zeichnen
+    // 15-min-Sperre); abgelaufene Platzstation neu auswerten; Ampel und Sonnenzeile neu zeichnen
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       refreshCams();
@@ -2071,12 +2095,11 @@
       if (bw !== undefined) {
         var bv = bw.gustKt !== null ? bw.gustKt : bw.windKt;   // ohne Böenwert zählt der Mittelwind
         var wLimits = 'Ab 15&nbsp;kt wird es für Start und Landung anspruchsvoller (gelb), ab 25&nbsp;kt kritisch (rot). Seitenwind je Piste: Diagramm im Wetter-Panel.';
-        // Paket 1, Punkt 7: kein eigener Chip mehr (nurDetail); der Eintrag bleibt im Erklärfenster und färbt den Punkt der «Jetzt»-Zeile.
+        // Nachbesserung Paket 1: wieder ein eigener Chip wie vor Paket 1; eine veraltete Messung steht nur im Erklärfenster (nurDetail).
         // Alter mit der Uhr von jetzt (der Minutentakt zeichnet neu; alterMin stammt vom Ladezeitpunkt)
         var wAlter = (bw.zeit && isFinite(bw.zeit.getTime())) ? (Date.now() - bw.zeit.getTime()) / 60000 : bw.alterMin;
         if (bv === null || !bst) {          // keine Station mit Wind: grauer Chip, nie «0 kt» und nie grün
           out.push({
-            nurDetail: true,
             color: N, chip: 'Wind: keine Daten', title: 'Wind / Böen',
             value: 'keine aktuellen Daten',
             text:  'Weder die Wetterstation am Platz noch MeteoSchweiz Möhlin oder Basel/Binningen liefert zurzeit einen aktuellen Windwert. Anhaltspunkte: Platzkameras und METAR Basel.'
@@ -2087,7 +2110,7 @@
           var pg = Math.round(bv), pIsGust = bw.gustKt !== null;
           var pLate = wAlter !== null && wAlter >= PLATZ_LATE_MIN;
           out.push({
-            nurDetail: true,
+            nurDetail: wAlter === null || wAlter > PLATZ_FRESH_MIN,   // kein Chip mit altem Wert (gültig wie window.EDTR_WX)
             color: pg >= 25 ? R : (pg >= 15 ? Y : (pLate ? N : G)),
             chip:  (pIsGust ? 'Böen ' : 'Wind ') + pg + ' kt (' + bst.kurz + ')',
             title: 'Wind / Böen',
@@ -2105,7 +2128,7 @@
           var gLate = wAlter !== null && wAlter > SMN_LATE_MIN;
           var gUm = bw.zeit ? ' · Messung ' + aiHM(bw.zeit) + ' Uhr' + (gLate ? ' (über ' + SMN_LATE_MIN + '&nbsp;min alt)' : '') : '';
           out.push({
-            nurDetail: true,
+            nurDetail: wAlter === null || wAlter >= WX_STALE_MIN,   // kein Chip mit altem Wert: Windmessung ab WX_STALE_MIN alt
             // nie grün im Ersatzbetrieb (Basel/Binningen auf einer Anhöhe) und bei einer Messung, die über SMN_LATE_MIN alt ist
             color: g >= 25 ? R : (g >= 15 ? Y : ((bw.ersatz || gLate) ? N : G)),
             chip:  (gIsGust ? 'Böen ' : 'Wind ') + g + ' kt (' + bst.kurz + ')',
@@ -2146,32 +2169,14 @@
     var P1_GRUPPEN = [['Messwerte', ['moe', 'smn', 'station']], ['Prognose', ['fc']], ['Briefing', ['ai']], ['DABS', ['dabs']],
                       ['Kameras', ['cam']], ['METAR', ['metar']]];
 
-    // Eingabe der «Jetzt»-Zeile (Paket 1, Punkt 7) aus den Messwerten, mit der Uhr von jetzt. Wie window.EDTR_WX: die
-    // Platzstation gilt bis PLATZ_FRESH_MIN (danach nichts mehr; der Minutentakt wertet über wxPlatzAbgelaufen neu aus und
-    // fällt auf Möhlin bzw. Basel zurück),
-    // Möhlin und Basel sind ab WX_STALE_MIN des ältesten Werts veraltet, über SMN_MAX_AGE_MIN gilt nichts mehr.
-    // Zusatz wie im bisherigen Chip: (Platz), (Möhlin), (Basel). wind = Wind-Eintrag aus brfData (Farbe des Punkts);
-    // ohne Quelle null («Wind: keine aktuellen Daten»).
-    function edtrJetzt(wind, now) {
-      var w = briefing.wx, st = w ? (WX_STATIONS[w.quelle] || null) : null;
-      if (!st) return null;
-      var platz = w.quelle === 'platz';
-      var z = w.zeitAelteste || w.zeit, zeit = (z && isFinite(z.getTime())) ? z.getTime() : null;
-      var alter = zeit === null ? null : (now - zeit) / 60000;
-      if (alter === null || alter > (platz ? PLATZ_FRESH_MIN : SMN_MAX_AGE_MIN)) return null;
-      return { rwy: briefing.rwy || null, dir: w.windDir, kt: w.windKt, boe: w.gustKt, qnh: w.qnh, zeit: zeit,
-               veraltet: !platz && alter >= WX_STALE_MIN, zusatz: '(' + st.kurz + ')', farbe: wind ? wind.color : null };
-    }
-
-    // Leiste: erst die «Jetzt»-Zeile, dann die übrigen Chips, zuletzt die Verbindungszeile; sichtbar, sobald eines davon da ist
+    // Leiste: die Chips (Nachbesserung Paket 1: ohne «Jetzt»-Zeile), zuletzt die Verbindungszeile; sichtbar, sobald eines davon da ist
     function renderBriefing() {
       var bar = document.getElementById('briefing-bar');
       if (!bar) return;
       var now = Date.now(), data = brfData(), html = '', netz = p1Netz(P1_GRUPPEN, now);
-      if (briefing.wx !== undefined) html += p1Jetzt(edtrJetzt(data.filter(function (d) { return d.nurDetail; })[0], now), now);
       data.forEach(function (d) { if (!d.nurDetail) html += brfChip(d.color, d.chip); });
       if (netz) html += '<div class="brf-netz">' + netz + '</div>';
-      if (!html) return;
+      if (!html) { bar.innerHTML = ''; bar.style.display = 'none'; return; }   // nichts mehr da: kein alter Chip stehen lassen
       bar.innerHTML = html;
       bar.style.display = 'block';
     }
@@ -3365,7 +3370,7 @@
     }
 
     // Minutentakt: Läuft die gezeigte Platzstation zwischen zwei Abrufen über PLATZ_FRESH_MIN, die gezeigten Rohdaten
-    // ohne Netz neu auswerten (Rückfall auf Möhlin bzw. Basel in Wetterfeld, window.EDTR_WX, Rechner und «Jetzt»-Zeile).
+    // ohne Netz neu auswerten (Rückfall auf Möhlin bzw. Basel in Wetterfeld, window.EDTR_WX, Rechner und Ampel).
     // Danach ist die Quelle nicht mehr «platz», es wiederholt sich nicht. wxLoadedAt bleibt beim letzten Abruf (er steuert
     // das Nachladen bei der Rückkehr in den Tab).
     function wxPlatzAbgelaufen(now) {
@@ -3539,10 +3544,11 @@
 
       // Pistendiagramm – nur mit echtem Wind: Stärke und Richtung (bei Windstille genügt die Stärke). Am Platz zeigt der
       // Pfeil den jüngsten Momentanwert, die Böe ist die höchste des Fensters.
-      // Paket 1: briefing.rwy = dieselbe Rechnung (p1Rwy, gleiche Argumente) für die «Jetzt»-Zeile, ohne Diagramm null
+      // Paket 1: briefing.rwy = dieselbe Rechnung (p1Rwy, gleiche Argumente) wie im Diagramm, ohne Diagramm null; zurzeit
+      // ungenutzt («Jetzt»-Zeile auf Wunsch entfernt, Nachbesserung)
       var diagramHtml;
       briefing.rwy = null;
-      // ohne Richtungswert (Windstille) keine Böe gegen die Ersatzrichtung 0° (Böen-Kachel und «Jetzt»-Zeile zeigen sie weiter)
+      // ohne Richtungswert (Windstille) keine Böe gegen die Ersatzrichtung 0° (Böen-Kachel und Böen-Chip zeigen sie weiter)
       var rwyBoeKmh = (wdir !== null && wgstKt !== null ? wgstKt : 0) * 1.852;
       if (st && wspdKt !== null && (wdir !== null || Math.round(wspdKt) < 2)) {
         diagramHtml = buildRunwayDiagram(wdir !== null ? Math.round(wdir) : 0, wspdKt * 1.852,
@@ -3656,7 +3662,7 @@
       // wird mit 62° gerechnet und gezeichnet.
       // RWY fürs Zeichnen; gleich P1.rwy.deg (Test)
       var RWY = 62;
-      // Paket 1: die Zahlen kommen aus p1Rwy (Kern), damit «Jetzt»-Zeile und Diagramm gleich rechnen.
+      // Paket 1: die Zahlen kommen aus p1Rwy (Kern), gleich wie briefing.rwy (zurzeit ungenutzt, «Jetzt»-Zeile entfernt).
       // Farbschwellen für den Seitenwind in Knoten: grün bis 5 kt,
       // gelb bis 10 kt, darüber rot. Massgebend ist der angezeigte, gerundete kt-Wert, damit Zahl und Farbe zusammenpassen.
       // Böen-Komponenten mit den gleichen Schwellen wie der Mittelwind.

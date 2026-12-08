@@ -1,8 +1,9 @@
 // Paket 1 (08.12.2026), Seite EDTR: Kameras (Status vor Bild, Adresse mit t=lastChange, Statusausfall, Ladefehler,
 // Erstladung, stehende Statusdatei), Lader mit letztem gutem Stand (Start aus dem Speicher, Fehlabruf, Schnittstelle des
-// Rechners, eine Open-Meteo-Abfrage, METAR/TAF aus dem Speicher), «Jetzt»-Zeile gleich Pistendiagramm mit den Zusätzen
-// (Platz), (Möhlin), (Basel), Rückfall von der Platzstation und die Grenzen 20, 45 und 60 min, Chips ohne Wind-Chip,
-// Verbindungszeile, Minutentakt, Rückkehr in den Tab, Sonnenzeile mit «Flugtag bis», Schrift; dazu Mutationsproben.
+// Rechners, eine Open-Meteo-Abfrage, METAR/TAF aus dem Speicher), Rückfall von der Platzstation und die Grenzen 20 und
+// 45 min, Verbindungszeile, Minutentakt, Rückkehr in den Tab, Sonnenzeile mit «Flugtag bis», Schrift; dazu
+// Mutationsproben. Nachbesserung (08.12.2026): keine «Jetzt»-Zeile mehr, wieder der Wind-Chip mit den Zusätzen (Platz),
+// (Möhlin), (Basel), ohne veralteten Wert; Erstladung wartet höchstens 300 ms, kein Bild wird beim Start zweimal geladen.
 // Vorbild: tests/paket1-seite.test.js der LSZK-Seite. Ohne Kamera im 5-Minuten-Raster (gibt es in EDTR nicht) und ohne
 // Thermik und Betriebsschluss (nur LSZK).
 // Kamerateil: Ausschnitt der Seite mit gestelltem DOM, Bildern, Zeitgebern und fetch. Übriges: das ganze Hauptskript
@@ -83,7 +84,7 @@ function camEnv(o) {
     Image: FakeImage, Date: TickDate, IntersectionObserver: IO, document, localStorage: store,
     fetch: (url) => new Promise((res, rej) => pending.push({ url, res, rej })),
     setInterval: (f, ms) => intervals.push({ f, ms }),
-    setTimeout: (f, ms) => { timers.push({ f, ms, aktiv: true }); return timers.length; },
+    setTimeout: (f, ms) => { timers.push({ f, ms, an: clock.now + ms, aktiv: true }); return timers.length; },
     clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].aktiv = false; },
     ai: { loadedAt: clock.now }, wxLoadedAt: 0,
     loadAi: () => calls.push('loadAi'), loadWetter: () => calls.push('loadWetter'), loadOpenMeteo: () => calls.push('loadOpenMeteo'),
@@ -104,12 +105,25 @@ function camEnv(o) {
     },
     status: (s) => api.antwort(pending.shift(), s),
     takt: async (s) => { intervals.find((x) => x.ms === 90000).f(); await api.status(s); },
-    fire: async (ms) => { timers.forEach((t) => { if (t.aktiv && t.ms === ms) { t.aktiv = false; t.f(); } }); await tick(); }
+    fire: async (ms) => { timers.forEach((t) => { if (t.aktiv && t.ms === ms) { t.aktiv = false; t.f(); } }); await tick(); },
+    // Uhr um ms vorstellen; fällige Zeitgeber laufen nach ihrer Fälligkeit, die Uhr steht dabei auf ihrer Zeit
+    laufe: async (ms) => {
+      const bis = clock.now + ms;
+      for (let t; (t = timers.filter((x) => x.aktiv && x.an <= bis).sort((a, b) => a.an - b.an)[0]);) {
+        clock.now = Math.max(clock.now, t.an);
+        t.aktiv = false;
+        t.f();
+        await tick();
+      }
+      clock.now = bis;
+      await tick();
+    }
   };
   return api;
 }
 const ST = (a, b) => ({ [K1]: { hash: 'a', lastChange: a, source: 'origin' }, [K2]: { hash: 'b', lastChange: b, source: 'origin' } });
 const T1 = NOW - 12 * MIN, T2 = NOW - 3 * MIN;
+const WARTE = 300;                                              // CAM_WARTE_MS der Seite; im Test fest (Mutationsprobe 2000 ms)
 
 async function camStatusVorBild(code) {
   const e = camEnv({ code });
@@ -151,13 +165,26 @@ async function camStatusFehler(code) {
   assert.equal(e.created.length, 4, 'dritter Fehler lädt zeitgesteuert');
   assert.equal(e.created[2].src, K1 + ANZEIGE + '&t=' + e.clock.now);
   assert.equal(e.lastEl.textContent, 'MARKE');
-  // Status wieder da: Zähler zurück, Adresse wieder mit lastChange
   e.created.slice(2).forEach((i) => i.onload());
+  // jeder weitere Fehlschlag lädt wieder mit der Uhrzeit, auch wenn das Rückfallbild schon da ist (Prüfung, Punkt 2)
+  e.clock.now += 90000;
+  await e.takt(null);
+  assert.deepEqual(adressen(e).slice(4), [K1 + ANZEIGE + '&t=' + e.clock.now, K2 + ANZEIGE + '&t=' + e.clock.now], 'vierter Fehler lädt wieder');
+  const S = e.clock.now;
+  e.created.slice(4).forEach((i) => i.onload());
+  // Status wieder da: Zähler zurück. Er ist nach dem Rückfallbild (Uhrzeit S) abgerufen: ein anderer Stand als der
+  // angezeigte lädt einmal mit t=lastChange, auch wenn lastChange vor S liegt (Nachbesserung); der gleiche nicht
   e.clock.now += 90000;
   await e.takt(ST(T1 + 9 * MIN, T2));
-  assert.equal(e.created.length, 5);
-  assert.equal(e.created[4].src, K1 + ANZEIGE + '&t=' + (T1 + 9 * MIN));
+  assert.equal(e.created.length, 7, 'anderer Stand lädt einmal, gleicher nicht');
+  assert.equal(e.created[6].src, K1 + ANZEIGE + '&t=' + (T1 + 9 * MIN));
+  e.created[6].onload();
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.ts(0)], [String(T1 + 9 * MIN), 'vor 12 min']);
   assert.notEqual(e.lastEl.textContent, 'MARKE');
+  e.clock.now += 90000;
+  await e.takt(ST(S + MIN, T2));
+  assert.equal(e.created.length, 8, 'jüngerer Stand: lädt');
+  assert.equal(e.created[7].src, K1 + ANZEIGE + '&t=' + (S + MIN));
 }
 test('Kameras: Statusausfall lädt kein Bild, «Letzter Refresh» bleibt, Alter neu; ab dem dritten Fehlschlag zeitgesteuert', () => camStatusFehler());
 
@@ -212,7 +239,7 @@ test('Kameras ohne Statuseintrag wie bisher: Adresse mit der Uhrzeit, Alter unbe
   assert.deepEqual([b.ts(0), b.img(0).dataset.loadedChange], ['vor 12 min', String(T1)]);
 });
 
-test('Kameras: Erstladung mit gespeichertem Status bis 15 min sofort, älter nach 2 s mit dem gespeicherten, ohne Speicher mit der Uhrzeit', async () => {
+test('Kameras: Erstladung mit gespeichertem Status bis 15 min sofort, älter nach 300 ms mit dem gespeicherten, ohne Speicher mit der Uhrzeit', async () => {
   const T0 = NOW - 20 * MIN;                                   // Statusdatei lebt (jüngstes lastChange bis 30 min)
   const frisch = camEnv({ store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 10 * MIN, ST(T0, T0)) }) });
   frisch.show();
@@ -223,19 +250,19 @@ test('Kameras: Erstladung mit gespeichertem Status bis 15 min sofort, älter nac
   assert.equal(frisch.ts(0), 'vor 20 min', 'Alter aus dem gespeicherten Status');
   const alt = camEnv({ store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 20 * MIN, ST(T0, T0)) }) });
   alt.show();
-  await tick();
+  await alt.laufe(WARTE - 1);
   assert.equal(alt.created.length, 0, 'wartet auf den Status');
-  assert.ok(alt.timers.some((t) => t.ms === 2000));
-  await alt.fire(2000);
-  assert.equal(alt.created.length, 2, 'nach 2 s');
+  await alt.laufe(1);
+  assert.equal(alt.created.length, 2, 'nach 300 ms');
   assert.equal(alt.created[0].src, K1 + ANZEIGE + '&t=' + T0, 'mit dem gespeicherten Status jeden Alters');
   const ohne = camEnv();
   ohne.show();
-  await ohne.fire(2000);
-  assert.equal(ohne.created[0].src, K1 + ANZEIGE + '&t=' + NOW, 'ohne Speicher wie bisher');
-  // kommt der Status später doch noch: das laufende Laden hat keinen Stand, darum gleich ein Versuch mit lastChange
+  await ohne.laufe(WARTE);
+  assert.equal(ohne.created[0].src, K1 + ANZEIGE + '&t=' + (NOW + WARTE), 'ohne Speicher wie bisher mit der Uhrzeit');
+  // kommt der Status später doch noch (sein Abruf begann vor dem Bild): übernommen statt ein zweites Mal geladen
+  // (Nachbesserung)
   await ohne.status(ST(T1, T2));
-  assert.deepEqual(ohne.created.slice(2).map((i) => i.src), [K1 + ANZEIGE + '&t=' + T1, K2 + ANZEIGE + '&t=' + T2]);
+  assert.equal(ohne.created.length, 2);
 });
 
 async function camSperre(code) {
@@ -261,7 +288,7 @@ async function camSperre(code) {
 }
 async function camRueckkehr(code) {
   const e = await camSperre(code);
-  // Rückkehr: Kameras, Prognose, «Jetzt»-Zeile und Sonnenzeile; das Briefing erst nach 10 min
+  // Rückkehr: Kameras, Prognose, Ampel und Sonnenzeile; das Briefing erst nach 10 min
   e.calls.length = 0;
   e.listeners.visibilitychange();
   assert.ok(e.pending.some((p) => p.url.startsWith('data/cam-status.json?t=')));
@@ -318,8 +345,7 @@ async function camRueckfall(code) {
   e.show();
   await e.status(null);                                        // Erstabruf scheitert
   assert.equal(e.lastEl.textContent, '–', '«Letzter Refresh» bleibt beim gescheiterten Erstabruf');
-  await e.fire(2000);
-  assert.equal(e.created.length, 2);
+  assert.equal(e.created.length, 2, 'gescheiterter Erstabruf: Bilder sofort mit der Uhrzeit');
   e.created.forEach((i) => i.onload());
   // dreimal kurz nacheinander in den Tab zurück, alles scheitert: kein Rückfall nach Sekunden
   for (let n = 0; n < 3; n++) {
@@ -334,7 +360,8 @@ async function camRueckfall(code) {
   assert.equal(e.created.length, 4, 'nach zwei Takten');
   assert.equal(e.created[2].src, K1 + ANZEIGE + '&t=' + e.clock.now);
   e.created.slice(2).forEach((i) => i.onload());
-  // Erfolg setzt den Zähler zurück: danach erst wieder drei Fehlschläge über zwei Takte
+  // Erfolg setzt den Zähler zurück: danach erst wieder drei Fehlschläge über zwei Takte. Der Status ist nach dem
+  // zeitgesteuerten Bild abgerufen: seine Stände laden, auch wenn sie älter sind als das Bild (Nachbesserung)
   e.clock.now += 90000;
   await e.takt(ST(T1, T2));
   assert.equal(e.created.length, 6);
@@ -393,28 +420,29 @@ async function camGrenze15(code) {
 test('Kameras: Rückfallgrenze 1,5 Takte: dritter Fehlschlag knapp vor zwei Takten zählt; drei in 60 s oder zwei über drei Takte nicht', () => camGrenze15());
 
 // N04: Der Statusabruf beim Start hängt; ein späterer Abruf liefert den neueren Stand B; die Antwort A des Startabrufs
-// kommt danach und ändert nichts
+// kommt danach und ändert nichts. B ist nach den Bildern mit der Uhrzeit vom Start abgerufen und lädt deshalb
+// (Nachbesserung)
 async function camStartUeberholt(code) {
-  const A = ST(T1 - 10 * MIN, T2 - 10 * MIN), B = ST(T1, T2);
+  const TB = NOW + MIN, A = ST(T1 - 10 * MIN, T2 - 10 * MIN), B = ST(TB, TB);
   const e = camEnv({ code });
   e.show();
   const startAbruf = e.pending.shift();
   assert.ok(startAbruf.url.startsWith('data/cam-status.json?t='));
-  await e.fire(2000);                                         // nach 2 s ohne Status: mit der Uhrzeit
+  await e.laufe(WARTE);                                       // nach 300 ms ohne Status: mit der Uhrzeit
   assert.equal(e.created.length, 2);
   e.created.forEach((i) => i.onload());
   e.clock.now += 90000;
   await e.takt(B);
   assert.equal(e.created.length, 4, 'Stand B lädt');
-  assert.equal(e.created[2].src, K1 + ANZEIGE + '&t=' + T1);
+  assert.equal(e.created[2].src, K1 + ANZEIGE + '&t=' + TB);
   e.created.slice(2).forEach((i) => i.onload());
   await e.antwort(startAbruf, A);                             // Antwort A des Startabrufs zuletzt
   assert.equal(e.created.length, 4, 'kein Bild mit dem Stand A');
-  assert.deepEqual([e.img(0).src, e.img(0).dataset.loadedChange], [K1 + ANZEIGE + '&t=' + T1, String(T1)]);
+  assert.deepEqual([e.img(0).src, e.img(0).dataset.loadedChange], [K1 + ANZEIGE + '&t=' + TB, String(TB)]);
   e.clock.now += 90000;
   await e.takt(B);
   assert.equal(e.created.length, 4, 'B gilt weiter: nichts nachzuladen');
-  assert.equal(e.ts(0), 'vor 15 min');
+  assert.equal(e.ts(0), 'vor 2 min');
 }
 test('Kameras: Statusabruf beim Start hängt, ein späterer liefert Stand B; die Startantwort A danach ändert nichts (N04)', () => camStartUeberholt());
 
@@ -508,6 +536,258 @@ async function camStehend(code) {
   assert.equal(s.ts(0), 'vor 3 h');
 }
 test('Kameras: stehende Statusdatei (jüngstes lastChange über 30 min): Adresse mit der Uhrzeit, Alter ehrlich, kein Nachladen im Takt', () => camStehend());
+
+/* ── Nachbesserung Paket 1: Erstladung höchstens 300 ms nach dem Start, kein Bild wird zweimal geladen ── */
+const adressen = (e) => e.created.map((i) => i.srcs.join(' + '));
+// Kaltstart ohne Speicher, der Status kommt erst nach 1 s und das Bild lädt noch: jedes Bild genau einmal angefordert,
+// nach 300 ms mit der Uhrzeit; nach dem Laden gilt der Stand des Status (übernommen); der Takt lädt nichts nach
+async function camKaltStatusSpaet(code) {
+  const e = camEnv({ code });
+  e.show();
+  await e.laufe(WARTE - 1);
+  assert.equal(e.created.length, 0, 'vor 300 ms noch kein Bild');
+  await e.laufe(1);
+  assert.deepEqual(adressen(e), [K1 + ANZEIGE + '&t=' + (NOW + WARTE), K2 + ANZEIGE + '&t=' + (NOW + WARTE)], 'nach 300 ms mit der Uhrzeit');
+  await e.laufe(1000 - WARTE);
+  await e.status(ST(T1, T2));                                   // Status nach 1 s, beide Stände älter als der Abruf
+  assert.equal(e.created.length, 2, 'kein zweiter Abruf');
+  e.created.forEach((i) => i.onload());
+  assert.deepEqual(adressen(e), [K1 + ANZEIGE + '&t=' + (NOW + WARTE), K2 + ANZEIGE + '&t=' + (NOW + WARTE)], 'je Bild genau eine Adresse');
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.img(1).dataset.loadedChange, e.ts(0)], [String(T1), String(T2), 'vor 12 min']);
+  e.clock.now += 90000;
+  await e.takt(ST(T1, T2));
+  assert.equal(e.created.length, 2, 'Takt: nichts nachzuladen');
+}
+test('Kameras (Nachbesserung): Kaltstart, Status nach 1 s während des Ladens: Abruf nach 300 ms, je Bild genau einer, danach Stand des Status', () => camKaltStatusSpaet());
+
+// dasselbe, die Bilder sind aber schon da, wenn der Status kommt (angezeigtes Bild mit der Uhrzeit)
+async function camKaltBildVorStatus(code) {
+  const e = camEnv({ code });
+  e.show();
+  await e.laufe(WARTE);
+  e.created.forEach((i) => i.onload());
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.ts(0), e.dot(0).classList.list()], ['', '', ['age-unknown', 'status-dot']], 'ohne Status: Alter unbekannt');
+  await e.laufe(700);
+  await e.status(ST(T1, T2));
+  assert.equal(e.created.length, 2, 'kein zweiter Abruf');
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.ts(0), e.dot(0).classList.list()], [String(T1), 'vor 12 min', ['age-yellow', 'status-dot']]);
+  assert.notEqual(e.lastEl.textContent, '–', 'Letzter Refresh gesetzt');
+}
+test('Kameras (Nachbesserung): Kaltstart, Bilder schon geladen, Status nach 1 s: kein zweiter Abruf, Alter aus dem Status', () => camKaltBildVorStatus());
+
+// Kaltstart, der Status kommt nach 100 ms (vor Ablauf der Wartezeit): Adresse mit t=lastChange, je Bild ein Abruf
+async function camKaltStatusFrueh(code) {
+  const e = camEnv({ code });
+  e.show();
+  await e.laufe(100);
+  assert.equal(e.created.length, 0);
+  await e.status(ST(T1, T2));
+  assert.deepEqual(adressen(e), [K1 + ANZEIGE + '&t=' + T1, K2 + ANZEIGE + '&t=' + T2]);
+  await e.laufe(2000);                                          // Ablauf der Wartezeit ändert nichts
+  assert.equal(e.created.length, 2);
+  e.created.forEach((i) => i.onload());
+  assert.equal(e.img(0).dataset.loadedChange, String(T1));
+}
+test('Kameras (Nachbesserung): Kaltstart, Status nach 100 ms: Adresse mit t=lastChange, je Bild ein Abruf', () => camKaltStatusFrueh());
+
+// Prüfung der Nachbesserung, Punkt 1: Übernommen wird nur ein Status, dessen Abruf vor dem Bild (Uhrzeit S) begann;
+// verglichen werden Zeiten der Geräteuhr, nie lastChange (Serveruhr) mit S.
+// (c) Status vor S abgerufen, lastChange nach S (Geräteuhr geht 10 min nach): übernommen, kein zweiter Abruf; Grenze:
+// Statusabruf und Bild in derselben Millisekunde (gespeicherter Status unter 15 min, Statusdatei steht) gilt als vorher
+async function camKaltVorS(code) {
+  const e = camEnv({ code });
+  e.show();
+  await e.laufe(WARTE);
+  const S = NOW + WARTE;
+  await e.laufe(700);
+  await e.status(ST(S + 10 * MIN, S - MIN));                    // Startabruf (ab NOW, vor S)
+  assert.equal(e.created.length, 2, 'kein zweiter Abruf');
+  e.created.forEach((i) => i.onload());
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.img(1).dataset.loadedChange], [String(S + 10 * MIN), String(S - MIN)]);
+  e.clock.now += 90000;
+  await e.takt(ST(S + 10 * MIN, S - MIN));
+  assert.equal(e.created.length, 2, 'danach nichts mehr');
+  const alt = NOW - 180 * MIN;
+  const g = camEnv({ code, store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 5 * MIN, ST(alt, alt)) }) });
+  g.show();
+  await tick();
+  assert.deepEqual(adressen(g), [K1 + ANZEIGE + '&t=' + NOW, K2 + ANZEIGE + '&t=' + NOW], 'sofort mit der Uhrzeit');
+  await g.status(ST(alt + MIN, alt));                           // Abruf ab NOW, K1 mit anderem Stand
+  assert.equal(g.created.length, 2, 'gleiche Millisekunde: übernommen');
+  g.created[0].onload();
+  assert.equal(g.img(0).dataset.loadedChange, String(alt + MIN));
+}
+test('Kameras (Prüfung Nachbesserung): Status vor dem Bild abgerufen: übernommen, auch mit lastChange nach S und in derselben Millisekunde', () => camKaltVorS());
+
+// (a) Status nach S abgerufen, beide Stände mit lastChange vor S: nicht sicher im Bild (Last-Modified kann vor der
+// Bereitstellung liegen), also einmal mit t=lastChange nachladen; danach nichts mehr
+async function camNachSAbgerufen(code) {
+  const e = camEnv({ code });
+  e.show();
+  e.pending.shift();                                            // Startabruf hängt
+  await e.laufe(WARTE);
+  const S = NOW + WARTE;
+  e.created.forEach((i) => i.onload());
+  e.clock.now += 90000;
+  await e.takt(ST(S - MIN, S - 2 * MIN));
+  assert.deepEqual(adressen(e).slice(2), [K1 + ANZEIGE + '&t=' + (S - MIN), K2 + ANZEIGE + '&t=' + (S - 2 * MIN)], 'einmal nachgeladen');
+  e.created.slice(2).forEach((i) => i.onload());
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.img(1).dataset.loadedChange], [String(S - MIN), String(S - 2 * MIN)]);
+  e.clock.now += 90000;
+  await e.takt(ST(S - MIN, S - 2 * MIN));
+  assert.equal(e.created.length, 4, 'danach nichts mehr');
+}
+test('Kameras (Prüfung Nachbesserung): Status nach dem Bild abgerufen, lastChange vor S: einmal nachgeladen', () => camNachSAbgerufen());
+
+// (b) Geräteuhr 10 min vor: auch der Stand eines neuen Bildes liegt dann vor S (Serveruhr). Der nächste Takt lädt ihn
+// trotzdem (vorher hing das Bild, bis lastChange S überholte)
+async function camUhrVor(code) {
+  const VOR = 10 * MIN;
+  const e = camEnv({ code });
+  e.show();
+  await e.laufe(WARTE);
+  await e.laufe(700);
+  await e.status(ST(NOW - VOR - 3 * MIN, NOW - VOR - 4 * MIN));  // Startabruf vor S: übernommen
+  assert.equal(e.created.length, 2);
+  e.created.forEach((i) => i.onload());
+  e.clock.now += 90000;
+  const neu = e.clock.now - VOR - 30000;                        // Bildwechsel vor 30 s (Serveruhr), vor S
+  assert.ok(neu < NOW + WARTE);
+  await e.takt(ST(neu, NOW - VOR - 4 * MIN));
+  assert.equal(e.created.length, 3, 'neuer Stand lädt im nächsten Takt');
+  assert.equal(e.created[2].src, K1 + ANZEIGE + '&t=' + neu);
+}
+test('Kameras (Prüfung Nachbesserung): Geräteuhr 10 min vor: ein neuer Stand lädt im nächsten Takt, das Bild hängt nicht', () => camUhrVor());
+
+// Rückkehr in den Tab 100 ms nach dem Start: ihr Abruf überholt den Startabruf und begann vor den Bildern (300 ms):
+// übernommen, kein zweiter Abruf
+async function camRueckkehrStart(code) {
+  const e = camEnv({ code });
+  e.show();
+  const start = e.pending.shift();
+  await e.laufe(100);
+  e.listeners.visibilitychange();
+  await e.laufe(WARTE - 100);
+  assert.equal(e.created.length, 2, 'nach 300 ms mit der Uhrzeit');
+  await e.laufe(700);
+  await e.status(ST(T1, T2));                                   // Abruf der Rückkehr (ab 100 ms)
+  assert.equal(e.created.length, 2, 'übernommen');
+  await e.antwort(start, ST(T1, T2));                           // überholte Startantwort
+  assert.equal(e.created.length, 2);
+}
+test('Kameras (Prüfung Nachbesserung): Rückkehr in den Tab kurz nach dem Start: ihr Status übernimmt, kein zweiter Abruf', () => camRueckkehrStart());
+
+// Der Status wird abgerufen, während das Bild (Uhrzeit S) noch lädt; das Bild kommt vor der Antwort an. Massgebend ist S,
+// nicht die Ankunft des Bildes: der Abruf begann nach S, ein anderer Stand lädt einmal nach
+async function camAnkunft(code) {
+  const e = camEnv({ code });
+  e.show();
+  e.pending.shift();                                            // Startabruf hängt
+  await e.laufe(WARTE);                                         // Bilder mit der Uhrzeit S (300 ms)
+  await e.laufe(700);
+  e.listeners.visibilitychange();                               // Statusabruf ab 1 s
+  await e.laufe(1000);
+  e.created.forEach((i) => i.onload());                         // Bilder kommen nach 2 s an
+  await e.laufe(1000);
+  await e.status(ST(T1, T2));                                   // Antwort nach 3 s
+  assert.deepEqual(adressen(e).slice(2), [K1 + ANZEIGE + '&t=' + T1, K2 + ANZEIGE + '&t=' + T2], 'einmal nachgeladen');
+}
+test('Kameras (Prüfung Nachbesserung): Status nach S abgerufen, Bild vor der Antwort da: massgebend ist S, nicht die Ankunft', () => camAnkunft());
+
+// Start mit gespeichertem Status unter 15 min: sofort mit t=lastChange; gleicher Stand im frischen Status lädt nicht
+// nochmals (geladen oder noch am Laden), ein anderer Stand genau einmal
+async function camSpeicherFrisch(code) {
+  const T0 = NOW - 8 * MIN;
+  const e = camEnv({ code, store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 5 * MIN, ST(T0, T0)) }) });
+  e.show();
+  await tick();
+  assert.deepEqual(adressen(e), [K1 + ANZEIGE + '&t=' + T0, K2 + ANZEIGE + '&t=' + T0], 'sofort, ohne Wartezeit');
+  e.created[0].onload();                                        // K1 ist da, K2 lädt noch
+  await e.laufe(1000);
+  await e.status(ST(T0, T0 + MIN));                             // K1 gleich, K2 neuer
+  assert.equal(e.created.length, 3, 'nur K2 ein zweites Mal');
+  assert.equal(e.created[2].src, K2 + ANZEIGE + '&t=' + (T0 + MIN));
+  e.created[1].onload();                                        // überholt
+  e.created[2].onload();
+  assert.deepEqual([e.img(0).dataset.loadedChange, e.img(1).dataset.loadedChange], [String(T0), String(T0 + MIN)]);
+  const f = camEnv({ code, store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 5 * MIN, ST(T0, T0)) }) });
+  f.show();
+  await f.laufe(1000);
+  await f.status(ST(T0, T0));                                   // gleicher Stand, beide laden noch
+  assert.equal(f.created.length, 2, 'gleicher Stand: kein zweiter Abruf');
+}
+test('Kameras (Nachbesserung): Start mit gespeichertem Status unter 15 min: sofort mit t=lastChange; gleicher Stand lädt nicht nochmals, anderer einmal', () => camSpeicherFrisch());
+
+// Statusabruf scheitert (HTTP 503 nach 100 ms) oder hängt: die Bilder laden trotzdem, spätestens nach 300 ms, mit der Uhrzeit
+async function camStatusWeg(code) {
+  const a = camEnv({ code });
+  a.show();
+  await a.laufe(100);
+  await a.status(null);
+  assert.deepEqual(adressen(a), [K1 + ANZEIGE + '&t=' + (NOW + 100), K2 + ANZEIGE + '&t=' + (NOW + 100)], '503: gleich danach');
+  await a.laufe(1000);
+  assert.equal(a.created.length, 2);
+  const b = camEnv({ code });
+  b.show();
+  await b.laufe(WARTE);
+  assert.deepEqual(adressen(b), [K1 + ANZEIGE + '&t=' + (NOW + WARTE), K2 + ANZEIGE + '&t=' + (NOW + WARTE)], 'hängt: nach 300 ms');
+  b.created.forEach((i) => i.onload());
+  await b.status(null);                                         // scheitert spät: nichts nachzuladen
+  assert.deepEqual([b.created.length, b.lastEl.textContent], [2, '–']);
+}
+test('Kameras (Nachbesserung): Statusabruf scheitert oder hängt: Bilder spätestens nach 300 ms mit der Uhrzeit', () => camStatusWeg());
+
+// Nachfassen mit frischer Adresse zählt als neuer Abruf mit der Uhrzeit S: ein Status, dessen Abruf vor S begann, lädt
+// nicht nochmals (übernommen). Prüfung Punkt 3: die Sperre von 60 s gilt ab dem Nachfassen; scheitert der erste Versuch
+// nach 50 s, löst ein Status 15 s nach dem Nachfassen keinen zweiten Abruf aus
+async function camNachfassen(code) {
+  const T0 = NOW - 8 * MIN;
+  const e = camEnv({ code, store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 5 * MIN, ST(T0, T0)) }) });
+  e.show();
+  await tick();
+  const f = e.created[0];
+  e.clock.now += 2000;
+  f.onerror();                                                  // t=T0 scheitert: sofort mit frischer Adresse
+  assert.equal(f.src, K1 + ANZEIGE + '&t=' + (NOW + 2000));
+  await e.status(ST(T0 + MIN, T0));                             // Startabruf (vor dem Nachfassen): neuerer Stand
+  assert.equal(e.created.length, 2, 'kein neuer Abruf');
+  f.onload();
+  assert.equal(e.img(0).dataset.loadedChange, String(T0 + MIN));
+  const g = camEnv({ code, store: mkStore({ 'edtr-p1-cam': eintrag(NOW - 5 * MIN, ST(T0, T0)) }) });
+  g.show();
+  await tick();
+  await g.status(ST(T0, T0));                                   // Startabruf: gleicher Stand, beide laden weiter
+  g.created[1].onload();
+  g.clock.now += 50000;
+  g.created[0].onerror();                                       // erster Versuch scheitert nach 50 s
+  g.clock.now += 15000;
+  g.listeners.visibilitychange();                               // Rückkehr 15 s nach dem Nachfassen
+  await g.status(ST(T0, T0));
+  assert.equal(g.created.length, 2, 'kein zweiter Abruf 15 s nach dem Nachfassen');
+}
+test('Kameras (Nachbesserung): Nachfassen gilt als neuer Abruf mit der Uhrzeit (Übernahme; Sperre 60 s ab dem Nachfassen)', () => camNachfassen());
+
+// Nach einem Ladefehler übernimmt der Status nichts: ein neuer Versuch mit t=lastChange löscht den roten Punkt
+async function camFehlerNeuerVersuch(code) {
+  const e = camEnv({ code });
+  e.show();
+  await e.status(null);                                         // Erstabruf scheitert: Bilder mit der Uhrzeit (NOW)
+  e.created.forEach((i) => i.onload());
+  e.clock.now += 90000;
+  await e.takt(null);
+  e.clock.now += 90000;
+  await e.takt(null);                                           // dritter Fehlschlag nach zwei Takten: zeitgesteuert
+  assert.equal(e.created.length, 4);
+  e.created.slice(2).forEach((i) => { i.onerror(); i.onerror(); });   // scheitert samt Nachfassen: altes Bild, Punkt rot
+  assert.deepEqual([e.img(0).dataset.loadError, e.dot(0).classList.list()], ['1', ['age-red', 'status-dot']]);
+  e.clock.now += 90000;
+  await e.takt(ST(T1, T2));                                     // Stände älter als das angezeigte Bild
+  assert.equal(e.created.length, 6, 'neuer Versuch statt Übernahme');
+  assert.equal(e.created[4].src, K1 + ANZEIGE + '&t=' + T1);
+  e.created[4].onload();
+  assert.deepEqual([e.img(0).dataset.loadError, e.dot(0).title, e.img(0).dataset.loadedChange], ['', '', String(T1)]);
+}
+test('Kameras (Nachbesserung): nach einem Ladefehler neuer Versuch mit t=lastChange statt Übernahme', () => camFehlerNeuerVersuch());
 
 /* ════════ Hauptskript (Rauchtest mit Speicher) ════════ */
 const MAIN_RAW = cut('  (function () {\n    /* ── Dropdown Menü', '\n  // ===== OGN Fluganalyse');
@@ -636,13 +916,17 @@ function jetzt(bar) {
   return m ? { cls: m[1], dot: m[2], text: txt(m[3]), html: m[3] } : null;
 }
 const netzZeile = (bar) => { const m = /<div class="brf-netz">(.*?)<\/div>/.exec(bar); return m ? m[1] : ''; };
-const PLATZ = 'Wind 070°/8 kt, Böen 12 (Platz) · Seitenwind 1 kt · Piste 06 · QNH 1035 · vor 5 min';
-const MOEHLIN = 'Wind 212°/11 kt, Böen 16 (Möhlin) · Seitenwind 5 kt · Piste 24 · QNH 1035 · vor 10 min';
-const MOEHLIN_ALT = 'Wind 212°/11 kt, Böen 16 (Möhlin) · QNH 1035 · veraltet, Stand 14:30';
+// Nachbesserung Paket 1: Wind wieder als Chip wie vor Paket 1 («Böen 12 kt (Platz)») statt in der «Jetzt»-Zeile
+function windChip(bar) {
+  const m = /<span class="brf-chip"><span class="brf-dot" style="background:(#[0-9a-f]{6})"><\/span>((?:Böen|Wind)\b[^<]*)<\/span>/.exec(bar);
+  return m ? { dot: m[1], text: m[2] } : null;
+}
+const PLATZ = { dot: GRUEN, text: 'Böen 12 kt (Platz)' };       // höchste Böe der Platzstation, unter 12 min grün
+const MOEHLIN = { dot: GELB, text: 'Böen 16 kt (Möhlin)' };    // Böe 30 km/h in Möhlin, gelb ab 15 kt
 const ALLE = '(Messwerte, Prognose, Briefing, DABS, Kameras, METAR)';
 const ALT_STATION = { station: stationTxt(NOW - 25 * MIN) };   // Platzstation ohne aktuelle Meldung: Rückfall Möhlin
 
-test('Rauchtest: Start ohne Speicher, alles geladen: Schnittstelle, «Jetzt»-Zeile (Platz), keine Verbindungszeile, ein Open-Meteo-Abruf, Speicher gefüllt', async () => {
+test('Rauchtest: Start ohne Speicher, alles geladen: Schnittstelle, Wind-Chip (Platz) statt «Jetzt»-Zeile, keine Verbindungszeile, ein Open-Meteo-Abruf, Speicher gefüllt', async () => {
   const rej = [], onRej = (e) => rej.push(e);
   process.on('unhandledRejection', onRej);
   try {
@@ -654,13 +938,12 @@ test('Rauchtest: Start ohne Speicher, alles geladen: Schnittstelle, «Jetzt»-Ze
     const w = s.window.EDTR_WX;
     assert.deepEqual([w.src, w.time, w.ageMin, w.stale, w.windKt, w.windDir, Math.round(w.qnhHpa * 10) / 10], ['platz', ST_ZEIT, 5, false, 8, 70, 1035.1]);
     assert.deepEqual(s.perfCalls, [w], 'Rechner einmal informiert');
-    const j = jetzt(s.bar());
-    assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt', GRUEN, PLATZ]);
-    assert.ok(j.html.includes('<span style="color:' + GRUEN + '">Seitenwind 1 kt</span>'), 'Seitenwind in der Farbe des Diagramms');
+    assert.deepEqual(windChip(s.bar()), PLATZ, 'Wind-Chip mit Einheit und Zusatz');
+    assert.equal(jetzt(s.bar()), null, 'keine «Jetzt»-Zeile');
     assert.equal(netzZeile(s.bar()), '', 'alles geglückt: keine Verbindungszeile');
-    // Chips ohne Wind-Chip; Erklärfenster mit Wind-Eintrag
+    // Chips mit Wind-Chip wie vor Paket 1; Erklärfenster mit Wind-Eintrag
     const chips = [...s.bar().matchAll(/<span class="brf-chip"><span[^>]*><\/span>(.*?)<\/span>/g)].map((m) => txt(m[1]));
-    assert.deepEqual(chips, ['CAPE 20', 'Regen 10 %']);
+    assert.deepEqual(chips, ['CAPE 20', 'Böen 12 kt (Platz)', 'Regen 10 %']);
     s.t.openBrfModal();
     assert.ok(s.els['brf-modal-content'].innerHTML.includes('Wind / Böen') && s.els['brf-modal-content'].innerHTML.includes('gemessen am Platz'), 'Wind-Eintrag im Erklärfenster');
     // genau ein Open-Meteo-Abruf, 48 h, die acht Felder wie bisher (kein Thermikteil)
@@ -693,7 +976,7 @@ test('Start aus dem Speicher vor dem ersten Abruf; Fehlabruf behält den Stand m
   assert.ok(!b.wx().includes('Lade Wetterdaten'), 'kein «Lade Wetterdaten…»');
   assert.ok(b.wx().includes('Wetterstation am Platz (LSG Südwest):</a>'), 'Messwerte aus dem Speicher');
   assert.deepEqual([b.window.EDTR_WX.src, b.window.EDTR_WX.time, b.window.EDTR_WX.ageMin, b.window.EDTR_WX.stale], ['platz', ST_ZEIT, 10, false]);
-  assert.equal(jetzt(b.bar()).text, PLATZ.replace('vor 5 min', 'vor 10 min'));
+  assert.deepEqual(windChip(b.bar()), PLATZ, 'Wind-Chip aus dem Speicher (10 min alt)');
   assert.equal(netzZeile(b.bar()), 'Gespeicherter Stand 14:40 – wird aktualisiert …');
   assert.ok(b.els['om-content'].innerHTML.includes('Open-Meteo</a> · Stand 14:40</div>'), 'Prognose aus dem Speicher mit Stand');
   assert.ok(b.els['om-content'].innerHTML.includes('<td>14:00</td>') && !b.els['om-content'].innerHTML.includes('<td>13:00</td>'));
@@ -704,7 +987,7 @@ test('Start aus dem Speicher vor dem ersten Abruf; Fehlabruf behält den Stand m
   await tick(20);
   assert.deepEqual(c.errors, []);
   assert.deepEqual([c.window.EDTR_WX.src, c.window.EDTR_WX.time], ['platz', ST_ZEIT]);
-  assert.equal(jetzt(c.bar()).text, PLATZ.replace('vor 5 min', 'vor 10 min'));
+  assert.deepEqual(windChip(c.bar()), PLATZ);
   assert.equal(netzZeile(c.bar()), '⚠ Keine Verbindung – Stand 14:40 ' + ALLE);
   assert.ok(c.wx().includes('Wetterstation am Platz (LSG Südwest):</a>'));
   assert.ok(c.metar().includes('>METAR LFSB:</a>'), 'METAR/TAF bleibt');
@@ -719,7 +1002,7 @@ test('Start aus dem Speicher vor dem ersten Abruf; Fehlabruf behält den Stand m
   await tick(20);
   assert.ok(d.wx().includes('Wetterstation am Platz (LSG Südwest):</a>'), 'Messwerte bleiben');
   assert.deepEqual([d.window.EDTR_WX.src, d.window.EDTR_WX.time, d.window.EDTR_WX.ageMin], ['platz', ST_ZEIT, 11]);
-  assert.equal(jetzt(d.bar()).text, PLATZ.replace('vor 5 min', 'vor 11 min'));
+  assert.deepEqual(windChip(d.bar()), PLATZ);
   assert.equal(netzZeile(d.bar()), '⚠ Keine Verbindung – Stand 14:40 (Messwerte, METAR)');
   assert.ok(d.metar().includes('>METAR LFSB:</a>'), 'METAR/TAF bleibt');
   aus = false;
@@ -734,19 +1017,16 @@ async function rueckfallPlatz(main) {
   await tick(20);
   const takt = m.intervals.find((x) => x.ms === 60000);
   assert.ok(takt, 'Minutentakt');
-  const auf = (ms) => { m.clock.now = ms; takt.f(); return jetzt(m.bar()); };
-  let j = auf(ST_ZEIT + 20 * MIN);
-  assert.deepEqual([j.cls, j.text], ['brf-jetzt', PLATZ.replace('vor 5 min', 'vor 20 min')], 'genau 20 min: Platz gilt noch');
-  assert.equal(j.dot, GRAU, 'ab 12 min nie grün (Alter mit der Uhr von jetzt)');
+  const auf = (ms) => { m.clock.now = ms; takt.f(); return windChip(m.bar()); };
+  assert.deepEqual(auf(ST_ZEIT + 20 * MIN), { dot: GRAU, text: PLATZ.text }, 'genau 20 min: Platz gilt noch, ab 12 min nie grün (Uhr von jetzt)');
   const n = m.fetched.length, perf = m.perfCalls.length;
-  // ohne Minutentakt (etwa Zeichnen nach einem anderen Abruf): die «Jetzt»-Zeile zeigt die Platzstation über 20 min nie
+  // ohne Minutentakt (etwa Zeichnen nach einem anderen Abruf): kein Chip mit dem Wert der Platzstation über 20 min
   m.clock.now = ST_ZEIT + 20 * MIN + 1;
   m.t.renderBriefing();
-  j = jetzt(m.bar());
-  assert.deepEqual([j.cls, j.text], ['brf-jetzt brf-alt', 'Wind: keine aktuellen Daten'], 'über 20 min gilt die Platzstation nicht');
-  j = auf(ST_ZEIT + 20 * MIN + 1);
-  assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt', GELB, MOEHLIN.replace('vor 10 min', 'vor 25 min')],
-    'über 20 min: der Minutentakt fällt ohne Netz auf Möhlin zurück');
+  assert.equal(windChip(m.bar()), null, 'über 20 min gilt die Platzstation nicht');
+  m.t.openBrfModal();
+  assert.ok(m.els['brf-modal-content'].innerHTML.includes('gemessen am Platz'), 'der Eintrag bleibt im Erklärfenster');
+  assert.deepEqual(auf(ST_ZEIT + 20 * MIN + 1), MOEHLIN, 'über 20 min: der Minutentakt fällt ohne Netz auf Möhlin zurück');
   assert.equal(m.fetched.length, n, 'kein Netzabruf');
   assert.equal(m.window.EDTR_WX.src, 'moe');
   assert.equal(m.perfCalls.length, perf + 1, 'Rechner informiert');
@@ -755,8 +1035,7 @@ async function rueckfallPlatz(main) {
   await m.t.loadWetter();
   await tick(20);
   assert.equal(m.window.EDTR_WX.src, 'moe');
-  j = jetzt(m.bar());
-  assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt', GELB, MOEHLIN.replace('vor 10 min', 'vor 25 min')]);
+  assert.deepEqual(windChip(m.bar()), MOEHLIN);
 }
 test('Rückfall: Platzstation bis 20 min mit «(Platz)», darüber fällt der Minutentakt ohne Netz auf «(Möhlin)» zurück', () => rueckfallPlatz());
 
@@ -773,7 +1052,7 @@ async function platzImTakt(main) {
   await tick(20);
   assert.equal(a.fetched.length, n, 'kein Netzabruf');
   assert.deepEqual([a.window.EDTR_WX.src, a.window.EDTR_WX.time], ['moe', MOE_ZEIT]);
-  assert.equal(jetzt(a.bar()).text, MOEHLIN.replace('vor 10 min', 'vor 13 min'));
+  assert.deepEqual(windChip(a.bar()), MOEHLIN);
   assert.ok(a.wx().includes('MeteoSchweiz Möhlin') && a.wx().includes('Ersatz Möhlin'), 'Wetterfeld zeigt Möhlin');
   assert.notEqual(geladen, a.window.EDTR_WX.time);
   // (d) Rückkehr in den Tab: die Neuauswertung rückt den Abrufzeitpunkt nicht vor -> nach 5 min seit dem Abruf neu laden
@@ -788,7 +1067,7 @@ async function platzImTakt(main) {
   b.clock.now = NOW + 2 * MIN;
   tb.f();
   assert.deepEqual([b.window.EDTR_WX.src, b.perfCalls.length], ['platz', perf], 'frische Platzstation: keine Neuauswertung');
-  // (c) ohne Möhlin und Basel: «keine aktuellen Daten», einmal neu ausgewertet, danach nicht mehr
+  // (c) ohne Möhlin und Basel: grauer Chip «Wind: keine Daten», einmal neu ausgewertet, danach nicht mehr
   const c = smoke({ main, netz: (u) => (u === MOE_URL || u === SMN_URL ? null : netzOk(u, { station: stationTxt(NOW - 18 * MIN) })) });
   await tick(20);
   assert.equal(c.window.EDTR_WX.src, 'platz');
@@ -796,7 +1075,7 @@ async function platzImTakt(main) {
   c.clock.now = NOW + 3 * MIN;
   tc.f();
   assert.deepEqual([c.window.EDTR_WX.src, c.perfCalls.length], [null, pc + 1]);
-  assert.equal(jetzt(c.bar()).text, 'Wind: keine aktuellen Daten');
+  assert.deepEqual(windChip(c.bar()), { dot: GRAU, text: 'Wind: keine Daten' });
   c.clock.now += MIN;
   tc.f();
   tc.f();
@@ -812,7 +1091,7 @@ async function platzRueckkehr(main) {
   const n = s.fetched.filter((u) => u.startsWith('data/station.json')).length;
   s.clock.now = NOW + 3 * MIN;
   s.listeners.visibilitychange();
-  assert.equal(jetzt(s.bar()).text, MOEHLIN.replace('vor 10 min', 'vor 13 min'), 'sofort «(Möhlin)»');
+  assert.deepEqual(windChip(s.bar()), MOEHLIN, 'sofort «(Möhlin)»');
   assert.equal(s.window.EDTR_WX.src, 'moe');
   await tick(20);
   assert.equal(s.fetched.filter((u) => u.startsWith('data/station.json')).length, n, 'kein neuer Abruf der Messwerte');
@@ -830,7 +1109,7 @@ async function stationUngueltig(main) {
     await tick(20);
     assert.equal(b.store.m.get('edtr-p1-station'), gespeichert, JSON.stringify(antwort) + ': Speicher unberührt');
     assert.deepEqual([b.window.EDTR_WX.src, b.window.EDTR_WX.time], ['platz', ST_ZEIT], JSON.stringify(antwort) + ': Platzstation aus dem Speicher');
-    assert.equal(jetzt(b.bar()).text, PLATZ.replace('vor 5 min', 'vor 10 min'));
+    assert.deepEqual(windChip(b.bar()), PLATZ);
     assert.equal(netzZeile(b.bar()), '⚠ Keine Verbindung – Stand 14:40 (Messwerte)', JSON.stringify(antwort) + ': alle drei Quellen gescheitert');
     // die Platzstation aus dem Speicher gilt weiter bis 20 min, danach fällt der Minutentakt auf Möhlin aus dem Speicher
     const takt = b.intervals.find((x) => x.ms === 60000);
@@ -840,12 +1119,13 @@ async function stationUngueltig(main) {
     b.clock.now = ST_ZEIT + 20 * MIN + 1;
     takt.f();
     assert.equal(b.window.EDTR_WX.src, 'moe');
-    assert.equal(jetzt(b.bar()).text, MOEHLIN.replace('vor 10 min', 'vor 25 min'));
+    assert.deepEqual(windChip(b.bar()), MOEHLIN);
   }
 }
 test('Platzstation antwortet mit einer Anmeldeseite, leer, Liste oder null: Speicher unberührt, gespeicherter Stand gilt bis 20 min, «(Messwerte)»', () => stationUngueltig());
 
-// G07: Alter der «Jetzt»-Zeile aus dem ältesten Wert (Möhlin: Wind 10 min, QNH 50 min alt)
+// G07 (Nachbesserung): der Wind-Chip nennt nur den Wind; sein Alter kommt aus der Windmessung, nicht aus dem ältesten
+// Wert (Möhlin: Wind 10 min, QNH 50 min alt). Die «Jetzt»-Zeile mit dem QNH nahm den ältesten Wert.
 const OHNE_QNH = '5.2;75;1.0;20.0;30.0;212;-;-;0.0';
 function moeOhneQnh() {
   const voll = moeCsv(Date.parse('2026-12-08T12:50:00Z')).trimEnd().split('\n');
@@ -856,11 +1136,9 @@ async function aeltesterWert(main) {
   const s = smoke({ main, netz: (u) => (u === MOE_URL ? moeOhneQnh() : u === SMN_URL ? vqCsv(MOE_ZEIT, OHNE_QNH) : netzOk(u, ALT_STATION)) });
   await tick(20);
   assert.deepEqual([s.window.EDTR_WX.src, s.window.EDTR_WX.windDir], ['moe', 212]);
-  const j = jetzt(s.bar());
-  assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt brf-alt', GRAU, 'Wind 212°/11 kt, Böen 16 (Möhlin) · QNH 1035 · veraltet, Stand 13:50'],
-    'QNH 50 min alt: veraltet mit der Zeit des ältesten Werts');
+  assert.deepEqual(windChip(s.bar()), MOEHLIN, 'Wind 10 min alt: Chip, auch wenn das QNH 50 min alt ist');
 }
-test('«Jetzt»-Zeile: Alter aus dem ältesten Wert (Wind 10 min, QNH 50 min alt → «veraltet, Stand 13:50») (G07)', () => aeltesterWert());
+test('Wind-Chip: Alter aus der Windmessung (Wind 10 min, QNH 50 min alt → Chip «Böen 16 kt (Möhlin)») (G07)', () => aeltesterWert());
 
 // V02: scheitert nur die Platzstation, gelten die Messwerte nicht als gescheitert
 async function nurStationWeg(main) {
@@ -921,7 +1199,9 @@ async function boeOhneRichtung(main) {
       assert.ok(!el.innerHTML.includes('Böen quer'), label + ': keine Zeile «Böen quer»');
       const rw = s.t.briefing().rwy;
       assert.deepEqual([rw.hasGust, rw.gAbsX], [false, 0], label + ': p1Rwy ohne Böe');
-      assert.ok(jetzt(s.bar()).text.startsWith('Windstill, Böen ' + boe + ' ('), label + ': ' + jetzt(s.bar()).text);
+      const kurz = { platz: 'Platz', moe: 'Möhlin', bas: 'Basel' }[quelle];
+      assert.deepEqual(windChip(s.bar()), { dot: boe >= 15 ? GELB : (quelle === 'bas' ? GRAU : GRUEN), text: 'Böen ' + boe + ' kt (' + kurz + ')' },
+        label + ': der Chip nennt die Böe weiter');
     }
   }
   // mit Richtungswert bleibt die Böe im Diagramm
@@ -955,47 +1235,44 @@ async function grenzenMoehlin(main) {
   await tick(20);
   assert.equal(m.window.EDTR_WX.src, 'moe');
   const takt = m.intervals.find((x) => x.ms === 60000);
-  const auf = (ms) => { m.clock.now = ms; takt.f(); return jetzt(m.bar()); };
-  let j = auf(MOE_ZEIT + 45 * MIN - 1);
-  assert.deepEqual([j.cls, j.text], ['brf-jetzt', MOEHLIN.replace('vor 10 min', 'vor 44 min')]);
-  j = auf(MOE_ZEIT + 45 * MIN);
-  assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt brf-alt', GRAU, MOEHLIN_ALT], 'genau 45 min: veraltet, ohne Seitenwind und Piste');
-  j = auf(MOE_ZEIT + 60 * MIN);
-  assert.equal(j.text, MOEHLIN_ALT, 'genau 60 min: noch der Wert');
-  j = auf(MOE_ZEIT + 60 * MIN + 1);
-  assert.deepEqual([j.cls, j.text], ['brf-jetzt brf-alt', 'Wind: keine aktuellen Daten'], 'über 60 min: keine Daten');
+  const auf = (ms) => { m.clock.now = ms; takt.f(); return windChip(m.bar()); };
+  assert.deepEqual(auf(MOE_ZEIT + 45 * MIN - 1), MOEHLIN, 'knapp unter 45 min: Chip');
+  assert.equal(auf(MOE_ZEIT + 45 * MIN), null, 'genau 45 min: veraltet, kein Chip mit altem Wert');
+  assert.equal(auf(MOE_ZEIT + 60 * MIN + 1), null, 'über 60 min: kein Chip');
+  assert.ok(chipsVon(m.bar()).includes('Regen 10 %'), 'die übrigen Chips bleiben');
+  m.t.openBrfModal();
+  assert.ok(m.els['brf-modal-content'].innerHTML.includes('gemessen in Möhlin'), 'der Eintrag bleibt im Erklärfenster');
 }
-test('Möhlin: unter 45 min normal, ab 45 min grau «veraltet» ohne Seitenwind und Piste, über 60 min «keine aktuellen Daten»', () => grenzenMoehlin());
+test('Möhlin: Wind-Chip unter 45 min; ab 45 min kein Chip mit altem Wert, der Eintrag bleibt im Erklärfenster', () => grenzenMoehlin());
 
-test('Basel als Ersatz: Zusatz «(Basel)», Punkt nie grün; die Schnittstelle meldet «bas»', async () => {
+test('Basel als Ersatz: Chip mit Zusatz «(Basel)», Punkt nie grün; die Schnittstelle meldet «bas»', async () => {
   const s = smoke({ netz: (u) => (u === MOE_URL ? null : u === SMN_URL ? vqCsv(MOE_ZEIT, null, true) : netzOk(u, ALT_STATION)) });
   await tick(20);
   assert.equal(s.window.EDTR_WX.src, 'bas');
-  const j = jetzt(s.bar());
-  assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt', GRAU, 'Wind 250°/8 kt, Böen 13 (Basel) · Seitenwind 1 kt · Piste 24 · QNH 1034 · vor 10 min']);
+  assert.deepEqual(windChip(s.bar()), { dot: GRAU, text: 'Böen 13 kt (Basel)' });
 });
 
 async function veraltetSpeicher(main) {
   const a = smoke({ main, netz: (u) => netzOk(u, ALT_STATION) });
   await tick(20);
-  // Neustart nach 40 min (Messung 50 min alt), Netz weg: Schnittstelle stale, «Jetzt»-Zeile grau ohne Seitenwind
+  // Neustart nach 40 min (Messung 50 min alt), Netz weg: Schnittstelle stale, kein Wind-Chip mit altem Wert
   const b = smoke({ main, store: a.store, now: NOW + 40 * MIN, netz: () => null });
   await tick(20);
   assert.deepEqual([b.window.EDTR_WX.src, b.window.EDTR_WX.time, b.window.EDTR_WX.ageMin, b.window.EDTR_WX.stale], ['moe', MOE_ZEIT, 50, true]);
-  const j = jetzt(b.bar());
-  assert.deepEqual([j.cls, j.dot, j.text], ['brf-jetzt brf-alt', GRAU, MOEHLIN_ALT]);
+  assert.deepEqual([windChip(b.bar()), jetzt(b.bar())], [null, null], 'veraltet: weder Chip noch «Jetzt»-Zeile');
   // Platzstation aus dem Speicher: 15 min alt gilt, 21 min alt fällt auf Möhlin aus dem Speicher zurück
   const p = smoke({ main });
   await tick(20);
   const q = smoke({ main, store: p.store, now: NOW + 10 * MIN, netz: () => null });
   await tick(20);
   assert.deepEqual([q.window.EDTR_WX.src, q.window.EDTR_WX.time, q.window.EDTR_WX.stale], ['platz', ST_ZEIT, false]);
+  assert.deepEqual(windChip(q.bar()), { dot: GRAU, text: PLATZ.text }, 'Platzstation 15 min alt: Chip, nicht mehr grün');
   const r = smoke({ main, store: p.store, now: ST_ZEIT + 21 * MIN, netz: () => null });
   await tick(20);
   assert.deepEqual([r.window.EDTR_WX.src, r.window.EDTR_WX.time, r.window.EDTR_WX.stale], ['moe', MOE_ZEIT, false]);
-  assert.equal(jetzt(r.bar()).text, MOEHLIN.replace('vor 10 min', 'vor 26 min'));
+  assert.deepEqual(windChip(r.bar()), MOEHLIN);
 }
-test('Speicher veraltet: Schnittstelle des Rechners wird stale mit der echten Messzeit; Platzstation aus dem Speicher bis 20 min', () => veraltetSpeicher());
+test('Speicher veraltet: Schnittstelle des Rechners wird stale mit der echten Messzeit, kein Wind-Chip; Platzstation aus dem Speicher bis 20 min', () => veraltetSpeicher());
 
 test('nach Ablauf von keep (120 min) kein Stand mehr; Minutentakt zeichnet ohne Netz', async () => {
   const a = smoke();
@@ -1009,7 +1286,7 @@ test('nach Ablauf von keep (120 min) kein Stand mehr; Minutentakt zeichnet ohne 
   m.clock.now += 6 * MIN;
   const n = m.fetched.length;
   takt.f();
-  assert.equal(jetzt(m.bar()).text, PLATZ.replace('vor 5 min', 'vor 11 min'));
+  assert.deepEqual(windChip(m.bar()), PLATZ);
   assert.equal(m.fetched.length, n, 'Minutentakt ohne Netz');
 });
 
@@ -1056,7 +1333,7 @@ test('Rückkehr in den Tab: Kameras, Messwerte nach 5 min, Prognose mit eigener 
   freigeben();
   await tick(20);
   assert.deepEqual([t.window.EDTR_WX.windDir, t.window.EDTR_WX.time], [70, ST_ZEIT], 'überholte Antwort ohne Wirkung');
-  assert.equal(jetzt(t.bar()).text, PLATZ.replace('vor 5 min', 'vor 6 min'));
+  assert.deepEqual(windChip(t.bar()), PLATZ);
 });
 
 /* ── Briefing, DABS, METAR und Prognose (Speicher, Fehlabruf, Laufnummern, Chips), Zeitlimits ── */
@@ -1116,21 +1393,22 @@ test('Laufnummern Briefing, DABS, METAR/TAF und Prognose: eine ältere Antwort, 
 
 async function prognoseWeg(main) {
   let aus = false;
-  const s = smoke({ main, netz: (u) => (aus ? null : netzOk(u)) });
+  const frisch = { station: stationTxt(NOW - MIN) };            // Platzstation 1 min alt: gilt 16 min später noch (bis 20 min)
+  const s = smoke({ main, netz: (u) => (aus ? null : netzOk(u, frisch)) });
   await tick(20);
   let chips = chipsVon(s.bar());
-  assert.deepEqual(chips, ['CAPE 20', 'Regen 10 %']);
+  assert.deepEqual(chips, ['CAPE 20', PLATZ.text, 'Regen 10 %']);
   s.store.m.delete('edtr-p1-fc');                              // ohne gespeicherten Stand
   aus = true;
   s.clock.now += 16 * MIN;
   await s.t.loadOpenMeteo();
   await tick(20);
   chips = chipsVon(s.bar());
-  assert.deepEqual(chips, [], 'Prognose weg: ihre Chips auch');
+  assert.deepEqual(chips, [PLATZ.text], 'Prognose weg: ihre Chips auch');
   assert.equal(s.els['om-card'].style.display, 'none');
-  assert.ok(jetzt(s.bar()), 'die «Jetzt»-Zeile bleibt');
+  assert.deepEqual(windChip(s.bar()), { dot: GRAU, text: PLATZ.text }, 'der Wind-Chip bleibt (17 min alt: grau)');
 }
-test('Prognose fällt ohne Speicher weg: Karte und ihre Chips (CAPE, Regen) verschwinden, die «Jetzt»-Zeile bleibt', () => prognoseWeg());
+test('Prognose fällt ohne Speicher weg: Karte und ihre Chips (CAPE, Regen) verschwinden, der Wind-Chip bleibt', () => prognoseWeg());
 
 function zeitlimits(main) {
   const s = smoke({ main, netz: () => 'haengt' });
@@ -1161,16 +1439,15 @@ async function punktAlter(main) {
   const m = smoke({ main });
   await tick(20);
   const takt = m.intervals.find((x) => x.ms === 60000);
-  assert.equal(jetzt(m.bar()).dot, GRUEN);
+  assert.deepEqual(windChip(m.bar()), PLATZ);
   m.clock.now = ST_ZEIT + 12 * MIN - 1;
   takt.f();
-  assert.equal(jetzt(m.bar()).dot, GRUEN, 'unter 12 min: grün');
+  assert.deepEqual(windChip(m.bar()), PLATZ, 'unter 12 min: grün');
   m.clock.now = ST_ZEIT + 12 * MIN;
   takt.f();
-  const j = jetzt(m.bar());
-  assert.deepEqual([j.cls, j.dot], ['brf-jetzt', GRAU], 'ab 12 min: nie grün, auch ohne neuen Abruf');
+  assert.deepEqual(windChip(m.bar()), { dot: GRAU, text: PLATZ.text }, 'ab 12 min: nie grün, auch ohne neuen Abruf');
 }
-test('Punkt der «Jetzt»-Zeile: Platzstation ab 12 min nicht mehr grün (Alter mit der Uhr von jetzt)', () => punktAlter());
+test('Punkt des Wind-Chips: Platzstation ab 12 min nicht mehr grün (Alter mit der Uhr von jetzt)', () => punktAlter());
 
 async function startAlt(main) {
   const a = smoke({ main, netz: (u) => netzOk(u, ALT_STATION) });
@@ -1183,56 +1460,65 @@ async function startAlt(main) {
     const c = smoke({ main, store: a.store, now: MOE_ZEIT + min * MIN, netz: () => 'haengt' });
     assert.ok(c.store.m.has('edtr-p1-moe'), min + ' min: Eintrag noch da');
     assert.ok(c.wx().includes('Lade Wetterdaten…') && !c.wx().includes('keine aktuellen Daten'), min + ' min: ' + c.wx().slice(0, 120));
-    assert.equal(jetzt(c.bar()), null, min + ' min: keine «Jetzt»-Zeile bis zur Antwort');
+    assert.deepEqual([windChip(c.bar()), jetzt(c.bar())], [null, null], min + ' min: kein Wind-Chip bis zur Antwort');
     assert.equal(c.window.EDTR_WX, undefined);
   }
 }
 test('Start mit 60 bis 120 min altem Messwert-Speicher: ohne Werte wie ohne Speicher (kein «keine aktuellen Daten» bis zur Antwort)', () => startAlt());
 
-test('«Jetzt»-Zeile gleich Pistendiagramm für ein Raster aus Richtung und Stärke; ohne Richtung «Richtung fehlt»; Messzeit in der Zukunft', async () => {
-  const s = smoke({ netz: () => 'haengt' });
+// Nachbesserung Paket 1: Wind-Chip wie vor Paket 1 (Böe, sonst Mittelwind; ab 15 kt gelb, ab 25 kt rot) mit Zusatz, keine
+// «Jetzt»-Zeile; Möhlin über 30 min und Basel nie grün, Platz ab 12 min nie grün; ohne Chip ab 45 min (Möhlin) bzw. über
+// 20 min (Platz), der Eintrag bleibt im Erklärfenster; ist sonst nichts da, ist die Leiste leer und verborgen; ohne Wind
+// der graue Chip «Wind: keine Daten»
+function chipRaster(main) {
+  const s = smoke({ main, netz: () => 'haengt' });
   const el = s.els['wx-content'];
-  for (let dir = 10; dir <= 360; dir += 25) {
-    for (const kt of [0.4, 1.4, 1.6, 3, 5.5, 8, 12.3, 18, 27, 40]) {
-      for (const gust of [null, kt + 6]) {
-        const w = s.t.wxEmpty('moe');
-        Object.assign(w, { windKt: kt, windDir: dir, gustKt: gust, qnh: 1020.6, zeit: new Date(NOW - 15 * MIN), zeitAelteste: new Date(NOW - 15 * MIN), alterMin: 15, alterMaxMin: 15 });
-        s.t.renderAll(el, w);
-        const svg = el.innerHTML, j = jetzt(s.bar()), label = dir + '°/' + kt + '/' + gust;
-        const pref = /Bevorzugte Piste: <span style="color:var\(--text\);">(.*?)<\/span>/.exec(svg)[1];
-        const quer = /Seitenwindkomponente<\/text><text [^>]*fill="(#[0-9a-f]{6})">(\d+) km\/h \/ (\d+) kt<\/text>/.exec(svg);
-        if (pref === 'Windstill') {
-          assert.ok(j.text.startsWith('Windstill') && j.text.includes(' (Möhlin) · ') && !j.text.includes('Seitenwind') && !j.text.includes('Piste'), label + ': ' + j.text);
-          continue;
-        }
-        const pfeil = /font-weight="bold" fill="#[0-9a-f]{6}">(\d+) kt<\/text>/.exec(svg);
-        const m = /^Wind (\d{3})°\/(\d+) kt(?:, Böen (\d+))? \(Möhlin\) · Seitenwind (\d+) kt · Piste (\d\d) · QNH 1020 · vor 15 min$/.exec(j.text);
-        assert.ok(m, label + ': ' + j.text);
-        assert.equal(+m[1] % 360, dir % 360, label);
-        assert.equal(m[2], pfeil[1], label + ' kt');
-        assert.equal(m[4], quer[3], label + ' Seitenwind');
-        assert.ok(j.html.includes('<span style="color:' + quer[1] + '">Seitenwind '), label + ' Farbe');
-        assert.equal(m[5], pref, label + ' Piste');
-      }
+  const zeig = (quelle, o) => {
+    s.clock.now = NOW;
+    const w = s.t.wxEmpty(quelle);
+    Object.assign(w, { windDir: 200, qnh: 1020.6, zeit: new Date(NOW - 15 * MIN), zeitAelteste: new Date(NOW - 15 * MIN), alterMin: 15, alterMaxMin: 15 }, o);
+    s.t.renderAll(el, w);
+    return windChip(s.bar());
+  };
+  const neu = (ms) => { s.clock.now = ms; s.t.renderBriefing(); return windChip(s.bar()); };
+  for (const kt of [0.4, 1.4, 3, 8, 8.5, 12.3, 18, 24.4, 27, 40]) {
+    for (const gust of [null, kt + 6]) {
+      const v = Math.round(gust === null ? kt : gust), label = kt + '/' + gust;
+      assert.deepEqual(zeig('moe', { windKt: kt, gustKt: gust }),
+        { dot: v >= 25 ? ROT : (v >= 15 ? GELB : GRUEN), text: (gust === null ? 'Wind ' : 'Böen ') + v + ' kt (Möhlin)' }, label);
+      assert.equal(jetzt(s.bar()), null, label + ': keine «Jetzt»-Zeile');
     }
   }
-  // ohne Richtung ab 2 kt: kein Diagramm, «Richtung fehlt»
-  const w = s.t.wxEmpty('moe');
-  Object.assign(w, { windKt: 6, windDir: null, gustKt: null, qnh: 1020.6, zeit: new Date(NOW - 15 * MIN), alterMin: 15 });
-  s.t.renderAll(el, w);
+  // ohne Richtung ab 2 kt: kein Diagramm, der Chip nennt den Wind
+  assert.deepEqual(zeig('moe', { windKt: 6, windDir: null, gustKt: null }), { dot: GRUEN, text: 'Wind 6 kt (Möhlin)' });
   assert.ok(el.innerHTML.includes('Keine aktuellen<br>Winddaten'));
-  assert.equal(jetzt(s.bar()).text, 'Wind 6 kt, Richtung fehlt (Möhlin) · QNH 1020 · vor 15 min');
-  // Platzstation: Zusatz «(Platz)»
-  const p = s.t.wxEmpty('platz');
-  Object.assign(p, { windKt: 4, windDir: 300, gustKt: 7, qnh: 1018.2, zeit: new Date(NOW - 3 * MIN), alterMin: 3 });
-  s.t.renderAll(el, p);
-  assert.deepEqual([jetzt(s.bar()).dot, jetzt(s.bar()).text], [GRUEN, 'Wind 300°/4 kt, Böen 7 (Platz) · Seitenwind 3 kt · Piste 24 · QNH 1018 · vor 3 min']);
-  // Messzeit in der Zukunft
-  const z = s.t.wxEmpty('moe');
-  Object.assign(z, { windKt: 4, windDir: 300, qnh: 1018, zeit: new Date(s.clock.now + 20 * MIN), alterMin: -20 });
-  s.t.renderAll(el, z);
-  assert.equal(jetzt(s.bar()).text, 'Messzeit unplausibel');
-});
+  // Möhlin: über 30 min (Uhr von jetzt) nie grün; ab 45 min kein Chip, der Eintrag bleibt im Erklärfenster
+  const B8M = 'Böen 8 kt (Möhlin)';
+  assert.deepEqual(zeig('moe', { windKt: 5, gustKt: 8 }), { dot: GRUEN, text: B8M });
+  assert.deepEqual(neu(NOW + 15 * MIN), { dot: GRUEN, text: B8M }, 'Möhlin genau 30 min: noch grün');
+  assert.deepEqual(neu(NOW + 15 * MIN + 1), { dot: GRAU, text: B8M }, 'Möhlin über 30 min: nie grün, auch ohne neuen Abruf');
+  assert.deepEqual(neu(NOW + 30 * MIN - 1), { dot: GRAU, text: B8M }, 'Möhlin knapp unter 45 min: noch');
+  assert.equal(neu(NOW + 30 * MIN), null, 'Möhlin genau 45 min: kein Chip mit altem Wert');
+  assert.deepEqual([s.bar(), s.els['briefing-bar'].style.display], ['', 'none'], 'sonst nichts da: Leiste leer und verborgen');
+  s.t.openBrfModal();
+  assert.ok(s.els['brf-modal-content'].innerHTML.includes('gemessen in Möhlin'), 'Eintrag bleibt im Erklärfenster');
+  // Platzstation: Zusatz «(Platz)», ab 12 min nie grün, über 20 min kein Chip
+  const B7P = 'Böen 7 kt (Platz)', P3 = { zeit: new Date(NOW - 3 * MIN), zeitAelteste: new Date(NOW - 3 * MIN), alterMin: 3, alterMaxMin: 3 };
+  assert.deepEqual(zeig('platz', Object.assign({ windKt: 4, windDir: 300, gustKt: 7 }, P3)), { dot: GRUEN, text: B7P });
+  assert.deepEqual(neu(NOW + 9 * MIN - 1), { dot: GRUEN, text: B7P }, 'Platz knapp unter 12 min: grün');
+  assert.deepEqual(neu(NOW + 9 * MIN), { dot: GRAU, text: B7P }, 'Platz ab 12 min: nie grün');
+  assert.deepEqual(neu(NOW + 17 * MIN), { dot: GRAU, text: B7P }, 'Platz genau 20 min: noch');
+  assert.equal(neu(NOW + 17 * MIN + 1), null, 'Platz über 20 min: kein Chip');
+  // Basel als Ersatz: nie grün
+  assert.deepEqual(zeig('bas', { windKt: 4, gustKt: 7 }), { dot: GRAU, text: 'Böen 7 kt (Basel)' });
+  assert.deepEqual(zeig('bas', { windKt: 12, gustKt: 18 }), { dot: GELB, text: 'Böen 18 kt (Basel)' });
+  // keine Station mit Wind: grauer Chip wie vor Paket 1
+  s.clock.now = NOW;
+  s.t.renderAll(el, s.t.wxEmpty(null));
+  assert.deepEqual(windChip(s.bar()), { dot: GRAU, text: 'Wind: keine Daten' });
+  assert.equal(s.els['briefing-bar'].style.display, 'block');
+}
+test('Wind-Chip (Nachbesserung): Wert, Farbe und Zusatz wie vor Paket 1 (Möhlin, Platz, Basel); veraltet ohne Chip; ohne Wind grau', () => chipRaster());
 
 test('Sonnenzeile: «Flugtag bis» = Untergang + 30 min; vor Sonnenaufgang ohne Restzeit, nach dem Ende «beendet»', () => {
   const s = smoke({ netz: () => 'haengt' });
@@ -1266,7 +1552,7 @@ function mainMutiert(from, to) {
   assert.equal(MAIN.split(from).length - 1, 1, 'Mutationsstelle nicht eindeutig: ' + from);
   return MAIN.replace(from, to);
 }
-test('Mutationsproben Hauptskript: Speicher, Fehlabruf, Laufnummern, Chips, Zeitlimits, Grenzen 20/45/60, Seitenwind, Punkt, Start', async () => {
+test('Mutationsproben Hauptskript: Speicher, Fehlabruf, Laufnummern, Chips, Zeitlimits, Grenzen 20/45, Wind-Chip, Punkt, Start', async () => {
   const cases = [
     ['Start: Briefing und DABS nicht aus dem Speicher', mainMutiert('      if (g && aiObj(g.d)) ai.data = g.d;\n', ''), briefingSpeicher],
     ['Start: METAR/TAF nicht aus dem Speicher', mainMutiert('      if (g && aiObj(g.d)) metarZeigen(g.d, now);\n', ''), metarSpeicher],
@@ -1281,10 +1567,10 @@ test('Mutationsproben Hauptskript: Speicher, Fehlabruf, Laufnummern, Chips, Zeit
     ['MeteoSchweiz mit 15 s', mainMutiert('fetchText(MOE_URL, WX_TIMEOUT_MS)', 'fetchText(MOE_URL, P1.ms)'), zeitlimits],
     ['Platzstation mit 8 s', mainMutiert("fetchText(STATION_URL + '?t=' + Date.now(), P1.ms)", "fetchText(STATION_URL + '?t=' + Date.now(), WX_TIMEOUT_MS)"), zeitlimits],
     ['Minutentakt ohne Sonnenzeile', mainMutiert('      renderBriefing();\n      renderSun();\n    }, 60000);', '      renderBriefing();\n    }, 60000);'), minutentakt],
-    ['veraltet erst über 45 min', mainMutiert('veraltet: !platz && alter >= WX_STALE_MIN', 'veraltet: !platz && alter > WX_STALE_MIN'), grenzenMoehlin],
-    ['im veralteten Zustand Seitenwind gezeigt', mainMutiert('veraltet: !platz && alter >= WX_STALE_MIN', 'veraltet: false'), veraltetSpeicher],
-    ['Obergrenze 60 min entfernt', mainMutiert('alter > (platz ? PLATZ_FRESH_MIN : SMN_MAX_AGE_MIN)) return null;', 'platz && alter > PLATZ_FRESH_MIN) return null;'), grenzenMoehlin],
-    ['Platzstation über 20 min gilt als frisch', mainMutiert('alter > (platz ? PLATZ_FRESH_MIN : SMN_MAX_AGE_MIN)) return null;', 'alter > SMN_MAX_AGE_MIN) return null;'), rueckfallPlatz],
+    ['Chip veraltet erst über 45 min', mainMutiert('wAlter >= WX_STALE_MIN,', 'wAlter > WX_STALE_MIN,'), grenzenMoehlin],
+    ['Chip ohne Altersgrenze (Möhlin)', mainMutiert('nurDetail: wAlter === null || wAlter >= WX_STALE_MIN,', 'nurDetail: false,'), veraltetSpeicher],
+    ['Chip der Platzstation über 20 min', mainMutiert('nurDetail: wAlter === null || wAlter > PLATZ_FRESH_MIN,', 'nurDetail: false,'), rueckfallPlatz],
+    ['Chip der Platzstation schon ab 20 min weg', mainMutiert('wAlter > PLATZ_FRESH_MIN,', 'wAlter >= PLATZ_FRESH_MIN,'), rueckfallPlatz],
     ['ohne Neuauswertung im Minutentakt', mainMutiert('      wxPlatzAbgelaufen(Date.now());\n      renderBriefing();', '      renderBriefing();'), platzImTakt],
     ['ohne Neuauswertung im Minutentakt (Rückfall)', mainMutiert('      wxPlatzAbgelaufen(Date.now());\n      renderBriefing();', '      renderBriefing();'), rueckfallPlatz],
     ['Neuauswertung rückt wxLoadedAt vor', mainMutiert('      wxZeigen(wxRoh, now);\n      wxLoadedAt = geladen;', '      wxZeigen(wxRoh, now);'), platzImTakt],
@@ -1294,14 +1580,25 @@ test('Mutationsproben Hauptskript: Speicher, Fehlabruf, Laufnummern, Chips, Zeit
     ['Station: leere Datei gilt als Erfolg (L06)', mainMutiert('P1.ms), stationGueltig);', 'P1.ms), function (t) { return true; });'), stationUngueltig],
     ['Station: Liste gilt', mainMutiert("return !!o && typeof o === 'object' && !Array.isArray(o); } catch", "return !!o && typeof o === 'object'; } catch"), stationUngueltig],
     ['Fehlabruf METAR/TAF mit der Speicherzeit (L13)', mainMutiert('if (seq === metarSeq) metarZeigen(r.d, Date.now());', 'if (seq === metarSeq) metarZeigen(r.d, r.ok ? Date.now() : (r.t || Date.now()));'), metarSpeicher],
-    ['«Jetzt» aus der jüngsten Zeile (G07)', mainMutiert('var z = w.zeitAelteste || w.zeit, zeit =', 'var z = w.zeit, zeit ='), aeltesterWert],
+    ['Chip-Alter aus dem ältesten Wert (G07)', mainMutiert('var wAlter = (bw.zeit && isFinite(bw.zeit.getTime())) ? (Date.now() - bw.zeit.getTime()) / 60000 : bw.alterMin;',
+      'var wAlter = (bw.zeitAelteste && isFinite(bw.zeitAelteste.getTime())) ? (Date.now() - bw.zeitAelteste.getTime()) / 60000 : bw.alterMin;'), aeltesterWert],
     ['Messwerte nur aus der Station (V02)', mainMutiert("['Messwerte', ['moe', 'smn', 'station']]", "['Messwerte', ['station']]"), nurStationWeg],
     ['ohne P1.nachAbruf (V03)', mainMutiert('    P1.nachAbruf = function () { renderBriefing(); };', '    P1.nachAbruf = null;'), netzZeileSofort],
     ['Prognose: Fehlschlag sperrt 15 min (L15)', mainMutiert('        if (r.ok) omLastLoad = r.t;\n', '        omLastLoad = Date.now();\n'), prognoseSperre],
     ['Böe ohne Richtung im Diagramm', mainMutiert('var rwyBoeKmh = (wdir !== null && wgstKt !== null ? wgstKt : 0) * 1.852;', 'var rwyBoeKmh = (wgstKt !== null ? wgstKt : 0) * 1.852;'), boeOhneRichtung],
     ['Regen-Chip ohne Altersbedingung', mainMutiert('var bRain = (bw && rst && rFrisch) ? bw.rain10 : null;', 'var bRain = (bw && rst) ? bw.rain10 : null;'), regenAlter],
-    ['Zusatz fehlt', mainMutiert("zusatz: '(' + st.kurz + ')'", "zusatz: ''"), rueckfallPlatz],
+    ['Zusatz fehlt (Platz)', mainMutiert("chip:  (pIsGust ? 'Böen ' : 'Wind ') + pg + ' kt (' + bst.kurz + ')',", "chip:  (pIsGust ? 'Böen ' : 'Wind ') + pg + ' kt',"), rueckfallPlatz],
+    ['Zusatz fehlt (Möhlin)', mainMutiert("chip:  (gIsGust ? 'Böen ' : 'Wind ') + g + ' kt (' + bst.kurz + ')',", "chip:  (gIsGust ? 'Böen ' : 'Wind ') + g + ' kt',"), grenzenMoehlin],
     ['Punkt mit dem Alter vom Ladezeitpunkt', mainMutiert('var pLate = wAlter !== null && wAlter >= PLATZ_LATE_MIN;', 'var pLate = bw.alterMin !== null && bw.alterMin >= PLATZ_LATE_MIN;'), punktAlter],
+    ['Möhlin-Punkt mit dem Alter vom Ladezeitpunkt', mainMutiert('var gLate = wAlter !== null && wAlter > SMN_LATE_MIN;', 'var gLate = bw.alterMin !== null && bw.alterMin > SMN_LATE_MIN;'), chipRaster],
+    ['Basel als Ersatz grün', mainMutiert('((bw.ersatz || gLate) ? N : G)', '(gLate ? N : G)'), chipRaster],
+    // Nachbesserung Paket 1: Wind-Chip statt «Jetzt»-Zeile, leere Leiste ohne alten Chip
+    ['Wind-Chip nur im Erklärfenster (wie Paket 1, Platz)', mainMutiert('nurDetail: wAlter === null || wAlter > PLATZ_FRESH_MIN,', 'nurDetail: true,'), punktAlter],
+    ['Wind-Chip nur im Erklärfenster (wie Paket 1, Möhlin)', mainMutiert('nurDetail: wAlter === null || wAlter >= WX_STALE_MIN,', 'nurDetail: true,'), grenzenMoehlin],
+    ['«Wind: keine Daten» nur im Erklärfenster', mainMutiert("            color: N, chip: 'Wind: keine Daten',", "            nurDetail: true, color: N, chip: 'Wind: keine Daten',"), chipRaster],
+    ['«Jetzt»-Zeile wieder in der Leiste', mainMutiert('      data.forEach(function (d) { if (!d.nurDetail) html += brfChip(d.color, d.chip); });',
+      '      html += p1Jetzt(null, now);\n      data.forEach(function (d) { if (!d.nurDetail) html += brfChip(d.color, d.chip); });'), chipRaster],
+    ['leere Leiste behält den alten Chip', mainMutiert("if (!html) { bar.innerHTML = ''; bar.style.display = 'none'; return; }", 'if (!html) return;'), chipRaster],
     ['Start zeichnet jeden gespeicherten Messwert', mainMutiert("      var mess = !!wxMess(r.moe.d || '', r.smn.d || '', now, r.station.d || '').quelle;\n", '      var mess = !!(r.moe.d || r.smn.d || r.station.d);\n'), startAlt],
     ['Messwerte ohne Laufnummer', mainMutiert('        if (seq !== wxSeq) return;         // überholt\n', ''), async (code) => {
       let n = 0, freigeben;
@@ -1327,7 +1624,7 @@ function camMutiert(from, to) {
   assert.equal(CAM_CODE.split(from).length - 1, 1, 'Mutationsstelle nicht eindeutig: ' + from);
   return CAM_CODE.replace(from, to);
 }
-test('Mutationsproben Kameras: t=lastChange, Statusfehler, Ersatzbild, Alter, Rückfall, Laufnummern, Sperre, stehende Statusdatei', async () => {
+test('Mutationsproben Kameras: t=lastChange, Statusfehler, Ersatzbild, Alter, Rückfall, Laufnummern, Sperre, stehende Statusdatei, Wartezeit, Übernahme', async () => {
   const cases = [
     ['t=lastChange zurück auf Date.now()', camMutiert('? e.lastChange : now);', '? now : now);'), camStatusVorBild],
     ['Statusfehler liefert {}', camMutiert("return p1Quelle('cam', p1Json('data/cam-status.json?t=' + Date.now(), P1.ms), camObjekt);",
@@ -1342,13 +1639,13 @@ test('Mutationsproben Kameras: t=lastChange, Statusfehler, Ersatzbild, Alter, R�
     ['Rückfall erst nach 20 Takten', camMutiert('camFehlerSeit >= 1.5 * REFRESH_MS;', 'camFehlerSeit >= 20 * REFRESH_MS;'), camGrenze15],
     ['camReady ohne Laufnummer (N04)', camMutiert('        if (seq !== camSeq) { resolve(); return; }   // überholt\n', ''), camStartUeberholt],
     ['Rückfall schon nach 1 Takt', camMutiert('camFehlerSeit >= 1.5 * REFRESH_MS;', 'camFehlerSeit >= 1 * REFRESH_MS;'), camGrenze15],
-    ['loadedChange aus dem Status bei onload (K15)', camMutiert('        img.dataset.loadedChange = stand;\n',
-      "        var e2 = camStatus[statusKey(img)];\n        img.dataset.loadedChange = (e2 && e2.lastChange) ? String(e2.lastChange) : '';\n"), camOnloadNachWechsel],
+    ['loadedChange aus dem Status bei onload (K15)', camMutiert('        img.dataset.loadedChange = img.p1LaeuftStand;',
+      "        var e2 = camStatus[statusKey(img)];\n        img.dataset.loadedChange = (e2 && e2.lastChange) ? String(e2.lastChange) : '';"), camOnloadNachWechsel],
     ['Status als Liste gilt (K18)', camMutiert("function camObjekt(d) { return !!d && typeof d === 'object' && !Array.isArray(d); }",
       "function camObjekt(d) { return !!d && typeof d === 'object'; }"), camStatusListe],
     ['Sperre gleicher Stand unbegrenzt (N07)', camMutiert('if (img.p1Laeuft && now - img.p1Laeuft < 60000 && img.p1LaeuftStand === stand) return;',
       'if (img.p1Laeuft && img.p1LaeuftStand === stand) return;'), camHaengt],
-    ['Fehlerzähler wird nie zurückgesetzt', camMutiert('if (r.ok) { camStatus = r.d; camFehler = 0; camFehlerSeit = 0; }', 'if (r.ok) { camStatus = r.d; }'), camRueckfall],
+    ['Fehlerzähler wird nie zurückgesetzt', camMutiert('if (r.ok) { camStatus = r.d; camStatusAb = ab; camFehler = 0; camFehlerSeit = 0; }', 'if (r.ok) { camStatus = r.d; camStatusAb = ab; }'), camRueckfall],
     ['gescheiterter Erstabruf setzt «Letzter Refresh»', camMutiert('        if (r.ok && lastEl) lastEl.textContent = nowStr();\n      });\n    });',
       '        if (lastEl) lastEl.textContent = nowStr();\n      });\n    });'), camRueckfall],
     ['kein Nachfassen', camMutiert('if (!nachgefasst) {', 'if (false) {'), camLadefehler],
@@ -1359,7 +1656,31 @@ test('Mutationsproben Kameras: t=lastChange, Statusfehler, Ersatzbild, Alter, R�
     ['stehende Statusdatei nicht erkannt', camMutiert(' && camLebt(now)) ? e.lastChange', ') ? e.lastChange'), camStehend],
     ['Grenze 30 min verschoben', camMutiert('now - neu <= CAM_LEBT_MIN * 60000', 'now - neu < CAM_LEBT_MIN * 60000'), camStehend],
     ['Bild verschwindet beim Nachladen', camMutiert("      img.p1LaeuftStand = stand;\n\n      var container = img.closest('.media-container');\n      if (img.dataset.p1Bild !== '1') {",
-      "      img.p1LaeuftStand = stand;\n\n      var container = img.closest('.media-container');\n      if (true) {"), camLadefehler]
+      "      img.p1LaeuftStand = stand;\n\n      var container = img.closest('.media-container');\n      if (true) {"), camLadefehler],
+    // Nachbesserung Paket 1: Wartezeit, Übernahme statt zweitem Laden; nach der Prüfung: Regel camStatusAb <= S (statt
+    // lastChange <= S), Rückfall lädt jeden Takt, Sperre ab dem Nachfassen
+    ['Wartezeit zurück auf 2000 ms', camMutiert('var CAM_WARTE_MS = 300;', 'var CAM_WARTE_MS = 2000;'), camKaltStatusSpaet],
+    ['Wartezeit zurück auf 2000 ms (Status hängt)', camMutiert('var CAM_WARTE_MS = 300;', 'var CAM_WARTE_MS = 2000;'), camStatusWeg],
+    ['Übernahme entfernt (laufender Abruf)', camMutiert('      if ((ts === undefined || ts === null) && camSchonDa(img, e, now)) return;\n', ''), camKaltStatusSpaet],
+    ['Übernahme entfernt (angezeigtes Bild)', camMutiert('      if ((ts === undefined || ts === null) && camSchonDa(img, e, now)) return;\n', ''), camKaltBildVorStatus],
+    ['Übernahme auch mit erzwungener Zeit (Rückfall)', camMutiert('      if ((ts === undefined || ts === null) && camSchonDa(img, e, now)) return;', '      if (camSchonDa(img, e, now)) return;'), camStatusFehler],
+    ['Bedingung camStatusAb <= S umgekehrt', camMutiert('camStatusAb > s) return false;', 'camStatusAb <= s) return false;'), camKaltStatusSpaet],
+    ['Regel wieder auf lastChange <= S (a: Status nach S)', camMutiert('camStatusAb > s) return false;', 'e.lastChange > s) return false;'), camNachSAbgerufen],
+    ['Regel wieder auf lastChange <= S (b: Uhr vor)', camMutiert('camStatusAb > s) return false;', 'e.lastChange > s) return false;'), camUhrVor],
+    ['Regel wieder auf lastChange <= S (c: Uhr nach)', camMutiert('camStatusAb > s) return false;', 'e.lastChange > s) return false;'), camKaltVorS],
+    ['Regel wieder auf lastChange <= S (Rückfall)', camMutiert('camStatusAb > s) return false;', 'e.lastChange > s) return false;'), camStatusFehler],
+    ['Bedingung camStatusAb < S statt <= S', camMutiert('camStatusAb > s) return false;', 'camStatusAb >= s) return false;'), camKaltVorS],
+    ['Startabruf: Zeit der Antwort statt des Abrufs', camMutiert('        if (seq !== camSeq) { resolve(); return; }   // überholt\n        camStatusNeu(r, ab);',
+      '        if (seq !== camSeq) { resolve(); return; }   // überholt\n        camStatusNeu(r, Date.now());'), camKaltStatusSpaet],
+    ['Takt: Zeit der Antwort statt des Abrufs', camMutiert('        if (seq !== camSeq) return;        // überholt\n        camStatusNeu(r, ab);',
+      '        if (seq !== camSeq) return;        // überholt\n        camStatusNeu(r, Date.now());'), camRueckkehrStart],
+    ['Takt: ohne Zeit des Abrufs', camMutiert('        if (seq !== camSeq) return;        // überholt\n        camStatusNeu(r, ab);',
+      '        if (seq !== camSeq) return;        // überholt\n        camStatusNeu(r, 0);'), camNachSAbgerufen],
+    ['Übernahme nur beim laufenden Abruf', camMutiert("((img.dataset.p1Bild === '1' && img.dataset.loadError !== '1') ? img.p1BildS : 0)", '0'), camKaltBildVorStatus],
+    ['S des angezeigten Bildes = Ankunftszeit', camMutiert('        img.p1BildS = img.p1LaeuftS;', '        img.p1BildS = Date.now();'), camAnkunft],
+    ['onload ohne übernommenen Stand', camMutiert('        img.dataset.loadedChange = img.p1LaeuftStand;', '        img.dataset.loadedChange = stand;'), camKaltStatusSpaet],
+    ['Nachfassen ohne Uhrzeit', camMutiert('img.p1Laeuft = img.p1LaeuftS = Date.now(); fresh.src = adresse(img.p1LaeuftS);', 'img.p1Laeuft = Date.now(); fresh.src = adresse(Date.now());'), camNachfassen],
+    ['Nachfassen ohne neue Sperrzeit', camMutiert('img.p1Laeuft = img.p1LaeuftS = Date.now();', 'img.p1LaeuftS = Date.now();'), camNachfassen]
   ];
   for (const [label, code, check] of cases) {
     let caught = false;
