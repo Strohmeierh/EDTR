@@ -27,7 +27,9 @@ function cut(src, from, to) {
   if (b < 0) throw new Error('Endanker in index.html fehlt: ' + to);
   return src.slice(a, b);
 }
-const KI = cut(SRC, '    function escHtml(s) {', '    /* ── Messwerte: Wetterstation am Platz') +
+// seit Paket 1 (08.12.2026) mit P1 und dem Paket-1-Kern (loadAi und loadDabs laden über p1Quelle)
+const KI = cut(SRC, '    var P1 = { ', '    /* ── Kamera-Refresh') +
+  cut(SRC, '    function escHtml(s) {', '    /* ── Messwerte: Wetterstation am Platz') +
   cut(SRC, '    function calcSunTimes(lat, lon) {', '    /* ── METAR und TAF Basel-Mulhouse (LFSB)');
 const NB = ' ';
 const MIN = 60000;
@@ -544,7 +546,8 @@ test('Mutationsproben: Maskierung, Regionen-Zuordnung, ft-Anzeige, dipul-Umrechn
       (code) => { const e = makeEnv(code, NOW_OK); e.set(OK); assert.equal(oben(e.html()).split(HB_A).length - 1, 2); }],
     ['DABS ohne Sprung', mutated('aiDabsZeileOben(dm, aiHatZiel(lr, AI_ZIEL.dabs))', 'aiDabsZeileOben(dm, false)'),
       (code) => { const e = makeEnv(code, NOW_OK); e.set(OK); has(oben(e.html()), 'href="#ai-ziel-dabs"'); }],
-    ['Abruf ohne Fehlerbehandlung', mutated('        .catch(function () { if (ai.data === undefined) ai.data = null; })   // Aussetzer: letzten Stand behalten\n', ''),
+    // seit Paket 1 (08.12.2026) fängt p1Quelle den Fehlschlag; die Seite setzt ohne Stand «keine Datei» (null)
+    ['Abruf ohne Fehlerbehandlung', mutated('if (r.d) ai.data = r.d; else if (ai.data === undefined) ai.data = null;', 'ai.data = r.d || undefined;'),
       async (code) => {
         const e = makeEnv(code, NOW_OK, { fetch: () => Promise.reject(new Error('Netz weg')) });
         await e.load();

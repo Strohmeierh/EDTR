@@ -48,9 +48,14 @@ const WX_BLOCK = cut('    /* ── Messwerte: Wetterstation am Platz', '    /* 
 const BRF_BLOCK = cut('    // Gemeinsame Datenbasis für Chips UND Detail-Modal', '    function renderBriefing() {');
 const METAR_BLOCK = cut('    /* ── METAR und TAF Basel-Mulhouse', '    /* ── Open-Meteo: Trend nächste 12 h');
 const AGE_FN = cut('    function formatRelativeAge(ms) {', '    function applyAgeUI(');
+// seit Paket 1 (08.12.2026): P1 mit dem Paket-1-Kern (Pistenrechnung p1Rwy, Sonnenzeile p1Sonne) und renderSun; die Uhr
+// steht auf NOW (der Punkt der Ampel rechnet das Alter mit der Uhr von jetzt)
+const P1_KERN = cut('    var P1 = { ', '    /* ── Kamera-Refresh');
+const SUN_FN = cut('    function renderSun() {', '    renderSun();');
+class NowDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
 
-const WX_MAKE = new Function('window', 'document', 'briefing', 'renderBriefing', 'console', 'loadMetarTaf',
-  AI_BASE + WX_BLOCK + BRF_BLOCK +
+const WX_MAKE = new Function('window', 'document', 'briefing', 'renderBriefing', 'console', 'loadMetarTaf', 'Date',
+  P1_KERN + SUN_FN + AI_BASE + WX_BLOCK + BRF_BLOCK +
   '\nreturn { smnRows: smnRows, smnWx: smnWx, wxEmpty: wxEmpty, pickWx: pickWx, wxPublic: wxPublic, wxApply: wxApply,' +
   ' renderAll: renderAll, buildRunwayDiagram: buildRunwayDiagram, brfData: brfData, WX_STATIONS: WX_STATIONS,' +
   ' STALE: WX_STALE_MIN, MAX_AGE: SMN_MAX_AGE_MIN, LATE: SMN_LATE_MIN,' +
@@ -69,7 +74,7 @@ function page(perf) {
   const sun = { innerHTML: '', textContent: '' };
   const doc = { getElementById: (id) => (id === 'sunrise-bar' ? sun : null) };
   const brf = {};
-  const fns = WX_MAKE(win, doc, brf, () => {}, cons, () => {});
+  const fns = WX_MAKE(win, doc, brf, () => {}, cons, () => {}, NowDate);
   return { win, calls, warns, fns, brf, sun };
 }
 const W = page(false).fns;
@@ -365,7 +370,10 @@ test('Ampel: «Böen 12 kt (Möhlin)», Detail «gemessen in Möhlin, 10 km öst
   assert.ok(d[0].text.includes('10&nbsp;km östlich des Platzes') && d[0].text.includes('Am Platz kann der Wind'));
   assert.equal(chips({ windKt: 7, gustKt: 15 })[0].color, YELLOW);
   assert.equal(chips({ windKt: 7, gustKt: 25 })[0].color, RED);
-  assert.equal(chips({ windKt: 4, gustKt: 6, alterMin: 31 })[0].color, '#64748b', 'über 30 min alt: nie grün');
+  // seit Paket 1 (08.12.2026) zählt das Alter der Messzeit mit der Uhr von jetzt (Minutentakt), nicht alterMin vom Laden
+  assert.equal(chips({ windKt: 4, gustKt: 6, zeit: new Date(NOW - 31 * MIN), alterMin: 31 })[0].color, '#64748b', 'über 30 min alt: nie grün');
+  assert.equal(chips({ windKt: 4, gustKt: 6, zeit: new Date(NOW - 30 * MIN), alterMin: 5 })[0].color, GREEN, 'genau 30 min: noch grün');
+  assert.equal(chips({ windKt: 4, gustKt: 6, zeit: new Date(NOW - 31 * MIN), alterMin: 5 })[0].color, '#64748b', 'alterMin vom Laden zählt nicht');
   d = chips({ quelle: 'bas', windKt: 0.8, gustKt: 1.3 });
   assert.deepEqual([d[0].chip, d[0].color], ['Böen 1 kt (Basel)', '#64748b']);
   assert.ok(d[0].value.includes('gemessen in Basel/Binningen, 12,5&nbsp;km westlich (Ersatz)'));
@@ -686,7 +694,9 @@ test('Seitentakt: Messwerte alle 5 min (eigenes Intervall), Stationsdatei mit ?t
   assert.ok(SRC.includes("    setInterval(function () { if (!document.hidden) loadWetter(); }, 300000);"));
   const zehn = /setInterval\(function\(\) \{\n      if\(document\.hidden\) return;\n([\s\S]*?)\}, 600000\);/.exec(SRC);
   assert.ok(zehn && !zehn[1].includes('loadWetter') && zehn[1].includes('loadOpenMeteo();') && zehn[1].includes('loadAi();'), zehn && zehn[1]);
-  assert.ok(SRC.includes("var pSt = fetchText(STATION_URL + '?t=' + Date.now(), WX_TIMEOUT_MS).catch(function () { return ''; });"));
+  // seit Paket 1 (08.12.2026) über p1Quelle (letzter guter Stand) und mit dem Zeitlimit der eigenen Dateien (P1.ms, 15 s);
+  // gültig ist nur ein JSON-Objekt (Verhalten in tests/paket1-seite.test.js)
+  assert.ok(SRC.includes("var pSt = p1Quelle('station', fetchText(STATION_URL + '?t=' + Date.now(), P1.ms), stationGueltig);"));
   assert.ok(SRC.includes("fetch(url, { cache: 'no-store' })"));
   const rejections = [];
   const onRej = (e) => rejections.push(e);
@@ -699,7 +709,8 @@ test('Seitentakt: Messwerte alle 5 min (eigenes Intervall), Stationsdatei mit ?t
     assert.deepEqual(s.perfCalls, [s.window.EDTR_WX]);
     assert.ok(s.fetched.some((u) => /^data\/station\.json\?t=\d+$/.test(u)), s.fetched.join('\n'));
     assert.ok(s.els['wx-content'].innerHTML.includes('Wetterstation am Platz (LSG Südwest):'));
-    assert.ok(s.els['briefing-bar'].innerHTML.includes('Böen 11 kt (Platz)'), s.els['briefing-bar'].innerHTML);
+    // seit Paket 1 (08.12.2026) kein Wind-Chip mehr: Wind mit Zusatz in der «Jetzt»-Zeile
+    assert.ok(jetztText(s.els['briefing-bar'].innerHTML).startsWith('Wind 070°/6 kt, Böen 11 (Platz) · '), s.els['briefing-bar'].innerHTML);
     // Datei fehlt (HTTP 404): Möhlin mit «nicht lesbar»
     const n = smoke({ station: null });
     await settle();
@@ -1021,7 +1032,8 @@ test('KI-Fenster: Himmel-Höhen aus den ft-Feldern (Plan Abschnitt 6), DABS-Gren
 });
 
 /* ── Kamera-Statusteil ohne Halle ── */
-const CAM_BLOCK = cut('    /* ── Kamera-Refresh', "    (function() {\n      var bar = document.getElementById('sunrise-bar');");
+// seit Paket 1 (08.12.2026) endet der Kamerateil vor der Sonnenzeile (renderSun); er braucht P1 und den Paket-1-Kern
+const CAM_BLOCK = cut('    /* ── Kamera-Refresh', '    /* ── Sonnenzeile mit Restzeit');
 function classes(init) {
   const s = new Set(init);
   return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), list: () => [...s].sort() };
@@ -1060,13 +1072,15 @@ test('Kameras im Ablauf: Status über data-src, Ausschnitt (data-crop) nur in de
     return new Promise((res) => pending.push(() => res({ ok: true, json: () => clone(status) })));
   };
   const env = { Image: FakeImage, Date: TickDate, fetch: fetchFn, IntersectionObserver: IO, document, setInterval: (f) => intervals.push(f),
-    ai: { loadedAt: clock.now }, loadAi: () => {}, wxLoadedAt: 0, loadWetter: () => {} };
-  new Function(...Object.keys(env), CAM_BLOCK).call({}, ...Object.values(env));
+    ai: { loadedAt: clock.now }, loadAi: () => {}, wxLoadedAt: 0, loadWetter: () => {},
+    setTimeout: () => 0, clearTimeout: () => {}, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
+  new Function(...Object.keys(env), P1_KERN + CAM_BLOCK).call({}, ...Object.values(env));
   const flush = async () => { while (pending.length) { pending.shift()(); await new Promise((r) => setImmediate(r)); } };
   status = { [KEY]: { hash: 'a', lastChange: clock.now - 12 * MIN, source: 'origin' } };
   await flush();
   assert.deepEqual([pan.header.ts.textContent, pan.header.dot.classList.list()], ['vor 12 min', ['age-yellow', 'status-dot']]);
   ioCb([{ isIntersecting: true, target: pan.img }]);
+  await flush();                                              // seit Paket 1 lädt das Bild nach dem Status (camReady)
   assert.equal(created.length, 1);
   assert.ok(created[0].src.startsWith(KEY + '&cx=0&cy=0&cw=800&ch=450&precrop&w=900&h=506&fit=cover&output=webp&q=75&t='), created[0].src);
   created[0].onload();
@@ -1075,13 +1089,18 @@ test('Kameras im Ablauf: Status über data-src, Ausschnitt (data-crop) nur in de
   assert.equal(created.length, 1, 'ohne Bildwechsel nicht neu laden');
   status = { [KEY]: { hash: 'b', lastChange: clock.now - MIN, source: 'origin' } };
   intervals.forEach((f) => f()); await flush();
-  assert.deepEqual([created.length, pan.header.ts.textContent], [2, 'vor 1 min']);
+  // seit Paket 1 (08.12.2026): Adresse mit t=lastChange; bis das neue Bild da ist, gilt das Alter des angezeigten Bildes
+  assert.deepEqual([created.length, pan.header.ts.textContent], [2, 'vor 14 min']);
+  assert.ok(created[1].src.endsWith('&q=75&t=' + (clock.now - MIN)), created[1].src);
+  created[1].onload();
+  assert.equal(pan.header.ts.textContent, 'vor 1 min');
   assert.ok(!/data-status-key|Halle|halle/.test(CAM_BLOCK), 'keine Reste der Flugzeughalle');
 });
 
 test('Grossansicht (Lightbox): lädt data-src ohne Ausschnitt, also das ganze Bild – auch bei der Windsack-Kamera mit data-crop', () => {
   const LB = cut('    /* ── Lightbox (Grossansicht mit Auto-Refresh)', '    // Lightbox nur auf Laptop/Desktop');
-  const KLICK = cut('    /* ── Kamera-Klick: Laptop → Lightbox, Mobil → Bild direkt', '    /* ── Panel-Zustand vom letzten Besuch');
+  // seit Paket 1 (08.12.2026) steht vor dem Panel-Zustand der Start aus dem Speicher
+  const KLICK = cut('    /* ── Kamera-Klick: Laptop → Lightbox, Mobil → Bild direkt', '    /* ── Paket 1: letzter guter Stand aus dem Speicher');
   const k = camCards().find((c) => c.title === 'EDTR – Windsack, Blick nach Süden');
   assert.deepEqual([k.src, k.crop], ['https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg', 'cx=0&amp;cy=0&amp;cw=1280&amp;ch=720&amp;precrop']);
   const attrs = { 'data-src': k.src, 'data-crop': k.crop.replace(/&amp;/g, '&') };
@@ -1178,7 +1197,8 @@ test('Kopf: Titel «EDTR Dashboard», Icons icon-edtr.png, drei Knöpfe, «Brief
   assert.ok(knoepfe[2].includes('onclick="toggleMenu(event)"'));
   assert.ok(SRC.includes('    .top-btn[hidden] { display: none; }'), 'Stylesheet-Regel bleibt (falls der Knopf wieder ausgeblendet wird)');
   // Etappe 2: der Abruf hängt an nichts mehr (kein aiEnabled), die Datei liegt von Anfang an im Repo
-  assert.ok(SRC.includes("    function loadAi() {\n      return fetch('data/ai_status.json?t='") && !SRC.includes('aiEnabled'));
+  // seit Paket 1 (08.12.2026) über den Paket-1-Kern (Zeitlimit, letzter guter Stand)
+  assert.ok(SRC.includes("    function loadAi() {\n      var seq = ++aiSeq;\n      var pAi = p1Quelle('ai', p1Json('data/ai_status.json?t='") && !SRC.includes('aiEnabled'));
   // anfangs «{}», danach schreibt der Job den Datensatz: immer ein JSON-Objekt
   const rec = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'ai_status.json'), 'utf8'));
   assert.ok(rec && typeof rec === 'object' && !Array.isArray(rec), 'data/ai_status.json ist kein JSON-Objekt');
@@ -1329,8 +1349,10 @@ test('keine Reste: Thermik, Halle, gauge-data, EDSF, Hotzenwald, HST_01, LSZK, F
   assert.ok(!/\d(?:&nbsp;|\s)?m(?:&nbsp;|\s)MSL|m MSL'|' m über/.test(OHNE_BLOB), 'Höhe in m');
   assert.ok(SRC.includes('EDTR – Flugplatz Herten-Rheinfelden · 925 ft MSL'));
   // Lokalzeit Herten, Koordinaten EDTR überall
+  // seit Paket 1 (08.12.2026) schreibt nur noch renderSun die Sonnenzeile (vorher auch renderAll): zwei Aufrufe
   assert.deepEqual([...SRC.matchAll(/calcSunTimes\(([^)]*)\)/g)].map((m) => m[1]).filter((a) => a !== 'lat, lon'),
-    ['47.5600, 7.7483', '47.5600, 7.7483', '47.5600, 7.7483']);
+    ['47.5600, 7.7483', '47.5600, 7.7483']);
+  assert.ok(SRC.includes("    var P1 = { site: 'edtr', tz: 'Europe/Berlin', rwy: { deg: 62, lo: '06', hi: '24' }, ms: 15000,"), 'Speicher edtr-p1-…');
   assert.ok(SRC.includes("'?latitude=47.5600&longitude=7.7483' +") && SRC.includes('&timezone=Europe%2FBerlin'));
   // localStorage-Schlüssel nur edtr-…
   const keys = [...SRC.matchAll(/store(?:Get|Set)\('([^']+)'/g)].map((m) => m[1]).concat([/AI_SEEN_KEY = '([^']+)'/.exec(SRC)[1]]);
@@ -1405,13 +1427,20 @@ function smoke(opts) {
   class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } }
   const env = {
     window, document, fetch, console, Date: FakeDate, setInterval: () => 0, setTimeout: () => 0, clearTimeout() {},
-    IntersectionObserver: class { observe() {} }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    // seit Paket 1 (08.12.2026) wahlweise mit Speicher (opts.store: getItem/setItem/removeItem)
+    IntersectionObserver: class { observe() {} }, localStorage: opts.store || { getItem: () => null, setItem() {}, removeItem() {} },
     requestAnimationFrame: () => 0, Image: class {}, Blob: class {}, URL: { createObjectURL: () => 'blob:x' }
   };
   new Function(...Object.keys(env), '(function () {' + MAIN_SCRIPT[1])(...Object.values(env));
   return { window, document, els, fetched, errors, perfCalls };
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+// Text der «Jetzt»-Zeile (Paket 1) aus der Ampelleiste, ohne Tags; Speicher für den Rauchtest mit localStorage
+function jetztText(h) { const m = /<div class="brf-jetzt[^"]*">(.*?)<\/div>/.exec(h); return m ? m[1].replace(/<[^>]*>/g, '') : ''; }
+function mapStore() {
+  const m = new Map();
+  return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+}
 
 test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF; data/ai_status.json fehlt, leer, kaputt oder voll', async () => {
   assert.ok(MAIN_SCRIPT, 'Hauptskript nicht gefunden');
@@ -1427,8 +1456,12 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     assert.ok(s.els['wx-content'].innerHTML.includes('MeteoSchweiz Möhlin, 10&nbsp;km östlich des Platzes:'));
     assert.ok(s.els['metar-content'].innerHTML.includes('>METAR LFSB:</a>') && s.els['metar-content'].innerHTML.includes('class="taf-line"'));
     assert.equal(s.els['metar-lage'].textContent, ' · rund 17 km west-nordwestlich');
-    assert.ok(s.els['briefing-bar'].innerHTML.includes('Böen 5 kt (Möhlin)'), s.els['briefing-bar'].innerHTML);
+    // seit Paket 1 (08.12.2026) kein Wind-Chip mehr: Wind mit Zusatz in der «Jetzt»-Zeile; Sonnenzeile mit «Flugtag bis»
+    assert.equal(jetztText(s.els['briefing-bar'].innerHTML), 'Wind 137°/3 kt, Böen 5 (Möhlin) · Seitenwind 3 kt · Piste 06 · QNH 1029 · vor 5 min',
+      s.els['briefing-bar'].innerHTML);
+    assert.ok(!s.els['briefing-bar'].innerHTML.includes('brf-chip"><span class="brf-dot" style="background:#10b981"></span>Böen'), 'kein Wind-Chip');
     assert.ok(s.els['sunrise-bar'].textContent.startsWith('☀ Aufgang '));
+    assert.ok(/ · Flugtag bis \d\d:\d\d, beendet$/.test(s.els['sunrise-bar'].textContent), s.els['sunrise-bar'].textContent);
     // Etappe 2: das Briefing wird geladen; fehlt die Datei (404), bleibt es still im Zustand «noch keines vorhanden»
     assert.ok(s.fetched.some((u) => u.startsWith('data/ai_status.json?t=')), 'KI-Briefing wird geladen');
     assert.equal(s.els['ai-toggle'].title, 'Briefing, noch keines vorhanden');
@@ -1439,7 +1472,7 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     const b = smoke({ moe: null, vq: ohneZeilen(VQ_CSV, /^MOE;/) });
     await settle();
     assert.deepEqual([b.errors, b.window.EDTR_WX.src], [[], 'bas']);
-    assert.ok(b.els['briefing-bar'].innerHTML.includes('Böen 1 kt (Basel)'));
+    assert.ok(jetztText(b.els['briefing-bar'].innerHTML).startsWith('Windstill, Böen 1 (Basel) · '), b.els['briefing-bar'].innerHTML);
     // alles aus: keine Fehler, leere Schnittstelle, METAR-Karte mit Hinweis
     const n = smoke({ moe: null, vq: null, metar: null });
     await settle();
@@ -1460,6 +1493,21 @@ test('Rauchtest: Hauptskript läuft ohne Fehler, setzt EDTR_WX, Ampel, METAR/TAF
     await settle();
     assert.deepEqual(v.errors, []);
     assert.ok(/^Briefing, Flugwetter gut, Stand \d{2}:\d{2}$/.test(v.els['ai-toggle'].title), v.els['ai-toggle'].title);
+    // Paket 1: mit Speicher. Der erste Start füllt ihn; der zweite ohne Netz zeigt den Stand schon vor dem ersten Abruf
+    // und danach ohne Fehler, mit «Keine Verbindung»
+    const store = mapStore();
+    const m1 = smoke({ store, station: stationTxt(T_P, ST_LIST) });
+    await settle();
+    assert.deepEqual(m1.errors, []);
+    for (const k of ['cam', 'moe', 'smn', 'station', 'metar']) assert.ok(store.m.has('edtr-p1-' + k), k);
+    const m2 = smoke({ store, moe: null, vq: null, metar: null, station: null });
+    assert.equal(m2.window.EDTR_WX.src, 'platz', 'vor dem ersten Abruf aus dem Speicher');
+    await settle();
+    assert.deepEqual(m2.errors, []);
+    assert.deepEqual([m2.window.EDTR_WX.src, m2.window.EDTR_WX.time], ['platz', T_P]);
+    assert.ok(m2.els['wx-content'].innerHTML.includes('Wetterstation am Platz (LSG Südwest):'));
+    assert.ok(m2.els['metar-content'].innerHTML.includes('>METAR LFSB:</a>'), 'METAR/TAF aus dem Speicher');
+    assert.ok(m2.els['briefing-bar'].innerHTML.includes('<div class="brf-netz">⚠ Keine Verbindung – Stand '), m2.els['briefing-bar'].innerHTML);
     assert.equal(rejections.length, 0, rejections.map(String).join('\n'));
   } finally {
     process.removeListener('unhandledRejection', onRej);

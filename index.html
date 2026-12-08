@@ -28,7 +28,7 @@
       --accent:      #38bdf8;
       --accent-dim:  rgba(56, 189, 248, 0.15);
       --green:       #10b981;
-      --font:        'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --font:        system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       --radius:      12px;
       --ease:        0.25s ease;
     }
@@ -133,12 +133,21 @@
       font-size: 0.8rem; color: var(--text); white-space: nowrap;
     }
     .brf-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    /* Paket 1: «Jetzt»-Zeile (erste Zeile, grau = veraltet oder ohne Daten) und Verbindungszeile (letzte Zeile);
+       Umbruch nur zwischen den Teilen */
+    .brf-jetzt { margin: 2px 6px 4px; font-size: 0.85rem; font-weight: 600; color: var(--text); line-height: 1.5; }
+    .brf-jetzt .brf-dot { display: inline-block; margin-right: 6px; }
+    .brf-jetzt.brf-alt { color: var(--text-muted); font-weight: 400; }
+    .brf-teil { white-space: nowrap; }
+    .brf-netz { margin: 4px 6px 2px; font-size: 0.75rem; color: #f59e0b; line-height: 1.4; }
 
     /* Ampel auf Mobile deutlich kompakter */
     @media (max-width: 600px) {
       #briefing-bar { padding: 4px 4px; margin-bottom: 10px; border-radius: 6px; }
       .brf-chip { margin: 2px 5px; font-size: 0.68rem; gap: 4px; }
       .brf-dot { width: 8px; height: 8px; }
+      .brf-jetzt { margin: 2px 4px 3px; font-size: 0.74rem; }
+      .brf-netz { margin: 3px 4px 1px; font-size: 0.66rem; }
     }
 
     /* Briefing-Detail-Modal */
@@ -1493,6 +1502,220 @@
       try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {}
     }
 
+    /* ── Paket 1 (08.12.2026): Einstellung des Platzes (nicht im SHA des Kerns). keep = Minuten, so lange gilt ein
+       gespeicherter Stand je Quelle. speicher und bildZeit sind Notschalter: false = Verhalten wie vor Paket 1
+       (kein Speicher bzw. Bildadresse mit der Uhrzeit des Abrufs statt der Änderungszeit). ── */
+    var P1 = { site: 'edtr', tz: 'Europe/Berlin', rwy: { deg: 62, lo: '06', hi: '24' }, ms: 15000,
+               speicher: true, bildZeit: true,
+               keep: { cam: 1440, ai: 1440, dabs: 1440, moe: 120, smn: 120, station: 120, metar: 1440, fc: 180 } };
+
+    // ── Paket-1-Kern (in allen drei Dashboards wortgleich, Test mit SHA-256) ──
+    // Letzter guter Stand je Quelle im localStorage (gekürzte Rohdaten; die Seite wertet sie mit der Uhr von jetzt aus wie
+    // einen frischen Abruf), Abrufe mit Zeitlimit, Texte der «Jetzt»-Zeile, der Sonnenzeile und der Verbindungszeile.
+    // Braucht von der Seite nur P1 (P1.nachAbruf darf fehlen), sonst localStorage, fetch, setTimeout, clearTimeout, Date,
+    // JSON, Math und Promise. ES5 ohne AbortController und ohne Lookbehind (ältere Safari).
+    var P1_VER = 1, P1_MAX = 200000, P1_ZUKUNFT_MIN = 5, P1_GRAU = '#64748b';
+    var P1_LAGE = {};                      // je Quelle: { ok: true | false | null (erster Abruf läuft), t: Stand in ms }
+    var P1_NR = {};                        // je Quelle: { an: Nummer des jüngsten Abrufs, fertig: Nummer des jüngsten fertigen }
+
+    function p1Pad(n) { return ('0' + n).slice(-2); }
+    function p1Put(name, d, now) {         // false bei Speicher voll, gesperrt, abgeschaltet oder über P1_MAX Zeichen
+      if (P1.speicher === false) return false;
+      try {
+        var s = JSON.stringify({ v: P1_VER, t: now, d: d });
+        if (typeof s !== 'string' || s.length > P1_MAX) return false;
+        localStorage.setItem(P1.site + '-p1-' + name, s);
+        return true;
+      } catch (e) { return false; }
+    }
+    function p1Get(name, now) {            // { t, d } oder null; unbrauchbare Einträge werden gelöscht
+      if (P1.speicher === false) return null;
+      var k = P1.site + '-p1-' + name, s, o = null, keep = P1.keep ? P1.keep[name] : undefined;
+      try { s = localStorage.getItem(k); } catch (e) { return null; }
+      if (s === null || s === undefined) return null;
+      try { o = JSON.parse(s); } catch (e) { o = null; }
+      if (!o || typeof o !== 'object' || o.v !== P1_VER || typeof o.t !== 'number' || !isFinite(o.t) ||
+          o.t > now + P1_ZUKUNFT_MIN * 60000 || typeof keep !== 'number' || now - o.t > keep * 60000) {
+        try { localStorage.removeItem(k); } catch (e) {}
+        return null;
+      }
+      return { t: o.t, d: o.d === undefined ? null : o.d };
+    }
+    function p1Abruf(url, ms, json) {      // lehnt ab bei HTTP-Fehler, Zeitlimit und kaputtem JSON; späte Antwort ohne Wirkung
+      return new Promise(function (resolve, reject) {
+        var fertig = false;
+        var timer = setTimeout(function () { if (!fertig) { fertig = true; reject(new Error('Zeitlimit')); } }, ms);
+        fetch(url, { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return json ? r.json() : r.text(); })
+          .then(function (v) { if (fertig) return; fertig = true; clearTimeout(timer); resolve(v); },
+                function (e) { if (fertig) return; fertig = true; clearTimeout(timer); reject(e); });
+      });
+    }
+    function p1Text(url, ms) { return p1Abruf(url, ms, false); }
+    function p1Json(url, ms) { return p1Abruf(url, ms, true); }
+    // Lehnt nie ab: { d, t, ok }. Erfolg und ok(d): speichert kurz(d) (sonst d) und liefert es mit t = jetzt.
+    // Sonst der gespeicherte Stand mit ok false, ohne Speicher { d: null, t: null, ok: false }. Merkt sich den Ausgang in P1_LAGE.
+    // Kommt eine Antwort an, nachdem ein jüngerer Abruf derselben Quelle schon fertig ist, ändert sie weder Speicher noch
+    // P1_LAGE (die Seite verwirft sie mit ihrer Laufnummer).
+    function p1Quelle(name, promise, ok, kurz) {
+      var alt = p1Get(name, Date.now()), war = P1_LAGE[name], n = P1_NR[name] || (P1_NR[name] = { an: 0, fertig: 0 });
+      var nr = ++n.an;
+      P1_LAGE[name] = { ok: war ? war.ok : null, t: war ? war.t : (alt ? alt.t : null) };
+      function fertig(r) {
+        if (nr < n.fertig) return r;       // überholt
+        n.fertig = nr;
+        P1_LAGE[name] = { ok: r.ok, t: r.t };
+        if (typeof P1.nachAbruf === 'function') { try { P1.nachAbruf(name, r); } catch (e) {} }
+        return r;
+      }
+      function zurueck() {
+        var g = p1Get(name, Date.now());
+        return fertig(g ? { d: g.d, t: g.t, ok: false } : { d: null, t: null, ok: false });
+      }
+      return Promise.resolve(promise).then(function (d) {
+        var v;
+        try {
+          if (ok && !ok(d)) return zurueck();
+          v = kurz ? kurz(d) : d;
+        } catch (e) { return zurueck(); }
+        var now = Date.now();
+        if (nr > n.fertig) p1Put(name, v, now);
+        return fertig({ d: v, t: now, ok: true });
+      }, zurueck);
+    }
+    function p1Csv(txt, abbr, max) {       // Kopfzeile plus die letzten max Zeilen der Stationen abbr (erstes Feld); sonst ''
+      if (typeof txt !== 'string') return '';
+      var z = txt.split(/\r?\n/), out = [], i;
+      for (i = 1; i < z.length; i++) if (abbr.indexOf(z[i].split(';')[0]) >= 0) out.push(z[i]);
+      return (out.length && z[0]) ? [z[0]].concat(out.slice(-max)).join('\n') : '';
+    }
+    function p1HM(ms) {                    // «13:42» in P1.tz (Optionen wie calcSunTimes)
+      return new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: P1.tz })
+        .replace(/^24/, '00');
+    }
+    function p1Tag(ms) { return new Date(ms).toLocaleDateString('sv-SE', { timeZone: P1.tz }); }   // «2026-12-08» in P1.tz
+    function p1Stunde(ms) { return p1Tag(ms) + 'T' + p1HM(ms).slice(0, 2) + ':00'; }               // laufende Stunde wie Open-Meteo
+    function p1Stand(ms, now) {            // «13:42», «gestern 13:42», «07.12. 13:42»
+      var tage = Math.round((Date.parse(p1Tag(now)) - Date.parse(p1Tag(ms))) / 86400000);
+      if (tage === 0) return p1HM(ms);
+      if (tage === 1) return 'gestern ' + p1HM(ms);
+      return new Date(ms).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', timeZone: P1.tz }) + ' ' + p1HM(ms);
+    }
+    function p1Ago(ms) {                   // Wortlaut wie formatRelativeAge
+      var totalMin = Math.floor(ms / 60000);
+      if (totalMin < 1) return 'gerade eben';
+      if (totalMin < 60) return 'vor ' + totalMin + ' min';
+      var hr = Math.floor(totalMin / 60), rem = totalMin % 60;
+      if (hr < 24) return rem === 0 ? 'vor ' + hr + ' h' : 'vor ' + hr + ' h ' + rem + ' min';
+      var days = Math.floor(hr / 24);
+      return 'vor ' + days + (days === 1 ? ' Tag' : ' Tagen');
+    }
+    function p1Min(s) {                    // '16:39' -> Minuten des Tages, sonst null
+      var m = /^(\d{1,2}):(\d{2})$/.exec(typeof s === 'string' ? s : '');
+      if (!m || +m[1] > 24 || +m[2] > 59) return null;
+      return ((+m[1]) * 60 + (+m[2])) % 1440;
+    }
+    function p1Dir3(grad) {                // 62 -> «062», Nord «360»
+      var g = Math.round(grad) % 360;
+      if (g <= 0) g += 360;
+      return ('00' + g).slice(-3);
+    }
+    // Rechnung des Pistendiagramms (Wind und Böe in km/h, erst km/h runden, dann kt): Seitenwind grün bis 5 kt, gelb bis 10 kt
+    function p1Rwy(dir, windKmh, gustKmh) {
+      var diff = (dir - P1.rwy.deg + 360) % 360, diffRad = diff * Math.PI / 180;
+      var head = Math.round(windKmh * Math.cos(diffRad)), cross = Math.round(windKmh * Math.sin(diffRad));
+      var absX = Math.abs(cross), xKt = Math.round(absX / 1.852);
+      var color = xKt <= 5 ? '#10b981' : (xKt <= 10 ? '#f59e0b' : '#ef4444');
+      var hasGust = gustKmh > 0, gAbsX = Math.abs(Math.round(gustKmh * Math.sin(diffRad))), gXKt = Math.round(gAbsX / 1.852);
+      var gColor = gXKt <= 5 ? '#10b981' : (gXKt <= 10 ? '#f59e0b' : '#ef4444');
+      var kt = Math.round(windKmh / 1.852), calm = kt < 2;
+      return { diffRad: diffRad, head: head, cross: cross, absX: absX, xKt: xKt, color: color, hasGust: hasGust, gAbsX: gAbsX,
+               gXKt: gXKt, gColor: gColor, kt: kt, calm: calm, pref: calm ? 'Windstill' : (head >= 0 ? P1.rwy.lo : P1.rwy.hi) };
+    }
+    // «Jetzt»-Zeile. o = { rwy (p1Rwy oder null), dir, kt, boe, qnh, zeit (Messzeit ms), veraltet, zusatz, farbe, meldung };
+    // alle Texte fest oder Zahlen. Veraltet: Werte grau mit Stand, ohne Seitenwind und Piste.
+    function p1Jetzt(o, now) {
+      var num = function (v) { return typeof v === 'number' && isFinite(v); };
+      var zeile = function (alt, farbe, teile) {
+        return '<div class="brf-jetzt' + (alt ? ' brf-alt' : '') + '"><span class="brf-dot" style="background:' + farbe + '"></span>' +
+          teile.map(function (x) { return '<span class="brf-teil">' + x + '</span>'; }).join(' · ') + '</div>';
+      };
+      if (o && o.meldung) return zeile(true, P1_GRAU, [o.meldung].concat(num(o.zeit) ? ['Stand ' + p1Stand(o.zeit, now)] : []));
+      if (!o || (!num(o.kt) && !num(o.qnh))) return zeile(true, P1_GRAU, ['Wind: keine aktuellen Daten']);
+      if (num(o.zeit) && o.zeit > now + P1_ZUKUNFT_MIN * 60000) return zeile(true, P1_GRAU, ['Messzeit unplausibel']);
+      var teile = [], wind, b = num(o.boe) ? Math.round(o.boe) : 0, boe = b > 0 ? ', Böen ' + b : '';
+      var kt = o.rwy ? o.rwy.kt : Math.round(o.kt), still = o.rwy ? o.rwy.calm : kt < 2;
+      if (!num(o.kt)) wind = 'Wind: keine Daten';
+      else if (still) wind = 'Windstill' + boe;
+      else if (!num(o.dir)) wind = 'Wind ' + kt + ' kt, Richtung fehlt' + boe;
+      else wind = 'Wind ' + p1Dir3(o.dir) + '°/' + kt + ' kt' + boe;
+      teile.push(wind + (o.zusatz ? ' ' + o.zusatz : ''));
+      if (!o.veraltet && num(o.kt) && !still && num(o.dir) && o.rwy) {
+        teile.push('<span style="color:' + o.rwy.color + '">Seitenwind ' + o.rwy.xKt + ' kt</span>');
+        teile.push('Piste ' + o.rwy.pref);
+      }
+      if (num(o.qnh)) teile.push('QNH ' + Math.floor(o.qnh));
+      if (num(o.zeit)) teile.push(o.veraltet ? 'veraltet, Stand ' + p1Stand(o.zeit, now) : p1Ago(now - o.zeit));
+      return zeile(!!o.veraltet, o.veraltet ? P1_GRAU : (o.farbe || P1_GRAU), teile);
+    }
+    function p1Rest(min) {                 // «noch 2 h 45», unter 60 «noch 45 min», bei ≤ 0 null
+      min = Math.round(min);
+      if (!(min > 0)) return null;
+      return min < 60 ? 'noch ' + min + ' min' : 'noch ' + Math.floor(min / 60) + ' h ' + p1Pad(min % 60);
+    }
+    // Sonnenzeile. sun = calcSunTimes der Seite; ende = null oder { wort, min (Minuten des Tages), stand (ms oder null) }.
+    // Restzeit erst ab Sonnenaufgang; gerechnet mit Minuten des Tages in P1.tz (unabhängig von der Zeitzone des Geräts).
+    function p1Sonne(sun, ende, now) {
+      var txt = '☀ Aufgang ' + sun.rise + '  ·  Untergang ' + sun.set + ' (Lokal)';
+      if (!ende || typeof ende.min !== 'number' || !isFinite(ende.min)) return txt;
+      var bis = Math.round(ende.min), jetzt = p1Min(p1HM(now)), auf = p1Min(sun.rise);
+      txt += ' · ' + ende.wort + ' ' + p1Pad(Math.floor(bis / 60) % 24) + ':' + p1Pad(bis % 60) +
+        (typeof ende.stand === 'number' ? ' (Stand ' + p1Stand(ende.stand, now) + ')' : '');
+      if (jetzt === null || auf === null || jetzt < auf) return txt;
+      var rest = p1Rest(bis - jetzt);
+      return txt + (rest ? ', ' + rest : ', beendet');
+    }
+    // Kopie der Open-Meteo-Antwort mit n Stunden ab der ersten Zeit ≥ ab («2026-12-08T14:00»); zu wenige Stunden: null
+    function p1Stunden(d, ab, n) {
+      if (!d || typeof d !== 'object' || !d.hourly || !d.hourly.time || !d.hourly.time.length) return null;
+      var t = d.hourly.time, i = 0, k, out = {}, h = {};
+      while (i < t.length && !(t[i] >= ab)) i++;
+      if (i + n > t.length) return null;
+      for (k in d) if (Object.prototype.hasOwnProperty.call(d, k)) out[k] = d[k];
+      for (k in d.hourly) {
+        if (!Object.prototype.hasOwnProperty.call(d.hourly, k)) continue;
+        h[k] = (d.hourly[k] && typeof d.hourly[k] === 'object' && typeof d.hourly[k].slice === 'function') ? d.hourly[k].slice(i, i + n) : d.hourly[k];
+      }
+      out.hourly = h;
+      return out;
+    }
+    // Verbindungszeile. liste = [[Gruppe, [Quellen]], …]; eine Gruppe ist gescheitert, wenn alle ihre Quellen scheitern.
+    // Stand = ältester letzter Erfolg der gescheiterten Gruppen. Ohne Fehlschlag: '' (oder «Gespeicherter Stand …», solange
+    // der erste Abruf einer Gruppe mit gespeichertem Stand läuft).
+    function p1Netz(liste, now) {
+      var weg = [], tWeg = null, tAlt = null, i, j, s, n, alle, gut, offen, t;
+      for (i = 0; i < liste.length; i++) {
+        n = 0; alle = true; gut = false; offen = false; t = null;
+        for (j = 0; j < liste[i][1].length; j++) {
+          s = P1_LAGE[liste[i][1][j]];
+          if (!s) continue;
+          n++;
+          if (s.ok !== false) alle = false;
+          if (s.ok === true) gut = true;
+          if (s.ok === null) offen = true;
+          if (typeof s.t === 'number' && (t === null || s.t > t)) t = s.t;
+        }
+        if (!n) continue;
+        if (alle) {
+          weg.push(liste[i][0]);
+          if (t !== null && (tWeg === null || t < tWeg)) tWeg = t;
+        } else if (offen && !gut && t !== null && (tAlt === null || t < tAlt)) tAlt = t;
+      }
+      if (weg.length) return '⚠ Keine Verbindung' + (tWeg !== null ? ' – Stand ' + p1Stand(tWeg, now) : '') + ' (' + weg.join(', ') + ')';
+      return tAlt !== null ? 'Gespeicherter Stand ' + p1Stand(tAlt, now) + ' – wird aktualisiert …' : '';
+    }
+    // ── Ende Paket-1-Kern ──
+
     /* ── Kamera-Refresh ─────────────────────────────────────── */
     var REFRESH_MS = 90000;
     var lastEl = document.getElementById('last-refresh');
@@ -1509,16 +1732,30 @@
     var fallbackSvg = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="%2394a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="background:%23000;padding:2rem;"><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/><line x1="18" y1="2" x2="22" y2="6"/><line x1="22" y1="2" x2="18" y2="6"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
 
     var camStatus = {};
+    var camFehler = 0, camFehlerSeit = 0;  // Statusfehler in Folge und Zeit des ersten der Reihe (Paket 1, Punkt 3)
+    var camSeq = 0;                        // Laufnummer der Statusabrufe: eine ältere Antwort überschreibt keine neuere
+    var CAM_LEBT_MIN = 30;                 // die Statusdatei lebt, solange ihr jüngstes lastChange höchstens so alt ist
 
     // Schlüssel in data/cam-status.json: die Bildadresse (data-src)
     function statusKey(img) {
       return img.getAttribute('data-src');
     }
 
-    function refreshCamStatus(ts) {
-      return fetch('data/cam-status.json?t=' + ts, { cache: 'no-store' })
-        .then(function(r) { return r.ok ? r.json() : {}; })
-        .catch(function() { return {}; });
+    function camObjekt(d) { return !!d && typeof d === 'object' && !Array.isArray(d); }
+    // Steht der 5-Minuten-Job, wird cam-status.json weiter ausgeliefert, aber lastChange bleibt stehen: dann darf die
+    // Bildadresse nicht mehr t=lastChange tragen (der Zwischenspeicher hielte das alte Bild fest)
+    function camLebt(now) {
+      var neu = 0, k, e;
+      for (k in camStatus) {
+        if (!Object.prototype.hasOwnProperty.call(camStatus, k)) continue;
+        e = camStatus[k];
+        if (e && typeof e.lastChange === 'number' && e.lastChange > neu) neu = e.lastChange;
+      }
+      return neu > 0 && now - neu <= CAM_LEBT_MIN * 60000;
+    }
+    // { d, t, ok } aus p1Quelle: bei einem Fehlschlag der gespeicherte Status mit ok false, nie ein leeres Objekt
+    function refreshCamStatus() {
+      return p1Quelle('cam', p1Json('data/cam-status.json?t=' + Date.now(), P1.ms), camObjekt);
     }
 
     function formatRelativeAge(ms) {
@@ -1552,6 +1789,16 @@
       }
     }
 
+    // Ladefehler bei schon angezeigtem Bild: Punkt rot, Hinweis im title (Paket 1, Punkt 2)
+    function camFehlerPunkt(img, dot, shownMs) {
+      if (!dot) return;
+      if (img.dataset.loadError !== '1') { dot.title = ''; return; }
+      dot.classList.remove('age-yellow', 'age-unknown');
+      dot.classList.add('age-red');
+      dot.title = 'Bild konnte nicht geladen werden' + (shownMs ? ' – angezeigt wird das Bild von ' + p1Stand(shownMs, Date.now()) : '');
+    }
+
+    // Alter aus dem angezeigten Bild (Stand, mit dem seine Adresse gebildet wurde), sonst aus dem Status
     function applyStatusToCam(img) {
       var key = statusKey(img);
       if (!key) return;
@@ -1559,8 +1806,10 @@
       var tsEl = card ? card.querySelector('.cam-timestamp') : null;
       var dot  = card ? card.querySelector('.status-dot')   : null;
       var entry = camStatus[key];
-      if (entry && entry.lastChange) {
-        applyAgeUI(tsEl, dot, entry.lastChange);
+      var shown = +(img.dataset.loadedChange || 0);
+      var lc = shown || (entry && entry.lastChange) || 0;
+      if (lc) {
+        applyAgeUI(tsEl, dot, lc);
       } else {
         if (tsEl) tsEl.textContent = '';
         if (dot) {
@@ -1568,6 +1817,7 @@
           dot.classList.add('age-unknown');
         }
       }
+      camFehlerPunkt(img, dot, shown);
     }
 
     // Anzeigegrösse fürs Grid: wsrv.nl skaliert/croppt serverseitig auf 16:9.
@@ -1578,32 +1828,61 @@
       return base.indexOf('wsrv.nl/') !== -1 ? base + DISPLAY_PARAMS : base;
     }
 
+    // Paket 1, Punkte 2 und 4: Adresse mit der Änderungszeit aus dem Status (t=lastChange; der Browser-Zwischenspeicher
+    // liefert ein unverändertes Bild ohne Netz), solange die Statusdatei lebt (camLebt); sonst, ohne Eintrag oder mit
+    // P1.bildZeit === false mit der Uhrzeit (ts erzwingt eine Zeit). Ein angezeigtes Bild bleibt beim Nachladen und bei
+    // einem Fehler stehen; je Bild eine Laufnummer, und solange ein Versuch mit demselben Stand jünger als 60 s läuft,
+    // kein zweiter.
     function loadImg(img, ts) {
       var base = img.getAttribute('data-src');
       if (!base) return;
+      var now = Date.now();
+      var e = camStatus[statusKey(img)];
+      var stand = (e && e.lastChange) ? String(e.lastChange) : '';
+      if (img.p1Laeuft && now - img.p1Laeuft < 60000 && img.p1LaeuftStand === stand) return;
+      var t = (ts !== undefined && ts !== null) ? ts : ((stand && P1.bildZeit !== false && camLebt(now)) ? e.lastChange : now);
+      var nr = (img.p1Nr || 0) + 1, nachgefasst = false;
+      img.p1Nr = nr;
+      img.p1Laeuft = now;
+      img.p1LaeuftStand = stand;
 
       var container = img.closest('.media-container');
-      container.classList.remove('loaded');
-      img.classList.remove('loaded');
+      if (img.dataset.p1Bild !== '1') {
+        container.classList.remove('loaded');
+        img.classList.remove('loaded');
+      }
+      // data-crop: Ausschnitt nur fürs Kartenbild (Panoramen, oberer Teil der Windsack-Kamera); der Status-Schlüssel bleibt
+      // statusKey(img), die Grossansicht lädt data-src ohne Ausschnitt
+      var adresse = function (x) { return bust(displayUrl(base + (img.dataset.crop ? '&' + img.dataset.crop : '')), x); };
 
       var fresh = new Image();
       fresh.onload = function() {
+        if (img.p1Nr !== nr) return;       // überholt
+        img.p1Laeuft = 0;
         img.src = fresh.src;
         img.style.objectFit = '';
         img.classList.add('loaded');
         container.classList.add('loaded');
-        var e = camStatus[statusKey(img)];
-        img.dataset.loadedChange = (e && e.lastChange) ? String(e.lastChange) : '';
+        img.dataset.p1Bild = '1';
+        img.dataset.loadedChange = stand;
+        img.dataset.loadError = '';
+        applyStatusToCam(img);
       };
       fresh.onerror = function() {
-        img.src = fallbackSvg;
-        img.style.objectFit = 'contain';
-        img.classList.add('loaded');
-        container.classList.add('loaded');
+        if (img.p1Nr !== nr) return;
+        if (!nachgefasst) { nachgefasst = true; fresh.src = adresse(Date.now()); return; }   // einmal sofort mit frischer Adresse
+        img.p1Laeuft = 0;
+        if (img.dataset.p1Bild === '1') {
+          img.dataset.loadError = '1';     // altes Bild bleibt, Punkt rot
+        } else {
+          img.src = fallbackSvg;
+          img.style.objectFit = 'contain';
+          img.classList.add('loaded');
+          container.classList.add('loaded');
+        }
+        applyStatusToCam(img);
       };
-      // data-crop: Ausschnitt nur fürs Kartenbild (Panoramen, oberer Teil der Windsack-Kamera); der Status-Schlüssel bleibt
-      // statusKey(img), die Grossansicht lädt data-src ohne Ausschnitt
-      fresh.src = bust(displayUrl(base + (img.dataset.crop ? '&' + img.dataset.crop : '')), ts);
+      fresh.src = adresse(t);
 
       applyStatusToCam(img);
     }
@@ -1627,7 +1906,7 @@
         if (src) el.src = src;
         return;
       }
-      loadImg(el, Date.now());
+      camReady.then(function () { loadImg(el); });   // erst der Status, dann das Bild (Adresse mit lastChange)
     }
 
     var io = new IntersectionObserver(function (entries) {
@@ -1651,47 +1930,88 @@
     });
 
     var imgs = document.querySelectorAll('img.live-cam');
-    var ts0 = Date.now();
     imgs.forEach(function (img) { io.observe(img); });
     document.querySelectorAll('iframe[data-src]').forEach(function (f) { io.observe(f); });
 
-    refreshCamStatus(ts0).then(function(data) {
-      camStatus = data;
-      imgs.forEach(function (img) {
-        var e = camStatus[statusKey(img)];
-        if (e && e.lastChange) img.dataset.loadedChange = String(e.lastChange);
-        applyStatusToCam(img);
+    // Statusergebnis { d, t, ok } übernehmen; ein Fehlschlag lässt camStatus stehen (Paket 1, Punkt 3)
+    function camStatusNeu(r) {
+      if (r.ok) { camStatus = r.d; camFehler = 0; camFehlerSeit = 0; }
+      else { if (!camFehler) camFehlerSeit = Date.now(); camFehler++; }
+      return r.ok;
+    }
+    // Rückfall «zeitgesteuert mit frischer Adresse» erst nach drei gescheiterten Abrufen über mindestens 1,5 Takte:
+    // der dritte Fehlschlag im Takt zählt auch, wenn er etwas früher eintrifft (Laufzeit der Antworten); drei
+    // Fehlschläge in rascher Folge (etwa Rückkehr in den Tab) lösen den Rückfall weiter nicht aus
+    function camRueckfall() { return camFehler >= 3 && Date.now() - camFehlerSeit >= 1.5 * REFRESH_MS; }
+
+    // Erstladung (Paket 1, Punkt 4): sofort mit einem gespeicherten Status bis 15 min Alter, sonst höchstens 2 s auf den
+    // ersten Abruf warten; danach gilt der gespeicherte Status jeden Alters, ohne ihn die Uhrzeit wie bisher.
+    var camReady = new Promise(function (resolve) {
+      var g = p1Get('cam', Date.now());
+      if (g && camObjekt(g.d)) {
+        camStatus = g.d;
+        if (Date.now() - g.t <= 15 * 60000) resolve();
+      }
+      setTimeout(resolve, 2000);
+      var seq = ++camSeq;
+      refreshCamStatus().then(function (r) {
+        if (seq !== camSeq) { resolve(); return; }   // überholt
+        camStatusNeu(r);
+        resolve();
+        imgs.forEach(function (img) {
+          if (r.ok && img.dataset.initialized && needsReload(img)) loadImg(img);
+          else applyStatusToCam(img);
+        });
+        if (r.ok && lastEl) lastEl.textContent = nowStr();
       });
     });
 
-    // P1 + P2: nur geänderte Kameras nachladen, im Hintergrund pausieren.
+    // P1 + P2: nur geänderte Kameras nachladen, im Hintergrund pausieren. Paket 1: Scheitert der Status, lädt kein Bild
+    // und «Letzter Refresh» bleibt; nach drei Fehlschlägen über 1,5 Takte wieder zeitgesteuert mit frischer Adresse.
     function refreshCams() {
-      var ts = Date.now();
-      refreshCamStatus(ts).then(function(data) {
-        camStatus = data;
+      var seq = ++camSeq;
+      refreshCamStatus().then(function (r) {
+        if (seq !== camSeq) return;        // überholt
+        camStatusNeu(r);
+        var zeit = !r.ok && camRueckfall();
         visible.forEach(function (img) {
           if (img.tagName !== 'IMG') return;
-          if (needsReload(img)) loadImg(img, ts);
-          else applyStatusToCam(img);
+          if (r.ok) {
+            if (needsReload(img)) loadImg(img);
+            else applyStatusToCam(img);
+          } else if (zeit) {
+            loadImg(img, Date.now());
+          } else {
+            applyStatusToCam(img);
+          }
         });
-        if (lastEl) lastEl.textContent = nowStr();
+        if (r.ok && lastEl) lastEl.textContent = nowStr();
       });
     }
     setInterval(function () { if (!document.hidden) refreshCams(); }, REFRESH_MS);
+    // Rückkehr in den Tab (Paket 1, Punkt 5): Kameras; Briefing nach 10 min; Messwerte nach 5 min; Prognose (eigene
+    // 15-min-Sperre); abgelaufene Platzstation neu auswerten; «Jetzt»-Zeile und Sonnenzeile neu zeichnen
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) refreshCams();
-      if (!document.hidden && Date.now() - ai.loadedAt > 600000) loadAi();
+      if (document.hidden) return;
+      refreshCams();
+      if (Date.now() - ai.loadedAt > 600000) loadAi();
       // Messwerte nach einer Pause neu laden: sonst stehen bis zum nächsten 5-min-Takt alte Werte da
-      if (!document.hidden && wxLoadedAt && Date.now() - wxLoadedAt > 300000) loadWetter();
+      if (wxLoadedAt && Date.now() - wxLoadedAt > 300000) loadWetter();
+      loadOpenMeteo();
+      wxPlatzAbgelaufen(Date.now());   // abgelaufene Platzstation sofort auf Möhlin bzw. Basel (ohne Netz)
+      renderBriefing();
+      renderSun();
     });
-    if (lastEl) lastEl.textContent = nowStr();
 
-    (function() {
+    /* ── Sonnenzeile mit Restzeit bis Flugtagende (Paket 1, Punkt 8) ── */
+    // Flugtag bis Sonnenuntergang + 30 min (Minuten des Tages in P1.tz); ohne lesbaren Untergang die Zeile wie bisher
+    function renderSun() {
       var bar = document.getElementById('sunrise-bar');
       if (!bar) return;
-      var s = calcSunTimes(47.5600, 7.7483);
-      bar.textContent = '☀ Aufgang ' + s.rise + '  ·  Untergang ' + s.set + ' (Lokal)';
-    })();
+      var now = Date.now(), s = calcSunTimes(47.5600, 7.7483), unter = p1Min(s.set);
+      bar.textContent = p1Sonne(s, unter === null ? null : { wort: 'Flugtag bis', min: unter + 30 }, now);
+    }
+    renderSun();
 
     /* ── Wetter-Panel Toggle & Auto-Refresh ─────────────────── */
     var wxLoaded = false;
@@ -1715,6 +2035,14 @@
     }, 600000);
     // Messwerte alle 5 min: die Platzstation meldet im 5-Minuten-Raster (Abruf durch den Job)
     setInterval(function () { if (!document.hidden) loadWetter(); }, 300000);
+    // Minutentakt (Paket 1, Punkt 7): Ampelleiste und Sonnenzeile ohne Netz neu zeichnen, damit «vor 6 min»,
+    // «veraltet» und die Restzeit stimmen; vorher fällt eine abgelaufene Platzstation auf Möhlin bzw. Basel zurück
+    setInterval(function () {
+      if (document.hidden) return;
+      wxPlatzAbgelaufen(Date.now());
+      renderBriefing();
+      renderSun();
+    }, 60000);
 
     /* ── Briefing-Ampel: verdichtet Kernwerte zu farbigen Chips ────
        Gefüttert von renderAll (Wind/Böen von der Wetterstation am Platz, ersatzweise aus Möhlin; Regen immer aus Möhlin)
@@ -1743,8 +2071,12 @@
       if (bw !== undefined) {
         var bv = bw.gustKt !== null ? bw.gustKt : bw.windKt;   // ohne Böenwert zählt der Mittelwind
         var wLimits = 'Ab 15&nbsp;kt wird es für Start und Landung anspruchsvoller (gelb), ab 25&nbsp;kt kritisch (rot). Seitenwind je Piste: Diagramm im Wetter-Panel.';
+        // Paket 1, Punkt 7: kein eigener Chip mehr (nurDetail); der Eintrag bleibt im Erklärfenster und färbt den Punkt der «Jetzt»-Zeile.
+        // Alter mit der Uhr von jetzt (der Minutentakt zeichnet neu; alterMin stammt vom Ladezeitpunkt)
+        var wAlter = (bw.zeit && isFinite(bw.zeit.getTime())) ? (Date.now() - bw.zeit.getTime()) / 60000 : bw.alterMin;
         if (bv === null || !bst) {          // keine Station mit Wind: grauer Chip, nie «0 kt» und nie grün
           out.push({
+            nurDetail: true,
             color: N, chip: 'Wind: keine Daten', title: 'Wind / Böen',
             value: 'keine aktuellen Daten',
             text:  'Weder die Wetterstation am Platz noch MeteoSchweiz Möhlin oder Basel/Binningen liefert zurzeit einen aktuellen Windwert. Anhaltspunkte: Platzkameras und METAR Basel.'
@@ -1753,13 +2085,14 @@
           // Platzstation: höchste Böe der Meldungen des Fensters (sonst der Momentanwert); nie grün, wenn die letzte
           // Meldung PLATZ_LATE_MIN oder älter ist
           var pg = Math.round(bv), pIsGust = bw.gustKt !== null;
-          var pLate = bw.alterMin !== null && bw.alterMin >= PLATZ_LATE_MIN;
+          var pLate = wAlter !== null && wAlter >= PLATZ_LATE_MIN;
           out.push({
+            nurDetail: true,
             color: pg >= 25 ? R : (pg >= 15 ? Y : (pLate ? N : G)),
             chip:  (pIsGust ? 'Böen ' : 'Wind ') + pg + ' kt (' + bst.kurz + ')',
             title: 'Wind / Böen',
             value: pg + ' kt ' + (pIsGust ? 'höchste Böe' : 'Momentanwert') +
-              (bw.zeit ? ' · Meldung ' + aiHM(bw.zeit) + ' Uhr' + (pLate ? ' (vor ' + Math.floor(bw.alterMin) + '&nbsp;min)' : '') : '') +
+              (bw.zeit ? ' · Meldung ' + aiHM(bw.zeit) + ' Uhr' + (pLate ? ' (vor ' + Math.floor(wAlter) + '&nbsp;min)' : '') : '') +
               ' · gemessen am Platz',
             text:  (pIsGust
               ? 'Höchster Böenwert der letzten Abrufe der Wetterstation der LSG Südwest am Platz. Abgerufen wird alle 5&nbsp;Minuten; eine Böe zwischen zwei Abrufen kann fehlen. '
@@ -1769,9 +2102,10 @@
           });
         } else {
           var g = Math.round(bv), gIsGust = bw.gustKt !== null;
-          var gLate = bw.alterMin !== null && bw.alterMin > SMN_LATE_MIN;
+          var gLate = wAlter !== null && wAlter > SMN_LATE_MIN;
           var gUm = bw.zeit ? ' · Messung ' + aiHM(bw.zeit) + ' Uhr' + (gLate ? ' (über ' + SMN_LATE_MIN + '&nbsp;min alt)' : '') : '';
           out.push({
+            nurDetail: true,
             // nie grün im Ersatzbetrieb (Basel/Binningen auf einer Anhöhe) und bei einer Messung, die über SMN_LATE_MIN alt ist
             color: g >= 25 ? R : (g >= 15 ? Y : ((bw.ersatz || gLate) ? N : G)),
             chip:  (gIsGust ? 'Böen ' : 'Wind ') + g + ' kt (' + bst.kurz + ')',
@@ -1784,9 +2118,12 @@
           });
         }
       }
-      // Regen: Station aus rainSrc, nicht aus der Hauptquelle (am Platz immer Möhlin, die Platzstation misst keinen Regen)
+      // Regen: Station aus rainSrc, nicht aus der Hauptquelle (am Platz immer Möhlin, die Platzstation misst keinen Regen);
+      // nur solange die Regenmessung selbst (rainZeit, Uhr von jetzt) jünger als WX_STALE_MIN ist, sonst wie ohne Messung
       var rst = bw ? (WX_STATIONS[bw.rainSrc] || null) : null;
-      var bRain = (bw && rst) ? bw.rain10 : null;
+      var rZeit = (bw && bw.rainZeit && isFinite(bw.rainZeit.getTime())) ? bw.rainZeit.getTime() : null;
+      var rFrisch = rZeit !== null && (Date.now() - rZeit) / 60000 < WX_STALE_MIN;
+      var bRain = (bw && rst && rFrisch) ? bw.rain10 : null;
       if (bRain > 0) {
         out.push({
           color: R, chip: 'Regen in ' + rst.kurz, title: 'Niederschlag',
@@ -1805,16 +2142,40 @@
       return out;
     }
 
+    // Gruppen der Verbindungszeile (Paket 1, 4.2); die Messwerte gelten erst als gescheitert, wenn alle ihre Quellen scheitern
+    var P1_GRUPPEN = [['Messwerte', ['moe', 'smn', 'station']], ['Prognose', ['fc']], ['Briefing', ['ai']], ['DABS', ['dabs']],
+                      ['Kameras', ['cam']], ['METAR', ['metar']]];
+
+    // Eingabe der «Jetzt»-Zeile (Paket 1, Punkt 7) aus den Messwerten, mit der Uhr von jetzt. Wie window.EDTR_WX: die
+    // Platzstation gilt bis PLATZ_FRESH_MIN (danach nichts mehr; der Minutentakt wertet über wxPlatzAbgelaufen neu aus und
+    // fällt auf Möhlin bzw. Basel zurück),
+    // Möhlin und Basel sind ab WX_STALE_MIN des ältesten Werts veraltet, über SMN_MAX_AGE_MIN gilt nichts mehr.
+    // Zusatz wie im bisherigen Chip: (Platz), (Möhlin), (Basel). wind = Wind-Eintrag aus brfData (Farbe des Punkts);
+    // ohne Quelle null («Wind: keine aktuellen Daten»).
+    function edtrJetzt(wind, now) {
+      var w = briefing.wx, st = w ? (WX_STATIONS[w.quelle] || null) : null;
+      if (!st) return null;
+      var platz = w.quelle === 'platz';
+      var z = w.zeitAelteste || w.zeit, zeit = (z && isFinite(z.getTime())) ? z.getTime() : null;
+      var alter = zeit === null ? null : (now - zeit) / 60000;
+      if (alter === null || alter > (platz ? PLATZ_FRESH_MIN : SMN_MAX_AGE_MIN)) return null;
+      return { rwy: briefing.rwy || null, dir: w.windDir, kt: w.windKt, boe: w.gustKt, qnh: w.qnh, zeit: zeit,
+               veraltet: !platz && alter >= WX_STALE_MIN, zusatz: '(' + st.kurz + ')', farbe: wind ? wind.color : null };
+    }
+
+    // Leiste: erst die «Jetzt»-Zeile, dann die übrigen Chips, zuletzt die Verbindungszeile; sichtbar, sobald eines davon da ist
     function renderBriefing() {
       var bar = document.getElementById('briefing-bar');
       if (!bar) return;
-      var data = brfData();
-      if (!data.length) return;
-      var chips = '';
-      data.forEach(function (d) { chips += brfChip(d.color, d.chip); });
-      bar.innerHTML = chips;
+      var now = Date.now(), data = brfData(), html = '', netz = p1Netz(P1_GRUPPEN, now);
+      if (briefing.wx !== undefined) html += p1Jetzt(edtrJetzt(data.filter(function (d) { return d.nurDetail; })[0], now), now);
+      data.forEach(function (d) { if (!d.nurDetail) html += brfChip(d.color, d.chip); });
+      if (netz) html += '<div class="brf-netz">' + netz + '</div>';
+      if (!html) return;
+      bar.innerHTML = html;
       bar.style.display = 'block';
     }
+    P1.nachAbruf = function () { renderBriefing(); };   // Verbindungszeile nach jedem Abruf nachführen
 
     /* ── Briefing-Detail-Modal (Klick auf die Ampel) ── */
     function openBrfModal() {
@@ -1960,19 +2321,27 @@
     // Fehlt die Datei oder ist sie unlesbar, bleibt der Zustand «noch kein Briefing» (ai.data = null), ohne Skriptfehler;
     // ein früher geladener Stand bleibt bei einem Aussetzer stehen. Das Repo enthält von Anfang an ein leeres
     // data/ai_status.json ({}), damit die Seite vor dem ersten Briefing keinen 404 abruft.
+    // Paket 1: Briefing und DABS-Speicher gleichzeitig über p1Quelle (Zeitlimit, letzter guter Stand im localStorage);
+    // Aussetzer: letzten Stand behalten. Laufnummern: eine ältere Antwort überschreibt keine neuere.
+    var aiSeq = 0, dabsSeq = 0;
     function loadAi() {
-      return fetch('data/ai_status.json?t=' + Date.now(), { cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (d) { ai.data = (d && typeof d === 'object' && !Array.isArray(d)) ? d : null; })
-        .catch(function () { if (ai.data === undefined) ai.data = null; })   // Aussetzer: letzten Stand behalten
-        .then(function () { ai.loadedAt = Date.now(); renderAiButton(); if (aiModalOpen()) renderAiModal(); return loadDabs(); })
+      var seq = ++aiSeq;
+      var pAi = p1Quelle('ai', p1Json('data/ai_status.json?t=' + Date.now(), P1.ms), aiObj);
+      var pDabs = loadDabs();
+      return pAi
+        .then(function (r) {
+          if (seq === aiSeq) {
+            if (r.d) ai.data = r.d; else if (ai.data === undefined) ai.data = null;
+            ai.loadedAt = Date.now(); renderAiButton(); if (aiModalOpen()) renderAiModal();
+          }
+          return pDabs;
+        })
         .then(function () { if (aiModalOpen()) renderAiModal(); });
     }
     function loadDabs() {                  // DABS-Speicher des 5-Minuten-Jobs (alle Einträge des Tages); Aussetzer: letzten Stand behalten
-      return fetch('data/dabs.json?t=' + Date.now(), { cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (c) { ai.dabs = aiObj(c); })
-        .catch(function () { if (ai.dabs === undefined) ai.dabs = null; });
+      var seq = ++dabsSeq;
+      return p1Quelle('dabs', p1Json('data/dabs.json?t=' + Date.now(), P1.ms), aiObj)
+        .then(function (r) { if (seq !== dabsSeq) return; if (r.d) ai.dabs = r.d; else if (ai.dabs === undefined) ai.dabs = null; });
     }
 
     // kind: loading | none | ok | stale; dazu failed (letzter Versuch fehlgeschlagen) und running (läuft gerade)
@@ -2958,28 +3327,84 @@
       }
     }
 
+    // Paket 1, Punkt 1: Abruf über p1Quelle (letzter guter Stand je Quelle), Anzeige in wxZeigen über wxApply. Gespeichert
+    // werden gekürzte Rohdaten (Möhlin: die letzten 24 Zeilen, VQHA80: Möhlin und Basel, Platzstation: die Datei);
+    // wxApply wertet sie mit der Uhr von jetzt aus wie einen frischen Abruf.
+    var WX_QUELLEN = ['moe', 'smn', 'station'];
+    var wxSeq = 0;
+    // Antwort der Platzstation: nur ein JSON-Objekt gilt (gespeichert und weitergereicht wird der Text)
+    function stationGueltig(t) {
+      try { var o = JSON.parse(t); return !!o && typeof o === 'object' && !Array.isArray(o); } catch (e) { return false; }
+    }
     function loadWetter() {
       var el = document.getElementById('wx-content');
       if (!wxLoadedAt) el.innerHTML = '<div style="color:var(--text-muted);font-size:0.85rem;padding:10px 0;">Lade Wetterdaten…</div>';
       loadMetarTaf();
+      var seq = ++wxSeq;
       // Ohne «?t=»: fetchText liest mit cache 'no-store' am Browser-Cache vorbei, und der CDN-Cache von MeteoSchweiz
       // (max-age 10 s) soll nicht mit jeder Abfrage umgangen werden. Fällt eine Datei aus, genügt die andere.
-      var pMoe = fetchText(MOE_URL, WX_TIMEOUT_MS).catch(function () { return ''; });
-      var pSmn = fetchText(SMN_URL, WX_TIMEOUT_MS).catch(function () { return ''; });
-      // Platzstation: Datei im Repo (GitHub Pages, max-age 600 s), darum mit «?t=» am CDN-Cache vorbei
-      var pSt = fetchText(STATION_URL + '?t=' + Date.now(), WX_TIMEOUT_MS).catch(function () { return ''; });
-      return Promise.all([pMoe, pSmn, pSt]).then(function (r) { wxApply(el, r[0], r[1], Date.now(), r[2]); });
+      var pMoe = p1Quelle('moe', fetchText(MOE_URL, WX_TIMEOUT_MS), function (t) { return p1Csv(t, ['MOE'], 24) !== ''; },
+        function (t) { return p1Csv(t, ['MOE'], 24); });
+      var pSmn = p1Quelle('smn', fetchText(SMN_URL, WX_TIMEOUT_MS), function (t) { return p1Csv(t, ['MOE', 'BAS'], 4) !== ''; },
+        function (t) { return p1Csv(t, ['MOE', 'BAS'], 4); });
+      // Platzstation: Datei im Repo (GitHub Pages, max-age 600 s), darum mit «?t=» am CDN-Cache vorbei; Zeitlimit wie alle
+      // eigenen Dateien (P1.ms). Gültig ist nur ein JSON-Objekt (eine Anmeldeseite im Gäste-WLAN überschreibt den Stand nicht)
+      var pSt = p1Quelle('station', fetchText(STATION_URL + '?t=' + Date.now(), P1.ms), stationGueltig);
+      return Promise.all([pMoe, pSmn, pSt]).then(function (r) {
+        if (seq !== wxSeq) return;         // überholt
+        wxZeigen({ moe: r[0], smn: r[1], station: r[2] }, Date.now());
+      });
+    }
+
+    // Anzeige der Messwerte aus { moe, smn, station } (je { d, t, ok }), frisch oder aus dem Speicher; ohne Stand wie
+    // ein gescheiterter Abruf ('')
+    var wxRoh = null;                  // zuletzt gezeigte Rohdaten (für die Neuauswertung im Minutentakt)
+    function wxZeigen(r, now) {
+      wxRoh = r;
+      wxApply(document.getElementById('wx-content'), r.moe.d || '', r.smn.d || '', now, r.station.d || '');
+    }
+
+    // Minutentakt: Läuft die gezeigte Platzstation zwischen zwei Abrufen über PLATZ_FRESH_MIN, die gezeigten Rohdaten
+    // ohne Netz neu auswerten (Rückfall auf Möhlin bzw. Basel in Wetterfeld, window.EDTR_WX, Rechner und «Jetzt»-Zeile).
+    // Danach ist die Quelle nicht mehr «platz», es wiederholt sich nicht. wxLoadedAt bleibt beim letzten Abruf (er steuert
+    // das Nachladen bei der Rückkehr in den Tab).
+    function wxPlatzAbgelaufen(now) {
+      if (!wxRoh || !wx || wx.quelle !== 'platz' || !wx.zeit || !isFinite(wx.zeit.getTime())) return;
+      if ((now - wx.zeit.getTime()) / 60000 <= PLATZ_FRESH_MIN) return;
+      var geladen = wxLoadedAt;
+      wxZeigen(wxRoh, now);
+      wxLoadedAt = geladen;
+    }
+
+    // Start (Paket 1): gespeicherten Stand zeigen, bevor der erste Abruf läuft; nur wenn daraus jetzt noch Messwerte
+    // entstehen (sonst stünde «keine aktuellen Daten» da, bis der Abruf kommt, und der Start verhält sich wie ohne Speicher)
+    function wxAusSpeicher(now) {
+      var r = {};
+      WX_QUELLEN.forEach(function (k) {
+        var g = p1Get(k, now);
+        r[k] = g ? { d: g.d, t: g.t, ok: null } : { d: null, t: null, ok: null };
+      });
+      var mess = !!wxMess(r.moe.d || '', r.smn.d || '', now, r.station.d || '').quelle;
+      if (mess) wxZeigen(r, now);
+      return mess;
+    }
+
+    // Messwerte aus den Dateitexten mit der Uhr von now (Platzstation, sonst Möhlin, sonst Basel, sonst lauter null);
+    // im Rückfall dazu der Zustand der Platzstation (platzHinweis)
+    function wxMess(moeTxt, smnTxt, now, stationTxt) {
+      var moe = null, bas = null, pl = null, w;
+      try { moe = smnWx(smnRows(moeTxt, 'MOE').concat(smnRows(smnTxt, 'MOE')), now, 'moe'); } catch (e) { moe = null; }
+      try { bas = smnWx(smnRows(smnTxt, 'BAS'), now, 'bas'); } catch (e) { bas = null; }
+      try { pl = stationTxt === undefined ? undefined : platzWx(stationTxt, now); } catch (e) { pl = null; }
+      w = pickWx(pl, moe, bas);
+      if (w.quelle !== 'platz') w.platzHinweis = platzHinweis(pl, now);
+      return w;
     }
 
     // Messwerte aus den Dateien übernehmen: Schnittstelle setzen, anzeigen, Rechner informieren. stationTxt: Inhalt von
     // data/station.json ('' = Abruf gescheitert); ohne fünftes Argument (undefined) bleibt die Platzstation aussen vor.
     function wxApply(el, moeTxt, smnTxt, now, stationTxt) {
-      var moe = null, bas = null, pl = null;
-      try { moe = smnWx(smnRows(moeTxt, 'MOE').concat(smnRows(smnTxt, 'MOE')), now, 'moe'); } catch (e) { moe = null; }
-      try { bas = smnWx(smnRows(smnTxt, 'BAS'), now, 'bas'); } catch (e) { bas = null; }
-      try { pl = stationTxt === undefined ? undefined : platzWx(stationTxt, now); } catch (e) { pl = null; }
-      wx = pickWx(pl, moe, bas);
-      if (wx.quelle !== 'platz') wx.platzHinweis = platzHinweis(pl, now);
+      wx = wxMess(moeTxt, smnTxt, now, stationTxt);
       wxLoadedAt = now;
       window.EDTR_WX = wxPublic(wx);   // feste Schnittstelle für den Rechner und für Tests (siehe wxPublic)
       try {
@@ -3114,13 +3539,18 @@
 
       // Pistendiagramm – nur mit echtem Wind: Stärke und Richtung (bei Windstille genügt die Stärke). Am Platz zeigt der
       // Pfeil den jüngsten Momentanwert, die Böe ist die höchste des Fensters.
+      // Paket 1: briefing.rwy = dieselbe Rechnung (p1Rwy, gleiche Argumente) für die «Jetzt»-Zeile, ohne Diagramm null
       var diagramHtml;
+      briefing.rwy = null;
+      // ohne Richtungswert (Windstille) keine Böe gegen die Ersatzrichtung 0° (Böen-Kachel und «Jetzt»-Zeile zeigen sie weiter)
+      var rwyBoeKmh = (wdir !== null && wgstKt !== null ? wgstKt : 0) * 1.852;
       if (st && wspdKt !== null && (wdir !== null || Math.round(wspdKt) < 2)) {
         diagramHtml = buildRunwayDiagram(wdir !== null ? Math.round(wdir) : 0, wspdKt * 1.852,
-                                         (wgstKt !== null ? wgstKt : 0) * 1.852,
+                                         rwyBoeKmh,
                                          platz ? 'Wind am Platz, Momentanwert ' + aiHM(w.zeit) + ' Uhr' +
                                                  (w.windDir10 !== null ? ' · 10-min-Richtung ' + wxDir3(w.windDir10) + '°' : '')
                                                : 'Wind gemessen in ' + st.name + ' – am Platz kann er abweichen.');
+        briefing.rwy = p1Rwy(wdir !== null ? Math.round(wdir) : 0, wspdKt * 1.852, rwyBoeKmh);
       } else {
         diagramHtml = '<div style="flex-shrink:0;width:180px;min-height:250px;margin:0 auto;border-radius:10px;' +
           'background:rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;' +
@@ -3194,9 +3624,7 @@
       briefing.wx = w;
       renderBriefing();
 
-      var sunTimes = calcSunTimes(47.5600, 7.7483);
-      var sunBar = document.getElementById('sunrise-bar');
-      if (sunBar) sunBar.textContent = '☀ Aufgang ' + sunTimes.rise + '  ·  Untergang ' + sunTimes.set + ' (Lokal)';
+      renderSun();                     // Paket 1, Punkt 8: dieselbe Sonnenzeile mit Restzeit wie oben
 
       // ─── Ausgabe ───
       el.innerHTML =
@@ -3226,28 +3654,15 @@
       // Pistenachse rechtweisend: 062°/242° (Flugplatzkarte EDTR: 058°/238° missweisend, Variation 4° E).
       // MeteoSchweiz liefert die Windrichtung rechtweisend (die der Platzstation gilt ebenfalls als rechtweisend), darum
       // wird mit 62° gerechnet und gezeichnet.
+      // RWY fürs Zeichnen; gleich P1.rwy.deg (Test)
       var RWY = 62;
-      var diff    = (bearing - RWY + 360) % 360;
-      var diffRad = diff * Math.PI / 180;
-      var head  = Math.round(wspeed * Math.cos(diffRad));
-      var cross = Math.round(wspeed * Math.sin(diffRad));
-
+      // Paket 1: die Zahlen kommen aus p1Rwy (Kern), damit «Jetzt»-Zeile und Diagramm gleich rechnen.
       // Farbschwellen für den Seitenwind in Knoten: grün bis 5 kt,
       // gelb bis 10 kt, darüber rot. Massgebend ist der angezeigte, gerundete kt-Wert, damit Zahl und Farbe zusammenpassen.
-      var absX  = Math.abs(cross);
-      var xKt   = Math.round(absX / 1.852);
-      var color = xKt <= 5  ? '#10b981' :
-                  xKt <= 10 ? '#f59e0b' :
-                              '#ef4444';
-
-      // Böen-Komponenten (gleiche Schwellen wie Mittelwind)
-      var hasGust = wgust > 0;
-      var gCross  = Math.round(wgust * Math.sin(diffRad));
-      var gAbsX   = Math.abs(gCross);
-      var gXKt    = Math.round(gAbsX / 1.852);
-      var gColor  = gXKt <= 5  ? '#10b981' :
-                    gXKt <= 10 ? '#f59e0b' :
-                                 '#ef4444';
+      // Böen-Komponenten mit den gleichen Schwellen wie der Mittelwind.
+      var rw = p1Rwy(bearing, wspeed, wgust);
+      var head = rw.head, cross = rw.cross, color = rw.color;
+      var hasGust = rw.hasGust, gAbsX = rw.gAbsX, gColor = rw.gColor;
 
       var W = 180, H = hasGust ? 270 : 250, cx = W/2, cy = 108;
       var boxH = hasGust ? 78 : 58;
@@ -3268,13 +3683,8 @@
       var headColor = '#10b981';
       var headWarn  = Math.abs(head) > 40 ? ' ⚠' : '';
 
-      var kt = Math.round(wspeed / 1.852);
-      var prefRwy = '–';
-      if (kt < 2) {
-        prefRwy = 'Windstill';
-      } else {
-        prefRwy = head >= 0 ? '06' : '24';
-      }
+      var kt = rw.kt;
+      var prefRwy = rw.pref;               // «Windstill» unter 2 kt, sonst 06 bei Gegenwind auf 06, sonst 24
 
       var svg = '<div style="flex-shrink:0;padding:4px 0;">' +
         '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" ' +
@@ -3680,40 +4090,63 @@
         '<div class="wx-updated">Zeiten im Rohtext in UTC' + (q.length ? ' · Quelle: ' + escHtml(q.join(', ')) : '') + '</div>';
     }
 
+    // Paket 1, Punkt 1: Abruf über p1Quelle (Zeitlimit, letzter guter Stand); die Altersregeln (90/180 min, TAF-Ablauf)
+    // rechnet metarTafHtml mit der Uhr von jetzt, auch für den gespeicherten Stand. Laufnummer gegen überholte Antworten.
+    var metarSeq = 0;
     function loadMetarTaf() {
       var el = document.getElementById('metar-content'), lage = document.getElementById('metar-lage');
       if (!el) return Promise.resolve();
       if (lage) lage.textContent = ' · ' + LFSB_LAGE;
-      return fetch(METAR_TAF_URL + '?t=' + Date.now(), { cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (d) { return d; }, function () { return null; })
-        .then(function (d) {
-          var html;
-          try { html = metarTafHtml(d, Date.now()); }
-          catch (e) { html = metarTafHtml(null, Date.now()); }
-          el.innerHTML = html;
-        });
+      var seq = ++metarSeq;
+      return p1Quelle('metar', p1Json(METAR_TAF_URL + '?t=' + Date.now(), P1.ms), aiObj)
+        .then(function (r) { if (seq === metarSeq) metarZeigen(r.d, Date.now()); });
+    }
+    function metarZeigen(d, now) {         // Karte «METAR und TAF» aus d (Datei, frisch oder gespeichert, oder null)
+      var el = document.getElementById('metar-content'), lage = document.getElementById('metar-lage');
+      if (!el) return;
+      if (lage) lage.textContent = ' · ' + LFSB_LAGE;
+      var html;
+      try { html = metarTafHtml(d, now); }
+      catch (e) { html = metarTafHtml(null, now); }
+      el.innerHTML = html;
     }
 
     /* ── Open-Meteo: Trend nächste 12 h ─────────────────────── */
     var OM_URL = 'https://api.open-meteo.com/v1/forecast' +
       '?latitude=47.5600&longitude=7.7483' +
       '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,cloud_cover,cape,weather_code' +
-      '&forecast_hours=12&wind_speed_unit=kn&timezone=Europe%2FBerlin';
-    var omLastLoad = 0;
+      '&forecast_days=2&wind_speed_unit=kn&timezone=Europe%2FBerlin';
+    // Paket 1, Punkt 6: 48 h ab heute 00:00 Ortszeit (forecast_days=2), gezeigt werden 12 h ab der laufenden Stunde
+    // (p1Stunden); letzter guter Stand im Speicher
+    var omLastLoad = 0, omVersuch = 0, omSeq = 0;
 
+    function omOk(d) { return !!(d && typeof d === 'object' && d.hourly && d.hourly.time && d.hourly.time.length); }
     function loadOpenMeteo() {
-      if (Date.now() - omLastLoad < 900000) return; // max. alle 15 min
-      fetch(OM_URL, { cache: 'no-store' })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (d) { omLastLoad = Date.now(); renderOpenMeteo(d); })
-        .catch(function () {
-          var card = document.getElementById('om-card');
-          if (card) card.style.display = 'none';
-        });
+      var now = Date.now();
+      if (now - omLastLoad < 900000) return; // max. alle 15 min
+      if (now - omVersuch < 60000) return;   // ein Abruf läuft oder scheiterte eben: frühestens nach 60 s
+      omVersuch = now;
+      var seq = ++omSeq;
+      return p1Quelle('fc', p1Json(OM_URL, P1.ms), omOk).then(function (r) {
+        if (seq !== omSeq) return;
+        if (r.ok) omLastLoad = r.t;
+        omZeigen(r, Date.now());
+      });
+    }
+    // Trendkarte aus { d, t, ok }; aus dem Speicher mit «Stand …». Ohne Daten oder mit zu wenigen Stunden entfallen
+    // Karte und Chips (wie bisher nach einem Fehlabruf).
+    function omZeigen(r, now) {
+      var om = p1Stunden(r.d, p1Stunde(now), 12);
+      if (om) renderOpenMeteo(om, r.ok ? null : r.t);
+      else {
+        var card = document.getElementById('om-card');
+        if (card) card.style.display = 'none';
+        delete briefing.capeMax; delete briefing.hasTs; delete briefing.rainProb;
+      }
+      renderBriefing();
     }
 
-    function renderOpenMeteo(d) {
+    function renderOpenMeteo(d, stand) {
       var card = document.getElementById('om-card');
       var el   = document.getElementById('om-content');
       if (!card || !el || !d || !d.hourly || !d.hourly.time || !d.hourly.time.length) return;
@@ -3766,7 +4199,8 @@
             '<tr><th>Wolken</th>'  + rows.cloud + '</tr>' +
           '</table>' +
         '</div>' +
-        '<div class="wx-updated">Vorhersage: <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Open-Meteo</a></div>';
+        '<div class="wx-updated">Vorhersage: <a href="https://open-meteo.com/" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;">Open-Meteo</a>' +
+        (stand ? ' · Stand ' + p1Stand(stand, Date.now()) : '') + '</div>';
       card.style.display = '';
     }
 
@@ -4334,6 +4768,21 @@
       }
     });
 
+    /* ── Paket 1: letzter guter Stand aus dem Speicher, vor dem ersten Abruf (auch vor dem Panel, sonst blitzt
+       «Lade Wetterdaten…» auf). Ausgewertet mit der Uhr von jetzt; was zu alt ist, liefert p1Get nicht mehr. ── */
+    (function () {
+      var now = Date.now(), g;
+      wxAusSpeicher(now);
+      g = p1Get('metar', now);
+      if (g && aiObj(g.d)) metarZeigen(g.d, now);
+      g = p1Get('fc', now);
+      if (g) omZeigen({ d: g.d, t: g.t, ok: null }, now);
+      g = p1Get('ai', now);
+      if (g && aiObj(g.d)) ai.data = g.d;
+      g = p1Get('dabs', now);
+      if (g && aiObj(g.d)) ai.dabs = g.d;
+    })();
+
     /* ── Panel-Zustand vom letzten Besuch wiederherstellen ──── */
     if (storeGet('edtr-wx-open') === '1') toggleWx();
     if (storeGet('edtr-radar-open') === '1') toggleRadar();
@@ -4376,6 +4825,7 @@
     // Briefing-Ampel, Messwerte (auch für den Rechner) sowie METAR und TAF auch ohne offenes Panel laden
     loadOpenMeteo();
     if (!wxLoaded) { wxLoaded = true; loadWetter(); }
+    renderBriefing();                      // Verbindungszeile «Gespeicherter Stand … – wird aktualisiert …»
 
   })();
 
