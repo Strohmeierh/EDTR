@@ -98,15 +98,24 @@ const markeVon = (s) => (s === TRI(true) ? AKTIV : s === TRI(false) ? SPAETER : 
 const HB_KLASSE = { [AKTIV]: ' ai-hb-aktiv', [SPAETER]: ' ai-hb-spaeter' };
 const hbKasten = (name, txt, farbe, zusatz) => '<div class="ai-status ai-hb' + (HB_KLASSE[farbe] || '') + '" style="border-left-color:' + rand(farbe) + '">' +
   '<div class="ai-st-row">' + mark(farbe) + '<span>' + name + ': ' + txt + '</span></div>' + (zusatz ? '<div class="ai-hb-zusatz">' + zusatz + '</div>' : '') + '</div>';
+// Abschnittsköpfe mit fester id (Sprungziele der Statuszeilen, Wunsch 08.12. abends)
+const HB_HEAD = '<div class="ai-sub-head" id="ai-ziel-hb">ED-R 132 Heuberg (A und B) – aktueller Status</div>';
+const DABS_HEAD = '<div class="ai-sub-head" id="ai-ziel-dabs">DABS Schweiz (Nordschweiz, Jura und Mittelland)</div>';
+// Statuszeile oben als Sprung (ganze Zeile <a>, Pfeil «↓» mit geschütztem Leerzeichen am Ende des Texts)
+const PFEIL = '<span class="ai-st-pfeil" aria-hidden="true">' + NB + '↓</span>';
+const sprung = (ziel, inhalt) => '<a class="ai-st-row ai-st-link ai-st-sprung" href="#' + ziel + '">' + inhalt.replace(/<\/span>$/, PFEIL + '</span>') + '</a>';
+const HB_A = '<a class="ai-st-row ai-st-link ai-st-sprung" href="#ai-ziel-hb">';
 const HB_KEIN = '<div class="ai-status ai-hb"><div class="ai-st-row">' + dot(GREY) + '<span>Kein Auszug von heute – bitte die Quellen unten öffnen.</span></div></div>';
 // Briefing aufteilen: oberer Statuskasten (bis zum Fliesstext) und Luftraum-Abschnitt
 const oben = (h) => h.slice(0, h.indexOf('<div class="ai-text">'));
 const luftraum = (h) => { const i = h.indexOf('<div class="ai-sec">Luftraum – erste Richtung</div>'); return i < 0 ? '' : h.slice(i); };
 // Luftraum ohne den DABS-Abschnitt (seit 08.12.2026 hat auch das DABS Kästen «ai-status ai-hb»)
-const ohneDabs = (h) => h.split('<div class="ai-sub-head">DABS Schweiz')[0];
+const ohneDabs = (h) => h.split('<div class="ai-sub-head" id="ai-ziel-dabs">DABS Schweiz')[0];
 // DABS-Ampelzeile im Statuskasten oben (seit 08.12.2026) im Rückfall «Stand Briefing»
-const dabsOben = (farbe, txt, zus) => '<div class="ai-st-row">' + mark(farbe) + '<span>DABS: ' + txt +
-  (zus ? ' <span class="ai-muted">· ' + zus + '</span>' : '') + '</span></div>';
+const dabsOben = (farbe, txt, zus, ohneZiel) => {
+  const inhalt = mark(farbe) + '<span>DABS: ' + txt + (zus ? ' <span class="ai-muted">·' + NB + zus + '</span>' : '') + '</span>';
+  return ohneZiel ? '<div class="ai-st-row">' + inhalt + '</div>' : sprung('ai-ziel-dabs', inhalt);
+};
 const SCHED = 'Erstellt wird es dreimal täglich (07:30, aber frühestens 20 Minuten nach Sonnenaufgang, sowie 11:00 und 14:30).';
 
 test('kein Briefing: Datei fehlt (null) oder leer ({}) – Text mit Zeitplan, Knopf grau ohne Zeit, Meta mit nächstem Briefing', () => {
@@ -168,9 +177,17 @@ test('ok: Headline, Statuskasten (Flugwetter + ED-R 132 A/B), Text, Himmel in ft
   const h = render(OK, NOW_OK);
   has(h, '<div class="ai-headline">' + dot(YELLOW) + '<span>Hochnebel um 3.000 ft MSL, darüber sonnig</span></div>');
   has(h, '<div class="ai-status" style="border-left-color:' + YELLOW + '"><div class="ai-st-row">' + dot(YELLOW) + '<span>Flugwetter: mässig</span></div>' +
-    '<div class="ai-st-row">' + mark(AKTIV) + '<span>ED-R 132 A: aktiv bis 16:00</span></div>' +
-    '<div class="ai-st-row">' + mark(AKTIV) + '<span>ED-R 132 B: aktiv bis 22:30 <span class="ai-muted">·&nbsp;Stand&nbsp;11:01</span></span></div>' +
-    dabsOben(SPAETER, '2 Einträge im Fluggebiet heute gemeldet','Stand Briefing') + '</div>');
+    sprung('ai-ziel-hb', mark(AKTIV) + '<span>ED-R 132 A: aktiv bis 16:00</span>') +
+    sprung('ai-ziel-hb', mark(AKTIV) + '<span>ED-R 132 B: aktiv bis 22:30 <span class="ai-muted">·&nbsp;Stand&nbsp;11:01</span></span>') +
+    dabsOben(SPAETER, '2 Einträge im Fluggebiet heute gemeldet', 'Stand' + NB + 'Briefing') + '</div>');
+  // Sprungziele (Wunsch 08.12. abends): je genau einmal, ED-R 132 A und B zeigen auf den Heuberg, DABS auf das DABS
+  assert.equal(h.split(' id="ai-ziel-hb"').length - 1, 1);
+  assert.equal(h.split(' id="ai-ziel-dabs"').length - 1, 1);
+  assert.equal(h.split('href="#ai-ziel-hb"').length - 1, 2);
+  assert.equal(h.split('href="#ai-ziel-dabs"').length - 1, 1);
+  assert.equal(oben(h).split(PFEIL).length - 1, 3);
+  hasNot(h, 'ai-st-extern');                                // kein Link nach aussen (nur LSZK)
+  assert.ok(h.indexOf('href="#ai-ziel-hb"') < h.indexOf(' id="ai-ziel-hb"') && h.indexOf('href="#ai-ziel-dabs"') < h.indexOf(' id="ai-ziel-dabs"'));
   for (const s of ['#ef4444', '239, 68, 68']) hasNot(oben(h) + luftraum(h), s);   // Lufträume nie rot
   has(h, '<div class="ai-text">Wind (Möhlin) 080°/6 kt, Böen 11 kt; Piste 06: Gegenwind 6 kt, Seitenwind 1 kt von rechts.');
   has(h, '<div class="ai-sec">Himmel</div><dl class="ai-kv"><div><dt>Bedeckung</dt><dd>8/8</dd></div>' +
@@ -182,7 +199,7 @@ test('ok: Headline, Statuskasten (Flugwetter + ED-R 132 A/B), Text, Himmel in ft
     '<div class="ai-row"><b>Südschwarzwald</b> Belchen und Feldberg über der Decke sonnig, Kämme ab 3.300 ft MSL frei.</div>' +
     '<div class="ai-row"><b>Jura und Mittelland</b> Nebelmeer bis 3.000 ft MSL, Passwang und Weissenstein darüber.</div>' +
     '<div class="ai-row"><b>Baar und Alb</b> Klippeneck in Wolken.</div><div class="ai-sec">Luftraum – erste Richtung</div>');
-  has(h, '<div class="ai-sub-head">ED-R 132 Heuberg (A und B) – aktueller Status</div>' + hbKasten('ED-R 132 A', 'aktiv bis 16:00', AKTIV) +
+  has(h, HB_HEAD + hbKasten('ED-R 132 A', 'aktiv bis 16:00', AKTIV) +
     hbKasten('ED-R 132 B', 'aktiv bis 22:30', AKTIV, 'nächste Aktivierung Do 03.12. 06:45–17:15') + '<div class="brf-src">Inoffiziell, Stand 11:01.');
   has(h, '<div class="ai-sub-head">Kurzfristige Flugbeschränkungsgebiete Deutschland (§ 17 LuftVO, gelten für alle Luftfahrzeuge)</div>' +
     '<div class="ai-row"><b>ED-R Messe Freiburg</b> 02.12. 09:00–18:00 · GND bis ≈' + NB + '2.500' + NB + 'ft AGL (762 m AGL)</div>' +
@@ -190,7 +207,7 @@ test('ok: Headline, Statuskasten (Flugwetter + ED-R 132 A/B), Text, Himmel in ft
   // DABS ohne Speicher (Rückfall auf den Auszug des Briefings, seit 08.12.2026): je Treffer ein Kasten, «heute gemeldet» leeres Dreieck, beendet grau
   const kasten = (k, farbe, kopf, zus, text) => '<div class="ai-status ai-hb' + k + '" style="border-left-color:' + rand(farbe) + '"><div class="ai-st-row">' + mark(farbe) +
     '<span>' + kopf + '</span></div><div class="ai-hb-zusatz">' + zus + '</div><div class="ai-hb-zusatz">' + text + '</div></div>';
-  has(h, '<div class="ai-sub-head">DABS Schweiz (Nordschweiz, Jura und Mittelland)</div><div class="ai-row"><b>Gültig für heute, Mi 02.12.</b> · Version 2, herausgegeben 08:45 LT</div>' +
+  has(h, DABS_HEAD + '<div class="ai-row"><b>Gültig für heute, Mi 02.12.</b> · Version 2, herausgegeben 08:45 LT</div>' +
     kasten(' ai-hb-spaeter', SPAETER, 'W3215/26: heute gemeldet', '09:00–19:00 LT · GND bis 7.600' + NB + 'ft MSL',
       'TEMPO R-AREA ERISWIL ESTABLISHED DUE TO HELIKITE WITH GROUND CABLE AND UNMANNED ACFT FLT.') +
     kasten(' ai-hb-spaeter', SPAETER, 'LSR39B · W3224/26: heute gemeldet', '14:00–16:00 LT · 9.000' + NB + 'ft MSL bis FL130', 'R-AREA LSR39B BRISEN ACT.') +
@@ -227,7 +244,7 @@ test('veraltet: nach 6 h Hinweis und grauer Punkt; am nächsten Tag «gestern»,
   const n = render(OK, next);
   assert.ok(n.startsWith('<div class="ai-banner warn">Briefing von gestern 11:00 – '), n.slice(0, 120));
   hasNot(n, 'ED-R 132 A:');                                 // keine Heuberg-Zeilen im Statuskasten
-  has(n, '<div class="ai-sub-head">ED-R 132 Heuberg (A und B) – aktueller Status</div>' + HB_KEIN + '<div class="brf-src">Inoffiziell. Höhen');
+  has(n, HB_HEAD + HB_KEIN + '<div class="brf-src">Inoffiziell. Höhen');
   hasNot(n, 'ai-hb-');                                      // kein farbiger Kasten, keine Zusatzzeile
   has(n, 'Der Auszug ist nicht von heute und wird nicht mehr angezeigt.');
   has(oben(n), dabsOben(GREY, 'kein Auszug von heute') + '</div>');   // DABS-Zeile oben grau, ohne «Stand»
@@ -273,7 +290,7 @@ test('DABS im Rückfall (ohne Speicher): leer (grüne Zeile, Fusszeile ohne Zäh
   has(hw, '<div class="ai-status ai-hb" style="border-left-color:' + GREY + '">');
   has(hw, 'ACFT FLT. · nicht auf der DABS-Karte</div>');
   const bad = withDabs({ ok: false });
-  has(bad, '<div class="ai-sub-head">DABS Schweiz (Nordschweiz, Jura und Mittelland)</div><div class="ai-status ai-hb"><div class="ai-st-row">' + dot(GREY) +
+  has(bad, DABS_HEAD + '<div class="ai-status ai-hb"><div class="ai-st-row">' + dot(GREY) +
     '<span>DABS nicht auswertbar – bitte das Original öffnen.</span></div></div>');
   has(oben(bad), dabsOben(GREY, 'nicht auswertbar – bitte das Original öffnen') + '</div>');
   hasNot(bad, 'Gültig für');
@@ -282,7 +299,8 @@ test('DABS im Rückfall (ohne Speicher): leer (grüne Zeile, Fusszeile ohne Zäh
   delete ohne.dabs;
   const o = render(ohne, NOW_OK);
   hasNot(o, '<span>DABS: ');
-  hasNot(o, '<div class="ai-sub-head">DABS Schweiz');
+  hasNot(o, '>DABS Schweiz (');
+  hasNot(o, 'ai-ziel-dabs');                                 // weder Ziel noch Sprung
 });
 
 test('Heuberg: Hinweis statt Ampel – Dreieck gefüllt (jetzt aktiv), leer (heute noch), grün (klar nicht aktiv), grau (unklar) für A und B – oben und im Luftraum', () => {
@@ -291,9 +309,10 @@ test('Heuberg: Hinweis statt Ampel – Dreieck gefüllt (jetzt aktiv), leer (heu
   const status = (a, b) => {
     const d = Object.assign(clone(OK), { heuberg: { abgerufen_utc: '2026-12-02T10:01:20+00:00', a, b } });
     const h = render(d, NOW_OK), o = oben(h), l = ohneDabs(luftraum(h));
-    const rows = [...o.matchAll(new RegExp('<div class="ai-st-row">' + MARKE + '<span>ED-R 132 (A|B): (.*?)(?: <span class="ai-muted">|<\\/span><\\/div>)', 'g'))]
+    const rows = [...o.matchAll(new RegExp(HB_A + MARKE + '<span>ED-R 132 (A|B): (.*?)(?: <span class="ai-muted">|<span class="ai-st-pfeil" aria-hidden="true">' + NB + '↓<\\/span><\\/span><\\/a>)', 'g'))]
       .map((m) => [m[2], m[3], markeVon(m[1])]);
     assert.ok(!o.includes('ai-hb'), 'oberer Kasten unverändert: ' + o);
+    assert.equal(o.split(HB_A).length - 1, 2, 'A und B springen zum Heuberg');
     const det = [...l.matchAll(new RegExp('<div class="ai-status ai-hb( ai-hb-aktiv| ai-hb-spaeter)?" style="border-left-color:(#[0-9a-f]{6})"><div class="ai-st-row">' + MARKE +
       '<span>ED-R 132 (A|B): (.*?)<\\/span><\\/div>(?:<div class="ai-hb-zusatz">(.*?)<\\/div>)?<\\/div>', 'g'))];
     assert.equal((l.match(/class="ai-status ai-hb/g) || []).length, 2, l);
@@ -333,7 +352,7 @@ test('Heuberg: Hinweis statt Ampel – Dreieck gefüllt (jetzt aktiv), leer (heu
   const d = Object.assign(clone(OK), { heuberg: { abgerufen_utc: '2026-12-02T10:01:20+00:00',
     a: { ok: true, fenster_utc: [['2026-12-02T09:00:00Z', '2026-12-02T15:00:00Z']], rueckfall: true, grund: 'keine Zeile für heute' }, b: bOk } });
   const h = render(d, NOW_OK);
-  has(h, '<span>ED-R 132 A: aktiv bis 16:00</span>');
+  has(oben(h), HB_A + mark(AKTIV) + '<span>ED-R 132 A: aktiv bis 16:00' + PFEIL + '</span></a>');
   has(luftraum(h), hbKasten('ED-R 132 A', 'aktiv bis 16:00', AKTIV, 'ersatzweise aus XContest') + hbKasten('ED-R 132 B', 'aktiv bis 13:00', AKTIV));
   // mit nächster Aktivierung: beide Angaben in einer Zeile, mit « · » getrennt
   d.heuberg.a.fenster_utc.push(['2026-12-03T08:00:00Z', '2026-12-03T10:00:00Z']);
@@ -358,7 +377,7 @@ test('Heuberg im Luftraum (06.12.2026): CSS der Detailkästen in der Seite; kein
     const d = clone(OK);
     if (hb) d.heuberg = hb; else delete d.heuberg;
     const h = render(d, NOW_OK);
-    has(h, '<div class="ai-sub-head">ED-R 132 Heuberg (A und B) – aktueller Status</div>' + HB_KEIN + '<div class="brf-src">Inoffiziell. Höhen');
+    has(h, HB_HEAD + HB_KEIN + '<div class="brf-src">Inoffiziell. Höhen');
     hasNot(h, 'ED-R 132 A:');
     hasNot(h, 'ED-R 132 B:');
     hasNot(ohneDabs(h), 'ai-hb-');
@@ -405,8 +424,10 @@ function badTags(html) {
     const tag = m[1].toLowerCase(), attrs = m[2];
     if (!['div', 'span', 'b', 'br', 'dl', 'dt', 'dd', 'details', 'summary', 'a', 'svg', 'path'].includes(tag) || /\bon\w+\s*=|javascript:/i.test(attrs)) bad.push(m[0]);
     if ((tag === 'svg' || tag === 'path') && m[0] !== '</svg>' && !TRI(true).includes(m[0]) && !TRI(false).includes(m[0])) bad.push(m[0]);   // nur das feste Dreieck
-    if (tag === 'svg' || tag === 'path') continue;
-    for (const a of attrs.matchAll(/\s([a-zA-Z-]+)=/g)) if (!['class', 'style', 'href', 'target', 'rel'].includes(a[1].toLowerCase())) bad.push(m[0]);
+    if (tag === 'svg' || tag === 'path' || m[0] === '<span class="ai-st-pfeil" aria-hidden="true">') continue;   // fester Pfeil
+    for (const a of attrs.matchAll(/\s([a-zA-Z-]+)=/g)) if (!['class', 'style', 'href', 'target', 'rel', 'id'].includes(a[1].toLowerCase())) bad.push(m[0]);
+    for (const a of attrs.matchAll(/\sid="([^"]*)"/g)) if (!['ai-ziel-dabs', 'ai-ziel-hb'].includes(a[1])) bad.push(m[0]);   // ids nur fest
+    for (const a of attrs.matchAll(/\shref="([^"]*)"/g)) if (a[1].startsWith('#') && !['#ai-ziel-dabs', '#ai-ziel-hb'].includes(a[1])) bad.push(m[0]);
   }
   return bad;
 }
@@ -519,6 +540,10 @@ test('Mutationsproben: Maskierung, Regionen-Zuordnung, ft-Anzeige, dipul-Umrechn
       }],
     ['ED-R 132 jetzt aktiv wieder rot', mutated('if (x.lvl === 2 || x.lvl === 1) return AI_HW;', "if (x.lvl === 2) return '#ef4444'; if (x.lvl === 1) return AI_HW;"),
       (code) => { const e = makeEnv(code, NOW_OK); e.set(OK); const h = e.html(); hasNot(oben(h) + luftraum(h), RED); }],
+    ['ED-R 132 ohne Sprung', mutated("var zHb = aiHatZiel(lr, AI_ZIEL.hb) ? '#' + AI_ZIEL.hb : '';", "var zHb = '';"),
+      (code) => { const e = makeEnv(code, NOW_OK); e.set(OK); assert.equal(oben(e.html()).split(HB_A).length - 1, 2); }],
+    ['DABS ohne Sprung', mutated('aiDabsZeileOben(dm, aiHatZiel(lr, AI_ZIEL.dabs))', 'aiDabsZeileOben(dm, false)'),
+      (code) => { const e = makeEnv(code, NOW_OK); e.set(OK); has(oben(e.html()), 'href="#ai-ziel-dabs"'); }],
     ['Abruf ohne Fehlerbehandlung', mutated('        .catch(function () { if (ai.data === undefined) ai.data = null; })   // Aussetzer: letzten Stand behalten\n', ''),
       async (code) => {
         const e = makeEnv(code, NOW_OK, { fetch: () => Promise.reject(new Error('Netz weg')) });
