@@ -1,7 +1,8 @@
-// Paket 2 (08.12.2026), Seite EDTR: Zeitstrahl «Prognose nächste 6 h» unter der Ampel und Verlauf im Wetter-Panel.
-// Einbindung (HTML, Aufrufe), Daten aus dem einen Open-Meteo-Abruf (15 Felder), Start aus dem Speicher, Minutentakt, nur das
-// Band DABS (gleich aiDabsAmpel des KI-Fensters; kein Thermik-Band und kein ED-R-132-Band, obwohl ai_status.json heuberg
-// enthält), Tipp-Verhalten, Fehler im Band oder im Zeitstrahl lassen die Ampel stehen, Verlauf aus der Quelle der Anzeige
+// Paket 2 (08.12.2026), Seite EDTR: Zeitstrahl «Prognose nächste 6 h» und Verlauf, beide im Wetter-Panel.
+// Einbindung (HTML, Aufrufe), Daten aus dem einen Open-Meteo-Abruf (15 Felder), Start aus dem Speicher, Minutentakt, Bänder
+// DABS (gleich aiDabsAmpel des KI-Fensters) und ED-R 132 (seit 08.12.2026 abends wie EDSF: Marke aus aiHeuberg mit dem
+// höheren lvl von A und B, Fenster aus ai_status.json heuberg), kein Thermik-Band (Motorflug), Tipp-Verhalten, Fehler in
+// einem Band oder im Zeitstrahl lassen die Ampel stehen, Verlauf aus der Quelle der Anzeige
 // (Platzstation, im Rückfall Möhlin mit eigenem Titel, bei Basel oder ohne Quelle keine Karte), Notschalter P2.an. Das ganze
 // Hauptskript läuft mit gestelltem DOM, gestellter Uhr, localStorage und Netz (Aufbau wie tests/paket2-seite.test.js der
 // EDSF-Seite und tests/paket1-seite.test.js, Export interner Funktionen über window.__t nur im ausgewerteten Text). Die Daten
@@ -83,7 +84,7 @@ const MAIN_RAW = cut('  (function () {\n    /* ── Dropdown Menü', '\n  // =
 const ENDE = MAIN_RAW.lastIndexOf('  })();');
 const EXPORT = '    window.__t = { renderBriefing: renderBriefing, briefing: function () { return briefing; }, ai: function () { return ai; },' +
   ' wx: function () { return wx; }, loadAi: loadAi, loadWetter: loadWetter, aiDabs: aiDabs, aiDabsAmpel: aiDabsAmpel, aiHwMarke: aiHwMarke,' +
-  ' AI_GREY: AI_GREY, AI_ZIEL: AI_ZIEL };\n';
+  ' aiHeuberg: aiHeuberg, AI_GREY: AI_GREY, AI_ZIEL: AI_ZIEL };\n';
 const MAIN = MAIN_RAW.slice(0, ENDE) + EXPORT + MAIN_RAW.slice(ENDE);
 const ZIEL_TOP = { 'ai-ziel-dabs': 640, 'ai-ziel-hb': 900 };   // Lage der Abschnitte im KI-Fenster (Rumpf oben bei 100)
 
@@ -205,18 +206,30 @@ const lage = (t, now) => { const A = achse(now); return ((t - A.a) / (A.b - A.a)
 const linien = (s) => [...s.el('p2-verlauf').innerHTML.matchAll(/<polyline class="(p2-vl-[wbs])" points="([^"]*)"\/>/g)].map((m) => [m[1], m[2].split(' ').length]);
 const zuletzt = (s) => { const m = /<div class="p2-vl-text">(zuletzt [^<]*)<\/div>/.exec(s.el('p2-verlauf').innerHTML); return m ? m[1] : null; };
 const TITEL_PLATZ = 'Verlauf am Platz – letzte 3 h', TITEL_MOE = 'Verlauf Möhlin (Ersatz) – letzte 3 h';
+// Marken fest erwartet (Markup von aiHwMarke wie im KI-Fenster, wie im Seitentest von EDSF), nicht mit derselben Formel wie
+// der Code gerechnet: gelbes Dreieck gefüllt = jetzt aktiv, leer = heute noch; sonst Punkt grün (klar nicht aktiv) oder grau
+const HW_VOLL = '<svg class="ai-hw" viewBox="0 0 12 11" aria-hidden="true"><path d="M6 1.2 L11 10 H1 Z" fill="#f59e0b" stroke="#f59e0b" ' +
+  'stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const HW_LEER = HW_VOLL.replace('fill="#f59e0b"', 'fill="none"');
+const PUNKT_GRAU = '<span class="brf-dot" style="background:#64748b"></span>', PUNKT_GRUEN = '<span class="brf-dot" style="background:' + GRUEN + '"></span>';
 
 /* ════════ Einbindung ════════ */
-test('Einbindung: #p2-zeit nach Ampel und Rechner (vor dem Wetter-Panel), Karte Verlauf nach METAR direkt vor #om-card, kein Knopf im Kopf', () => {
+test('Einbindung: #p2-zeit nur im Wetter-Panel (Wunsch 08.12.2026), nach der Karte Verlauf (nach METAR), direkt vor #om-card; ' +
+  'Startbildschirm wie vor Paket 2; kein Knopf im Kopf', () => {
   assert.equal(SRC.split('id="p2-zeit"').length - 1, 1);
-  const bar = SRC.indexOf('<div id="briefing-bar"'), perf = SRC.indexOf('<details class="perf-box"'), box = SRC.indexOf('<div id="p2-zeit"');
-  assert.ok(bar > 0 && perf > bar && box > perf && SRC.indexOf('</details>', perf) < box, 'Reihenfolge Ampel, Rechner, Zeitstrahl');
-  assert.ok(SRC.includes('  </details>\n\n  <!-- Paket 2: Zeitstrahl «Prognose nächste 6 h» (Open-Meteo, Tagesgrenzen, DABS); Antippen klappt auf, ' +
-    'das DABS-Band\n       springt zu den Einzelheiten im KI-Fenster. Gezeichnet von p2Zeigen (aus renderBriefing). -->\n' +
-    '  <div id="p2-zeit" style="display:none;"></div>\n\n  <div class="wx-panel" id="wx-panel">'));
+  const perf = SRC.indexOf('<details class="perf-box"'), wxp = SRC.indexOf('<div class="wx-panel" id="wx-panel">');
+  const box = SRC.indexOf('<div id="p2-zeit"'), vlk = SRC.indexOf('<div class="wx-card" id="p2-verlauf-card"'), om = SRC.indexOf('<div class="wx-card" id="om-card"');
+  assert.ok(perf > 0 && wxp > perf && vlk > wxp && box > vlk && om > box, 'Reihenfolge Rechner, Wetter-Panel, Verlauf, Zeitstrahl, Trend');
+  assert.ok(SRC.includes('  </details>\n\n  <div class="wx-panel" id="wx-panel">'), 'zwischen Rechner und Wetter-Panel nichts mehr');
   assert.ok(SRC.includes('    <div class="wx-card" id="p2-verlauf-card" style="display:none;">\n' +
     '      <div class="wx-card-title" id="p2-verlauf-titel">Verlauf am Platz – letzte 3 h</div>\n      <div id="p2-verlauf"></div>\n' +
-    '    </div>\n\n    <div class="wx-card" id="om-card" style="display:none;">'));
+    '    </div>\n\n    <!-- Paket 2: Zeitstrahl «Prognose nächste 6 h» (Open-Meteo, Tagesgrenzen, DABS, ED-R 132), nur hier im Wetter-Panel\n' +
+    '         (Wunsch 08.12.2026); Antippen klappt auf, ein Band springt zu den Einzelheiten im KI-Fenster.\n' +
+    '         Gezeichnet von p2Zeigen (aus renderBriefing). -->\n' +
+    '    <div id="p2-zeit" style="display:none;"></div>\n\n    <div class="wx-card" id="om-card" style="display:none;">'));
+  let tiefe = 0;                           // #p2-zeit liegt im Element #wx-panel (gleiche Tiefe wie die Karten)
+  for (const m of SRC.slice(wxp, box).matchAll(/<(\/?)div\b/g)) tiefe += m[1] ? -1 : 1;
+  assert.equal(tiefe, 1, '#p2-zeit direkt im Wetter-Panel');
   const panel = SRC.indexOf('id="wx-panel"'), metar = SRC.indexOf('id="metar-card"'), vl = SRC.indexOf('id="p2-verlauf-card"');
   assert.ok(panel > 0 && metar > panel && vl > metar, 'Verlauf im Wetter-Panel nach METAR/TAF (und direkt vor der Trendkarte, siehe oben)');
   const kopf = SRC.slice(SRC.indexOf('<header'), SRC.indexOf('</header>'));
@@ -224,9 +237,10 @@ test('Einbindung: #p2-zeit nach Ampel und Rechner (vor dem Wetter-Panel), Karte 
 });
 
 test('Einbindung im Skript: p2Zeigen nach if (!bar) return; in renderBriefing, p2Fc in omZeigen, Haken in loadAi, Verlauf in wxZeigen; ' +
-  'P2 in ft; kein eigener Abruf, Speicher oder Gruppe für den Verlauf; Feldliste; Kommentar der Platzstation gleich dem Job', () => {
+  'P2 in ft; kein eigener Abruf, Speicher oder Gruppe für den Verlauf; Feldliste; Bänder DABS und ED-R 132 je mit eigenem try/catch, ' +
+  'kein Thermik-Band, Tipp-Ziele dabs und hb; Kommentar der Platzstation gleich dem Job', () => {
   assert.ok(SRC.includes("      var bar = document.getElementById('briefing-bar');\n      if (!bar) return;\n" +
-    '      try { p2Zeigen(Date.now()); } catch (e) {}   // Paket 2: Zeitstrahl unter der Ampel; ein Fehler dort lässt die Ampel stehen\n'));
+    '      try { p2Zeigen(Date.now()); } catch (e) {}   // Paket 2: Zeitstrahl im Wetter-Panel; ein Fehler dort lässt die Ampel stehen\n'));
   assert.ok(SRC.includes('    function omZeigen(r, now) {\n      p2Fc = r;'));
   assert.ok(SRC.includes('          if (aiModalOpen()) renderAiModal();\n          try { p2Zeigen(Date.now()); } catch (e) {}'));
   assert.ok(SRC.includes("      wxApply(document.getElementById('wx-content'), r.moe.d || '', r.smn.d || '', now, r.station.d || '');\n" +
@@ -243,9 +257,15 @@ test('Einbindung im Skript: p2Zeigen nach if (!bar) return; in renderBriefing, p
   assert.ok(SRC.includes("      '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,cloud_cover,cape,weather_code' +\n" +
     "      ',visibility,cloud_cover_low,freezing_level_height,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa' +\n" +
     "      '&forecast_days=2&wind_speed_unit=kn&timezone=Europe%2FBerlin';"));
-  // Bänder der Seite: nur DABS (kein Thermik-, kein ED-R-132-Band), Tagesende wie renderSun
+  // Bänder der Seite: DABS, dann ED-R 132 (seit 08.12.2026 abends wie EDSF), jedes in einem eigenen try/catch; kein
+  // Thermik-Band (Motorflug); Tipp-Ziele nur dabs und hb (KI-Fenster); Tagesende wie renderSun
+  const p2b = cut('    function p2Baender(now) {', '\n    function p2Zeigen(now) {');
   assert.equal(SRC.split("titel: 'DABS'").length - 1, 1);
-  assert.ok(!/titel: '(Thermik|ED-R 132)'/.test(SRC));
+  assert.equal(SRC.split("titel: 'ED-R 132'").length - 1, 2, 'ED-R 132 ohne und mit Auszug von heute');
+  assert.ok(p2b.indexOf("titel: 'DABS'") > 0 && p2b.indexOf("titel: 'DABS'") < p2b.indexOf("titel: 'ED-R 132'"), 'Reihenfolge DABS, ED-R 132');
+  assert.deepEqual([p2b.split('\n      try {').length - 1, p2b.split('\n      } catch (e) {}\n').length - 1], [2, 2], 'je Band ein try/catch');
+  assert.ok(!/titel: 'Thermik'|art: 'th'|briefing\.thermik|ziel: 'wx'|ziel === 'wx'/.test(SRC), 'kein Thermik-Band und kein Ziel «wx»');
+  assert.ok(SRC.includes("      if (ziel === 'dabs' || ziel === 'hb') { p2Sprung(AI_ZIEL[ziel]); return; }"), 'Tipp: DABS und ED-R 132 ins KI-Fenster');
   assert.ok(SRC.includes("      return { sun: s, ende: unter === null ? null : { wort: 'Flugtag bis', min: unter + 30 } };"));
   // Kommentar zur Platzstation wie der Job seit Paket 2 (scripts/fetch_station.py, Etappe E3)
   assert.ok(SRC.includes('höchstens 40 in 185 min (seit\n       Paket 2; vorher 6 in 35 min)') && !SRC.includes('höchstens 6 in 35 min;'));
@@ -254,8 +274,8 @@ test('Einbindung im Skript: p2Zeigen nach if (!bar) return; in renderBriefing, p
 });
 
 /* ════════ Rauchtest ════════ */
-test('Rauchtest: ein Open-Meteo-Abruf mit 15 Feldern; Zeitstrahl mit den Werten der Antwort, Tag nach der Sonnenzeile, nur das Band DABS; ' +
-  'Verlauf aus der Platzstation', async () => {
+test('Rauchtest: ein Open-Meteo-Abruf mit 15 Feldern; Zeitstrahl mit den Werten der Antwort, Tag nach der Sonnenzeile, Bänder DABS und ' +
+  'ED-R 132 (kein Thermik-Band); Verlauf aus der Platzstation', async () => {
   const rej = [], onRej = (e) => rej.push(e);
   process.on('unhandledRejection', onRej);
   try {
@@ -285,13 +305,15 @@ test('Rauchtest: ein Open-Meteo-Abruf mit 15 Feldern; Zeitstrahl mit den Werten 
     assert.ok(z.tag.includes('<div class="p2-strich" style="left:' + lage(lt(sonne[1], sonne[2]), NOW) + '%"></div>'), z.tag);
     assert.ok(z.tag.includes('<div class="p2-strich p2-ende" style="left:' + lage(lt(sonne[3], sonne[4]), NOW) + '%"></div>'), z.tag);
     assert.ok(z.tag.includes('<div class="p2-strich p2-now" style="left:2.8%"></div>'));
-    // Bänder: nur DABS, obwohl das Briefing heuberg enthält; keine Thermik gerechnet; nie Rot
+    // Bänder: DABS und ED-R 132 in dieser Reihenfolge (wie EDSF, ohne Thermik); keine Thermik gerechnet; nie Rot
     assert.ok(s.t.ai().data.heuberg, 'Briefing mit heuberg');
     assert.equal(s.t.briefing().thermik, undefined, 'EDTR rechnet keine Thermik');
-    assert.deepEqual(z.baender.map((b) => [b.titel, b.ziel]), [['DABS', 'dabs']]);
-    const dabs = z.baender[0];
+    assert.deepEqual(z.baender.map((b) => [b.titel, b.ziel, b.spurZiel]), [['DABS', 'dabs', 'dabs'], ['ED-R 132', 'hb', 'hb']]);
+    const dabs = z.baender[0], hb = z.baender[1];
     assert.deepEqual([dabs.balken, dabs.hin], [[], 'in den nächsten 6 h nichts aktiv'], 'DABS des Tages: alles ausserhalb oder ohne Kartengebiet');
     assert.ok(dabs.label.startsWith('<span class="brf-dot" style="background:' + s.t.AI_GREY + '"></span>'));
+    assert.deepEqual([hb.balken, hb.hin, hb.label], [[{ th: false, l: '0.0', w: '100.0' }], null, HW_VOLL + 'ED-R 132'],
+      'ED-R 132: A (XContest) bis 11.12., B bis 16:15 Ortszeit, jetzt aktiv: gefülltes gelbes Dreieck');
     const ohneRot = s.zeit().innerHTML.replace(/<div class="p2-l">(Böen kt|Seitenw\.)<\/div>(?:<div class="p2-z[^"]*"(?: style="color:#[0-9a-f]{6}")?>[^<]*<\/div>){6}/g, '');
     assert.ok(!ohneRot.includes(ROT), 'Rot nur in Zellen von Böen und Seitenwind');
     // Verlauf: 37 Meldungen der Platzstation (eine ohne Böe, eine ohne Temperatur), Skala aus den Werten
@@ -369,7 +391,7 @@ test('Minutentakt: Spalten rücken weiter, ab 60 min grau («veraltet»), nach 1
   s.takt();
   z = strahl(s);
   assert.deepEqual([z.kopf, z.labels], ['<b>Prognose: keine aktuellen Daten</b>', ['Zeit']]);
-  assert.deepEqual(z.baender.map((b) => b.titel), ['DABS'], 'das Band bleibt');
+  assert.deepEqual(z.baender.map((b) => b.titel), ['DABS', 'ED-R 132'], 'die Bänder bleiben');
   assert.equal(s.fetched.filter((u) => u.startsWith('https://api.open-meteo.com/')).length, 1);
 });
 
@@ -424,7 +446,7 @@ test('DABS-Band gleich aiDabsAmpel: Marke wie im KI-Fenster, Balken über «jetz
       const ueber = b.balken.some((x) => +x.l - 0.05 <= pos && pos < +x.l + +x.w);
       assert.equal(ueber, amp.lvl === 2, wo + ': Balken über jetzt');
       assert.ok(!b.label.includes(ROT), wo + ': nie Rot');
-      assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS'], wo + ': einziges Band');
+      assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS', 'ED-R 132'], wo + ': Reihenfolge DABS, ED-R 132');
       gesehen[name + amp.lvl] = true;
     }
   }
@@ -471,27 +493,153 @@ test('DABS-Hinweise: Speicher leer, nur Briefing, Auszug von gestern, unlesbar; 
   assert.deepEqual(strahl(l).baender, []);
 });
 
-test('Kein Thermik- und kein ED-R-132-Band: auch mit gesetztem briefing.thermik und mit ED-R 132 jetzt aktiv nur DABS; Legende ohne blauen Balken', async () => {
-  const s = seite({ store: mkStore({ 'edtr-p2-offen': '1' }) });
+/* ════════ Band ED-R 132 (seit 08.12.2026 abends, wie EDSF) ════════ */
+// Heuberg-Teile im Format des Jobs (scripts/ai_briefing.py, heuberg_block): A aus der Tabelle der Gemeinde (heute mit von/bis
+// oder kein_schiessen), ersatzweise wie B aus XContest (fenster_utc, so in der Fixture); B aus XContest mit fenster_utc oder im
+// Altformat ohne fenster_utc (Record vom 16.11.: nur die Texte in heute). Fixture: A bis 11.12., B 06:45–16:15 Ortszeit.
+const hbMit = (a, b, abg) => {
+  const d = clone(AI);
+  if (a !== undefined) d.heuberg.a = a;
+  if (b !== undefined) d.heuberg.b = b;
+  if (abg) d.heuberg.abgerufen_utc = abg;
+  return d;
+};
+const HB_A_URL = 'https://www.stetten-akm.de/gemeinde/stetten-und-bundeswehr/aktuelle-schiesswarnungen';
+const A_HEUTE = (x) => ({ ok: true, quelle: HB_A_URL, heute: Object.assign({ datum: '2026-12-08', unsicher: false }, x), folgetage: [] });
+const A_OHNE = { ok: true, quelle: HB_A_URL, heute: null, folgetage: [] };                       // für heute keine Meldung
+const B_NICHTS = { ok: true, quelle: 'https://airspace.xcontest.org/', heute: [], naechstes: null, fenster_utc: [] };
+const B_JETZT = Object.assign({}, B_NICHTS, { fenster_utc: [['2026-12-08T13:00:00+00:00', '2026-12-08T15:00:00+00:00']] });   // 14–16 Uhr
+const B_ALT = (heute) => ({ ok: true, quelle: 'https://airspace.xcontest.org/', heute, naechstes: '' });      // Altformat
+test('ED-R-132-Band wie in EDSF: Fixture, A ohne fenster_utc (von–bis, bis 24:00, nicht aktiv, unsicher, von gestern, vorbei), ' +
+  'B jetzt und später, B im Altformat, Auszug von gestern, unlesbar; Marke fest erwartet; Start aus dem Speicher', async () => {
+  const s = seite();
   await tick();
-  const nurDabs = (wo) => {
-    const z = strahl(s);
-    assert.deepEqual(z.baender.map((b) => [b.titel, b.ziel, b.spurZiel]), [['DABS', 'dabs', 'dabs']], wo);
-    assert.deepEqual([...s.zeit().innerHTML.matchAll(/data-p2-ziel="([a-z]+)"/g)].map((m) => m[1]), ['dabs', 'dabs'], wo + ': nur das DABS-Band als Ziel');
-    assert.ok(!s.zeit().innerHTML.includes('p2-th') && !z.leg[1].includes('Blauer Balken') && z.leg[1].includes('; blauer Strich: jetzt. '), wo + ': ' + z.leg[1]);
+  const mit = (data) => { s.t.ai().data = data; s.t.renderBriefing(); return band(s, 'ED-R 132'); };
+  const so = (b, balken, hin, marke, wo) => {
+    assert.ok(b, wo + ': Band fehlt');
+    assert.deepEqual([b.balken, b.hin, b.label, b.ziel, b.spurZiel], [balken, hin, marke + 'ED-R 132', 'hb', 'hb'], wo);
+    assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS', 'ED-R 132'], wo + ': Reihenfolge');
   };
-  nurDabs('Fixture');
-  s.t.briefing().thermik = { von: '15:00', bis: '17:00', dauer: 3 };
-  s.t.renderBriefing();
-  nurDabs('mit briefing.thermik');
-  const hb = clone(AI);                                            // ED-R 132 B jetzt aktiv (14–16 Uhr), A laut Fixture bis 11.12.
-  hb.heuberg.b = Object.assign({}, hb.heuberg.b, { fenster_utc: [['2026-12-08T13:00:00+00:00', '2026-12-08T15:00:00+00:00']] });
-  s.t.ai().data = hb;
-  s.t.renderBriefing();
-  nurDabs('mit ED-R 132 aktiv');
+  const B = (l, w) => [{ th: false, l, w }];
+  so(mit(clone(AI)), B('0.0', '100.0'), null, HW_VOLL, 'Fixture: A (XContest) und B jetzt aktiv');
+  // A aus der Gemeinde ohne fenster_utc: heute 15:00–16:00 Ortszeit; B ohne Fenster: leeres Dreieck (heute noch)
+  so(mit(hbMit(A_HEUTE({ von: '15:00', bis: '16:00' }), B_NICHTS)), B('8.3', '16.7'), null, HW_LEER, 'A 15:00–16:00');
+  // bis 24:00: Balken bis Mitternacht (in der Achse bis 20:30)
+  so(mit(hbMit(A_HEUTE({ von: '20:00', bis: '24:00' }), B_NICHTS)), B('91.7', '8.3'), null, HW_LEER, 'A 20:00–24:00');
+  // beide klar nicht aktiv: grüner Punkt mit Hinweis (auch «seit 10:00 nicht mehr aktiv»); A unsicher: grau
+  so(mit(hbMit(A_HEUTE({ kein_schiessen: true }), B_NICHTS)), [], 'nicht aktiv gemeldet', PUNKT_GRUEN, 'A kein Schiessen');
+  so(mit(hbMit(A_HEUTE({ von: '09:00', bis: '10:00' }), B_NICHTS)), [], 'nicht aktiv gemeldet', PUNKT_GRUEN, 'A vorbei');
+  so(mit(hbMit(A_HEUTE({ kein_schiessen: true, unsicher: true }), B_NICHTS)), [], 'in den nächsten 6 h nichts gemeldet', PUNKT_GRAU,
+    'A kein Schiessen, Angabe unsicher');
+  // A mit Meldung von gestern (für heute keine Meldung), B ohne Fenster: grauer Punkt
+  so(mit(hbMit(A_HEUTE({ datum: '2026-12-07', von: '15:00', bis: '16:00' }), B_NICHTS)), [], 'in den nächsten 6 h nichts gemeldet', PUNKT_GRAU,
+    'A von gestern');
+  // B jetzt aktiv (14–16 Uhr): gefülltes Dreieck, auch wenn A nichts, erst später oder «nicht aktiv» meldet; B später: leer
+  so(mit(hbMit(A_OHNE, B_JETZT)), B('0.0', '25.0'), null, HW_VOLL, 'B jetzt');
+  so(mit(hbMit(A_HEUTE({ von: '16:00', bis: '18:00' }), B_JETZT)), B('0.0', '58.3'), null, HW_VOLL, 'B bis 16, A ab 16: ein Balken');
+  so(mit(hbMit(A_HEUTE({ kein_schiessen: true }), B_JETZT)), B('0.0', '25.0'), null, HW_VOLL, 'A nicht aktiv, B jetzt');
+  so(mit(hbMit(A_OHNE, Object.assign({}, B_NICHTS, { fenster_utc: [['2026-12-08T16:00:00+00:00', '2026-12-08T17:00:00+00:00']] }))),
+    B('41.7', '16.7'), null, HW_LEER, 'B 17–18 Uhr');
+  // B im Altformat: «von–bis» von heute (auch bis 24:00); vorbei grau (Altformat ohne «klar nicht aktiv»); ein mehrtägiger Text:
+  // Marke aus aiHbB («aktiv gemeldet: …», gefüllt), aber kein Balken und «nicht auswertbar»
+  so(mit(hbMit(A_OHNE, B_ALT(['15:00–16:00']))), B('8.3', '16.7'), null, HW_LEER, 'B alt 15–16');
+  so(mit(hbMit(A_OHNE, B_ALT(['13:00–15:00']))), B('0.0', '8.3'), null, HW_VOLL, 'B alt 13–15 (jetzt)');
+  so(mit(hbMit(A_OHNE, B_ALT(['20:00–24:00']))), B('91.7', '8.3'), null, HW_LEER, 'B alt bis 24:00');
+  so(mit(hbMit(A_OHNE, B_ALT(['06:45–09:00']))), [], 'in den nächsten 6 h nichts gemeldet', PUNKT_GRAU, 'B alt vorbei');
+  so(mit(hbMit(A_OHNE, B_ALT(['08.12. 01:00 bis 11.12. 01:00']))), [], 'nicht auswertbar', HW_VOLL, 'B alt mehrtägig');
+  // Auszug von gestern, ohne heuberg oder Zeit des Abrufs unlesbar: grauer Punkt, «kein Auszug von heute» (wie im KI-Fenster)
+  so(mit(hbMit(undefined, undefined, '2026-12-07T13:30:23+00:00')), [], 'kein Auszug von heute', PUNKT_GRAU, 'Auszug von gestern');
+  so(mit(hbMit(undefined, undefined, 'heute')), [], 'kein Auszug von heute', PUNKT_GRAU, 'abgerufen_utc unlesbar');
+  const ohneHb = clone(AI);
+  delete ohneHb.heuberg;
+  so(mit(ohneHb), [], 'kein Auszug von heute', PUNKT_GRAU, 'ohne heuberg');
+  // B unlesbar: Hinweis «nicht auswertbar» auch neben dem Balken von A (A jetzt aktiv: gefülltes Dreieck)
+  so(mit(hbMit(undefined, { ok: true, heute: [], fenster_utc: [['x', 'y']] })), B('0.0', '100.0'), 'nicht auswertbar', HW_VOLL, 'B unlesbar');
+  // B mit einem Fenster der Länge 0: ebenfalls nicht auswertbar
+  so(mit(hbMit(undefined, Object.assign({}, B_NICHTS, { fenster_utc: [['2026-12-08T15:00:00+00:00', '2026-12-08T15:00:00+00:00']] }))),
+    B('0.0', '100.0'), 'nicht auswertbar', HW_VOLL, 'B Fenster der Länge 0');
+  // A nicht auswertbar (ok false oder Zeit unlesbar): B bleibt (bis 16:15 Ortszeit, jetzt aktiv), Marke aus B
+  so(mit(hbMit({ ok: false, fehler: 'x' })), B('0.0', '29.2'), 'nicht auswertbar', HW_VOLL, 'A ok false');
+  so(mit(hbMit({ ok: false, fehler: 'x' }, B_NICHTS)), [], 'nicht auswertbar', PUNKT_GRAU, 'A ok false, B ohne Fenster');
+  so(mit(hbMit(A_HEUTE({ von: '15', bis: '16:00' }), B_NICHTS)), [], 'nicht auswertbar', PUNKT_GRAU, 'A Zeit unlesbar');
+  // ohne Briefing kein Band (das DABS-Band aus dem Speicher bleibt)
+  assert.equal(mit(null), undefined);
+  assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS']);
+  // Start aus dem Speicher (Briefing von vor 20 min, Netz hängt): das Band steht sofort da
+  const sp = seite({ store: mkStore({ 'edtr-p1-ai': eintrag(NOW - 20 * MIN, AI) }), netz: () => 'haengt' });
+  assert.deepEqual(strahl(sp).baender.map((x) => [x.titel, x.label]), [['DABS', PUNKT_GRAU + 'DABS'], ['ED-R 132', HW_VOLL + 'ED-R 132']]);
 });
 
-test('Tipp: Kopf und Zeile «Tag» klappen auf und zu (gemerkt in edtr-p2-offen), das DABS-Band öffnet das KI-Fenster beim Abschnitt', async () => {
+const V_HB = {
+  wieGeholt: AI,                                                         // A (XContest) den ganzen Tag, B 06:45–16:15
+  bWieGeholt: hbMit(A_OHNE),                                             // nur B der Fixture (bis 15:15 UTC)
+  aGemeinde: hbMit(A_HEUTE({ von: '15:00', bis: '16:00' }), B_NICHTS),
+  aBis24: hbMit(A_HEUTE({ von: '20:00', bis: '24:00' }), B_NICHTS),
+  bXcontest: hbMit(A_OHNE, B_JETZT),
+  bAlt: hbMit(A_OHNE, B_ALT(['15:00–16:00'])),
+  aNichtBJetzt: hbMit(A_HEUTE({ kein_schiessen: true }), B_JETZT)
+};
+test('ED-R-132-Band gleich aiHeuberg: Marke mit dem höheren lvl von A und B, grün nur wenn beide klar nicht aktiv, nie Rot; Balken über ' +
+  '«jetzt» genau bei lvl 2 (alle 10 min von 05:00 bis 23:50 Ortszeit, sieben Fassungen); nach Mitternacht «kein Auszug von heute»', async () => {
+  const s = seite();
+  await tick();
+  const zeiten = [];
+  for (let t = Date.parse('2026-12-08T04:00:00Z'); t <= Date.parse('2026-12-08T22:50:00Z'); t += 10 * MIN) zeiten.push(t);
+  for (const hm of ['12:59', '13:59', '14:59', '15:14', '15:15', '18:59']) zeiten.push(Date.parse('2026-12-08T' + hm + ':00Z'));
+  const gesehen = {};
+  for (const [name, d] of Object.entries(V_HB)) {
+    s.t.ai().data = clone(d);
+    for (const now of zeiten) {
+      s.clock.now = now;
+      s.t.renderBriefing();
+      const hb = s.t.aiHeuberg(s.t.ai().data, new Date(now)), b = band(s, 'ED-R 132'), pos = +lage(now, now);
+      const lvl = Math.max(hb.a.lvl, hb.b.lvl), gruen = hb.a.nichtAktiv === true && hb.b.nichtAktiv === true;
+      const wo = name + ' ' + new Date(now).toISOString().slice(11, 16) + ' UTC (A: ' + hb.a.txt + '; B: ' + hb.b.txt + ')';
+      assert.ok(b, wo + ': Band fehlt');
+      assert.equal(b.label, (lvl === 2 ? HW_VOLL : (lvl === 1 ? HW_LEER : (gruen ? PUNKT_GRUEN : PUNKT_GRAU))) + 'ED-R 132', wo + ': Marke');
+      const ueber = b.balken.some((x) => +x.l - 0.05 <= pos && pos < +x.l + +x.w);
+      assert.equal(ueber, lvl === 2, wo + ': Balken über jetzt');
+      assert.ok(!b.label.includes(ROT), wo + ': nie Rot');
+      gesehen[name + lvl + (lvl === 0 ? (gruen ? 'grün' : 'grau') : '')] = true;
+    }
+  }
+  assert.deepEqual(Object.keys(gesehen).sort(), ['aBis241', 'aBis242', 'aGemeinde0grün', 'aGemeinde1', 'aGemeinde2', 'aNichtBJetzt0grün',
+    'aNichtBJetzt1', 'aNichtBJetzt2', 'bAlt0grau', 'bAlt1', 'bAlt2', 'bWieGeholt0grau', 'bWieGeholt1', 'bWieGeholt2', 'bXcontest0grau',
+    'bXcontest1', 'bXcontest2', 'wieGeholt2'],
+  'jede Fassung mit den erwarteten Stufen');
+  // 00:00 Ortszeit: der Auszug (abgerufen 08.12.) ist von gestern
+  s.t.ai().data = clone(AI);
+  s.clock.now = Date.parse('2026-12-08T23:00:00Z');
+  s.t.renderBriefing();
+  const b = band(s, 'ED-R 132');
+  assert.deepEqual([b.balken, b.hin, b.label], [[], 'kein Auszug von heute', PUNKT_GRAU + 'ED-R 132']);
+});
+
+test('Kein Thermik-Band (Motorflug): auch mit gesetztem briefing.thermik (Fenster oder null) nur DABS und ED-R 132 mit ihren Zielen; ' +
+  'Legende ohne blauen Balken', async () => {
+  const s = seite({ store: mkStore({ 'edtr-p2-offen': '1' }) });
+  await tick();
+  const ohneThermik = (wo) => {
+    const z = strahl(s);
+    assert.deepEqual(z.baender.map((b) => [b.titel, b.ziel, b.spurZiel]), [['DABS', 'dabs', 'dabs'], ['ED-R 132', 'hb', 'hb']], wo);
+    assert.deepEqual([...s.zeit().innerHTML.matchAll(/data-p2-ziel="([a-z]+)"/g)].map((m) => m[1]), ['dabs', 'dabs', 'hb', 'hb'],
+      wo + ': Ziele nur DABS und ED-R 132');
+    assert.ok(!s.zeit().innerHTML.includes('p2-th') && !z.leg[1].includes('Blauer Balken') && z.leg[1].includes('; blauer Strich: jetzt. '), wo + ': ' + z.leg[1]);
+  };
+  ohneThermik('Fixture');
+  s.t.briefing().thermik = { von: '15:00', bis: '17:00', dauer: 3 };
+  s.t.renderBriefing();
+  ohneThermik('mit briefing.thermik');
+  s.t.briefing().thermik = null;                                    // in EDSF: Band «heute keine erwartet»
+  s.t.renderBriefing();
+  ohneThermik('mit briefing.thermik null');
+  s.t.ai().data = hbMit(A_OHNE, B_JETZT);                           // ED-R 132 B jetzt aktiv
+  s.t.renderBriefing();
+  ohneThermik('mit ED-R 132 B jetzt aktiv');
+});
+
+test('Tipp: Kopf und Zeile «Tag» klappen auf und zu (gemerkt in edtr-p2-offen), DABS und ED-R 132 öffnen das KI-Fenster beim Abschnitt; ' +
+  'das Ziel «wx» (Thermik in EDSF) wirkt wie ein Tipp ohne Ziel', async () => {
   const s = seite();
   await tick();
   const box = s.zeit();
@@ -512,11 +660,18 @@ test('Tipp: Kopf und Zeile «Tag» klappen auf und zu (gemerkt in edtr-p2-offen)
   assert.ok(s.el('ai-modal-content').innerHTML.includes(' id="ai-ziel-dabs"'));
   assert.equal(s.rumpf.scrollTop, 540);
   assert.equal(strahl(s).offen, false, 'das Band klappt nicht auf');
-  // Ziele der anderen Plätze (ED-R 132, Thermik) gibt es hier nicht: ein solches Ziel wirkt wie ein Tipp ohne Ziel
-  klick(kind('hb'));
-  assert.deepEqual([strahl(s).offen, s.rumpf.scrollTop, s.log], [true, 540, []]);
+  // ED-R 132 (seit 08.12.2026 abends wie EDSF): Abschnitt AI_ZIEL.hb im KI-Fenster (bei 900), Text im Knopf der Beschriftung
+  klick({ nodeType: 3, parentNode: kind('hb') });
+  assert.equal(s.t.AI_ZIEL.hb, 'ai-ziel-hb');
+  assert.ok(s.el('ai-modal-content').innerHTML.includes(' id="ai-ziel-hb"'));
+  assert.equal(s.rumpf.scrollTop, 800, 'ED-R 132 (Abschnitt bei 900)');
+  klick(kind('hb'));                                              // Spur des Bands
+  assert.deepEqual([s.rumpf.scrollTop, strahl(s).offen], [800, false], 'Bänder klappen nicht auf');
+  // Thermik gibt es hier nicht: das Ziel «wx» wirkt wie ein Tipp ohne Ziel (klappt auf, kein Wetter-Panel, kein Rollen)
   klick(kind('wx'));
-  assert.deepEqual([strahl(s).offen, s.el('wx-panel').classList.contains('open'), s.log], [false, false, []]);
+  assert.deepEqual([strahl(s).offen, s.el('wx-panel').classList.contains('open'), s.rumpf.scrollTop, s.log], [true, false, 800, []]);
+  klick(kind('wx'));
+  assert.equal(strahl(s).offen, false);
   // fehlt der Abschnitt im KI-Fenster, bleibt es oben
   s.el('ai-modal-content').innerHTML = '';
   const ohne = s.t.ai().data;
@@ -524,21 +679,47 @@ test('Tipp: Kopf und Zeile «Tag» klappen auf und zu (gemerkt in edtr-p2-offen)
   s.t.ai().dabs = null;
   klick(kind('dabs'));
   assert.equal(s.rumpf.scrollTop, 0);
+  s.rumpf.scrollTop = 300;
+  klick(kind('hb'));
+  assert.deepEqual([s.rumpf.scrollTop, s.el('ai-modal').classList.contains('open'), strahl(s).offen], [0, true, false], 'ED-R 132 ohne Abschnitt');
   s.t.ai().data = ohne;
 });
 
-test('Robust: kaputtes ai.dabs lässt nur das DABS-Band weg; ein Fehler beim Schreiben des Zeitstrahls lässt die Ampel stehen', async () => {
+test('Robust: ein kaputter Heuberg-Teil in ai.data lässt nur das ED-R-132-Band weg, kaputtes ai.dabs nur das DABS-Band; ein Fehler beim ' +
+  'Schreiben des Zeitstrahls lässt die Ampel stehen', async () => {
+  // Heuberg-Teil wirft beim Lesen (ganzer Teil, B, fenster_utc von A): DABS-Band und Ampel bleiben unverändert
+  const wirft = (o, k) => Object.defineProperty(o, k, { get() { throw new Error('kaputt'); }, configurable: true });
+  for (const [wo, brich] of [['heuberg', (d) => wirft(d, 'heuberg')], ['heuberg.b', (d) => wirft(d.heuberg, 'b')],
+    ['heuberg.a.fenster_utc', (d) => wirft(d.heuberg.a, 'fenster_utc')]]) {
+    const h = seite();
+    await tick();
+    const bar = h.bar(), dabs = band(h, 'DABS');
+    assert.deepEqual(strahl(h).baender.map((b) => b.titel), ['DABS', 'ED-R 132'], wo + ': vorher beide Bänder');
+    brich(h.t.ai().data);
+    h.zeit().innerHTML = '';
+    h.els['briefing-bar'].innerHTML = '';
+    h.t.renderBriefing();
+    assert.equal(h.bar(), bar, wo + ': Ampel unverändert gezeichnet');
+    const z = strahl(h);
+    assert.deepEqual([z.baender.map((b) => b.titel), z.kopf], [['DABS'], '<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40'],
+      wo + ': nur das ED-R-132-Band fehlt');
+    assert.deepEqual(band(h, 'DABS'), dabs, wo + ': DABS-Band unverändert');
+    assert.deepEqual(h.errors, [], wo);
+  }
   const s = seite();
   await tick();
   const vorher = s.bar();
   assert.ok(vorher.length > 0);
+  const hbVorher = band(s, 'ED-R 132');
   Object.defineProperty(s.t.ai(), 'dabs', { get() { throw new Error('kaputt'); }, configurable: true });
   s.zeit().innerHTML = '';
   s.els['briefing-bar'].innerHTML = '';
   s.t.renderBriefing();
   assert.equal(s.bar(), vorher, 'Ampel unverändert gezeichnet');
   const z = strahl(s);
-  assert.deepEqual([z.baender, z.kopf], [[], '<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40'], 'Zeitstrahl ohne das (einzige) Band');
+  assert.deepEqual([z.baender.map((b) => b.titel), z.kopf], [['ED-R 132'], '<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40'],
+    'Zeitstrahl ohne das DABS-Band');
+  assert.deepEqual(band(s, 'ED-R 132'), hbVorher, 'ED-R-132-Band unverändert');
   // Zeitstrahl wirft beim Schreiben: Ampel trotzdem
   Object.defineProperty(s.zeit(), 'innerHTML', { get() { return ''; }, set() { throw new Error('DOM'); }, configurable: true });
   s.els['briefing-bar'].innerHTML = '';
@@ -548,17 +729,19 @@ test('Robust: kaputtes ai.dabs lässt nur das DABS-Band weg; ein Fehler beim Sch
   assert.deepEqual(s.errors, []);
 });
 
-test('loadAi zeichnet das Band mit den neuen Daten (DABS aus dem Speicher, nicht aus dem Briefing)', async () => {
+test('loadAi zeichnet die Bänder mit den neuen Daten (DABS aus dem Speicher, nicht aus dem Briefing; ED-R 132 aus dem Briefing)', async () => {
   const ai = spaeter(), dabs = spaeter();
   const s = seite({ netz: netzVon({ ai: ai.p, dabs: dabs.p }) });
   await tick();
   assert.deepEqual(strahl(s).baender, []);
-  ai.ja(AI);
+  ai.ja(hbMit(A_OHNE, B_JETZT));
   dabs.ja(V_DABS.innen);
   await tick();
   const b = band(s, 'DABS');
   assert.deepEqual([b.balken, b.hin], [[{ th: false, l: '0.0', w: '50.0' }], null], 'LSR9 bis 17:30 Ortszeit aus dem Speicher');
-  assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS']);
+  assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS', 'ED-R 132']);
+  const hb = band(s, 'ED-R 132');
+  assert.deepEqual([hb.balken, hb.hin, hb.label], [[{ th: false, l: '0.0', w: '25.0' }], null, HW_VOLL + 'ED-R 132'], 'B 14–16 Uhr aus dem Briefing');
 });
 
 /* ════════ Verlauf ════════ */
@@ -622,4 +805,13 @@ test('Verlauf mit der Datei von heute (vor Paket 2: 6 Meldungen in 25 min) als k
   assert.equal(s.t.wx().quelle, 'platz');
   assert.equal(s.el('p2-verlauf-card').style.display, '');
   assert.equal(s.el('p2-verlauf').innerHTML, '<div class="p2-vl-text">Verlauf: noch zu wenige Messwerte</div>');
+});
+
+test('KI-Fenster schliessen: Fokus zurück auf den Knopf im Kopf, ohne die Seite zu rollen (Zeitstrahl im Wetter-Panel)', () => {
+  const i = SRC.indexOf('    function closeAiModal() {'), j = SRC.indexOf('\n    }\n', i);
+  assert.ok(i >= 0 && j > i, 'closeAiModal');
+  const f = SRC.slice(i, j);
+  assert.equal(f.split("      if (b) b.focus({ preventScroll: true });").length, 2, f);
+  assert.ok(!/\.focus\(\)/.test(f), 'kein focus() ohne preventScroll: ' + f);
+  assert.equal(SRC.split('.focus({ preventScroll: true })').length, 2, 'nur in closeAiModal');
 });
