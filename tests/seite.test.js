@@ -1015,7 +1015,7 @@ test('KI-Fenster: Himmel-Höhen aus den ft-Feldern (Plan Abschnitt 6), DABS-Gren
   assert.ok(h.includes('<dt>Wolkenbasis</dt><dd>3.500' + NB + 'ft MSL (≈ 2.600' + NB + 'ft über Platz) <span class="ai-muted">· METAR</span></dd>'), h);
   assert.ok(h.includes('<dt>Nebel</dt><dd>Hochnebel bis 2.600' + NB + 'ft MSL</dd>') && h.includes('<dt>Schneegrenze</dt><dd>≈ 5.000' + NB + 'ft MSL</dd>'), h);
   assert.ok(h.includes('<b>Hochrhein</b> klar') && h.includes('<b>Jura und Mittelland</b> Gipfel frei') && !h.includes('alt</div>'), 'nur bekannte Regionen');
-  assert.ok(h.includes('</b> 14:00–16:00 LT · 4.500' + NB + 'ft MSL bis FL130<br>'), h);
+  assert.ok(h.includes('<div class="ai-hb-zusatz">14:00–16:00 LT · 4.500' + NB + 'ft MSL bis FL130</div>'), h);   // DABS-Kasten (08.12.2026)
   assert.ok(!/Thermik|thermik/.test(h) && !/\d m MSL|m über Platz/.test(h), h);
   assert.ok(h.includes('<span>Flugwetter: gut</span>'));
 });

@@ -15,6 +15,12 @@ Skript: <code id="src"></code></p>
   <code>node --test</code> erneut laufen lassen:</p>
   <textarea id="record" rows="16" style="width: 100%; font-family: monospace;" readonly></textarea>
 </div>
+<div id="speicher" hidden>
+  <p><b>Der DABS-Speicher des Skripts weicht von <code>tests/fixtures/ki/dabs_speicher.json</code> ab.</b> Ist die Abweichung
+  gewollt, diesen Inhalt als <code>tests/fixtures/ki/dabs_speicher.json</code> übernehmen und <code>node --test</code> erneut
+  laufen lassen:</p>
+  <textarea id="speicher-text" rows="16" style="width: 100%; font-family: monospace;" readonly></textarea>
+</div>
 <pre id="detail" style="color: #555; white-space: pre-wrap;"></pre>
 <script>
 (async () => {
@@ -23,6 +29,7 @@ Skript: <code id="src"></code></p>
   const FILES = {
     '/repo/index.html': '../../index.html',
     '/repo/tests/fixtures/ki/aus_skript.json': '../fixtures/ki/aus_skript.json',
+    '/repo/tests/fixtures/ki/dabs_speicher.json': '../fixtures/ki/dabs_speicher.json',
     '/fix/claude_antwort.json': 'fixtures/claude_antwort.json',
     '/fix/dwd_tu_04175_now.zip': 'fixtures/dwd_tu_04175_now.zip',
     '/fix/dwd_rr_04175_now.zip': 'fixtures/dwd_rr_04175_now.zip',
@@ -65,6 +72,10 @@ Skript: <code id="src"></code></p>
     if (res.extra && res.extra.record) {
       document.getElementById('vertrag').hidden = false;
       document.getElementById('record').value = res.extra.record;
+    }
+    if (res.extra && res.extra.dabs_speicher) {
+      document.getElementById('speicher').hidden = false;
+      document.getElementById('speicher-text').value = res.extra.dabs_speicher;
     }
     if (res.lines.length && !fails.length) show('ALLE OK (' + res.lines.length + ')', res.lines.join('\n'));
     else show('FEHLER (' + fails.length + ' von ' + res.lines.length + ')\n' + fails.join('\n'), res.lines.join('\n'));

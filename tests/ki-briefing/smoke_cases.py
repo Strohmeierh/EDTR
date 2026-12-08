@@ -25,7 +25,11 @@
 # Lauf als Skript; 27 Mutationsproben an den sicherheits- und kostenrelevanten Stellen.
 # Stand 02.12.2026 (Platzstation und Schlüssel-Sperre; Nachprüfung: Sperre der Rückenwindpiste, Böe ohne durchgehenden
 # Gegenwind, strengere Schlüssel-Sperre; Kamerabeschreibungen bei Tageslicht kalibriert, kein Vermerk «vorläufig» mehr,
-# Platzkameras umbenannt). Erwartet: «ALLE OK (127)».
+# Platzkameras umbenannt).
+# Stand 08.12.2026: DABS-Speicher Schema 2 (fall_dabs_speicher: dabs_outside an den Grenzen, «ausserhalb» und Filtertext,
+# Vertrag mit dabs_hits, Fixture tests/fixtures/ki/dabs_speicher.json für die Seitentests; 5 Mutanten dazu; abends
+# flugtag_bis_utc und Beginn zwischen Sonnenuntergang und +30 min, 2 Mutanten dazu).
+# Erwartet: «ALLE OK (141)».
 import contextlib
 import importlib.util
 import io
@@ -1256,6 +1260,103 @@ def fall_dabs_text(M):
           and M.dabs_text({"ok": False}) == "DABS Schweiz (Nordschweiz, Jura und Mittelland): nicht auswertbar.", t)
 
 
+def dabs_eintrag(**over):
+    e = {"sec": 1, "notam": "W1/26", "gebiet": "LSR1", "fenster": [], "zeit_roh": "", "unten": "GND", "oben": "FL130",
+         "unten_ft": 0, "mitte": (47.0, 8.0), "radius_km": 15.0, "text": "T", "unsicher": False}
+    e.update(over)
+    return e
+
+
+def fall_dabs_speicher(M):
+    """DABS-Speicher Schema 2 (08.12.2026): dabs_outside() an den Grenzen, dabs_to_cache() mit «ausserhalb» und Filtertext,
+    Vertrag mit dabs_hits(); schreibt die Fixture tests/fixtures/ki/dabs_speicher.json, die die Seitentests lesen."""
+    until = utc(2026, 12, 8, 16, 30)
+    s, h = timedelta(seconds=1), timedelta(hours=1)
+    real = M.dabs_distance_km
+    M.dabs_distance_km = lambda lat, lon: M.DABS_MARGIN_KM + 15.0   # Abstand minus Radius 15 km = Marge
+    try:
+        cases = [
+            ("Beginn genau until", dabs_eintrag(fenster=[(until, until + h)]), "zeit"),
+            ("Beginn 1 s vor until", dabs_eintrag(fenster=[(until - s, until + h)]), None),
+            ("ein Fenster vor, eines nach until", dabs_eintrag(fenster=[(until - 3 * h, until - 2 * h), (until + s, until + h)]), None),
+            ("Zeit leer", dabs_eintrag(fenster=[]), None),
+            ("Zeit unlesbar", dabs_eintrag(fenster=[(until + s, until + h), None]), None),
+            ("Untergrenze genau FL150", dabs_eintrag(unten_ft=15000), "hoehe"),
+            ("Untergrenze 14999 ft", dabs_eintrag(unten_ft=14999), None),
+            ("Untergrenze unlesbar", dabs_eintrag(unten_ft=None), None),
+            ("Abstand minus Radius gleich Marge", dabs_eintrag(), None),
+            ("Abstand minus Radius über der Marge", dabs_eintrag(radius_km=14.99), "ort"),
+            ("Mitte unlesbar", dabs_eintrag(mitte=None, radius_km=1.0), None),
+            ("Zeit vor Höhe vor Ort", dabs_eintrag(fenster=[(until, until + h)], unten_ft=20000, radius_km=1.0), "zeit"),
+        ]
+        bad = [(n, M.dabs_outside(e, until), w) for n, e, w in cases if M.dabs_outside(e, until) != w]
+    finally:
+        M.dabs_distance_km = real
+    check("DABS-Speicher: dabs_outside() an den Grenzen (Beginn = until ist «zeit», FL150 «hoehe», Marge gleich ist innen, "
+          "Unlesbares innen)", not bad, bad)
+    src = json.loads(ftxt("dabs_20261201.json"))
+    doc = M.dabs_from_cache(src)
+    now = M.parse_iso(src["abgerufen_utc"])
+    cache = M.dabs_to_cache(doc, now)
+    text = json.dumps(cache, indent=2, ensure_ascii=False) + "\n"
+    back = json.loads(text)
+    check("DABS-Speicher: Schema 2 mit Filtertext, je Eintrag «ausserhalb» (None, ort, hoehe, zeit); sonst wie Schema 1",
+          back["schema_version"] == 2 and back["filter"] == M.DABS_FILTER_TEXT
+          and all(e["ausserhalb"] in (None, "ort", "hoehe", "zeit") for e in back["eintraege"])
+          and [{k: v for k, v in e.items() if k != "ausserhalb"} for e in back["eintraege"]] == src["eintraege"]
+          and {k: v for k, v in back.items() if k not in ("schema_version", "filter", "eintraege", "flugtag_bis_utc")}
+          == {k: v for k, v in src.items() if k not in ("schema_version", "eintraege")},
+          {k: back.get(k) for k in ("schema_version", "filter")})
+    # M1 (08.12.2026 abends): Ende des Flugtags im Speicher = until, das dabs_block() aus run_briefing() bekommt
+    # (sset = sun_times(Tag in TZ)[1], plus DABS_AFTER_SUNSET_MIN); die Seite zählt Fenster ab dort im Fluggebiet nicht
+    sset = M.sun_times(now.astimezone(M.TZ).date())[1]
+    check("DABS-Speicher: flugtag_bis_utc = until von dabs_block (Sonnenuntergang + 30 min, ISO-UTC)",
+          back["flugtag_bis_utc"] == M.iso(sset.astimezone(timezone.utc) + timedelta(minutes=M.DABS_AFTER_SUNSET_MIN))
+          and back["flugtag_bis_utc"].endswith("+00:00"), back.get("flugtag_bis_utc"))
+    # N4: Beginn zwischen Sonnenuntergang und +30 min zählt (ausserhalb None), Beginn genau am Ende des Flugtags nicht;
+    # «leer» nur ohne Einträge
+    day = date(2026, 12, 8)
+    su = M.sun_times(day)[1]
+    t0 = utc(2026, 12, 8, 7, 0)
+    nah = dict(mitte=(M.LAT, M.LON), radius_km=1.0, unten_ft=0)
+    p = {"datum": day, "version": 1, "stand": t0, "leer": False, "eintraege": [
+        dabs_eintrag(fenster=[(su + timedelta(minutes=10), su + timedelta(hours=2))], **nah),
+        dabs_eintrag(fenster=[(su + timedelta(minutes=29, seconds=59), su + timedelta(hours=2))], **nah),
+        dabs_eintrag(fenster=[(su + timedelta(minutes=M.DABS_AFTER_SUNSET_MIN), su + timedelta(hours=2))], **nah)]}
+    c = M.dabs_to_cache(p, t0)
+    lt = M.dabs_to_cache(dict(p, leer=True), t0)
+    ll = M.dabs_to_cache(dict(p, leer=True, eintraege=[]), t0)
+    check("DABS-Speicher (N4): Beginn zwischen Sonnenuntergang und +30 min «ausserhalb» None, ab +30 min «zeit»; "
+          "«leer» nur ohne Einträge",
+          [e["ausserhalb"] for e in c["eintraege"]] == [None, None, "zeit"]
+          and c["flugtag_bis_utc"] == M.iso(su + timedelta(minutes=M.DABS_AFTER_SUNSET_MIN))
+          and lt["leer"] is False and ll["leer"] is True and c["leer"] is False,
+          ([e["ausserhalb"] for e in c["eintraege"]], lt["leer"], ll["leer"], c.get("flugtag_bis_utc")))
+    d2 = M.dabs_from_cache(back)
+    check("DABS-Speicher: Schema 2 und Schema 1 lesbar (dabs_from_cache, dabs_current)",
+          d2 is not None and d2["eintraege"][0]["fenster"] == doc["eintraege"][0]["fenster"]
+          and M.dabs_current(back, now) is True and M.dabs_current(src, now) is True)
+    day_until = M.sun_times(doc["datum"])[1] + timedelta(minutes=M.DABS_AFTER_SUNSET_MIN)
+    inside = sorted((M.clip(e["gebiet"], 40), M.clip(e["notam"], 20)) for e in back["eintraege"] if e["ausserhalb"] is None)
+    wrong = []
+    for hh in (6, 8, 10, 12, 14, 16):
+        t = utc(2026, 12, 1, hh, 0)
+        if t <= day_until:
+            got = sorted((x["gebiet"], x["notam"]) for x in M.dabs_hits(d2, t, day_until))
+            if got != inside:
+                wrong.append((hh, got))
+    check("DABS-Speicher: Vertrag mit dabs_hits() – Treffer = Einträge mit «ausserhalb» None, zu jeder Zeit bis until",
+          not wrong and inside == [("", "W3215/26"), ("LSR39B", "W3224/26")], (inside, wrong[:2]))
+    try:
+        exp = (REPO / "tests" / "fixtures" / "ki" / "dabs_speicher.json").read_text(encoding="utf-8")
+    except OSError as e:
+        exp = "FEHLT: %s" % e
+    if exp != text and M is AB:            # nur für das echte Skript anzeigen, nicht für die Mutanten
+        EXTRA["dabs_speicher"] = text
+    check("DABS-Speicher: gleich tests/fixtures/ki/dabs_speicher.json (sonst den angezeigten Inhalt übernehmen)", exp == text,
+          exp[:200])
+
+
 def fall_heuberg(M):
     now = utc(2026, 11, 17, 9, 0)   # Di 17.11.2026, 10:00 Lokalzeit
     net = Net(route_for(M, now, xc_update="2026-11-17T06:00:00Z"))
@@ -1364,6 +1465,21 @@ MUTANTEN = [
      fall_platz),
     ("Platz: Meldung in der Zukunft nicht verworfen", "        if t > now + timedelta(minutes=PLATZ_FUTURE_MIN):\n",
      "        if False:\n", fall_platz),
+    # DABS-Speicher Schema 2 (08.12.2026)
+    ("DABS-Speicher: Fensterbeginn genau until zählt als innen", "all(w[0] >= until for w in wins)",
+     "all(w[0] > until for w in wins)", fall_dabs_speicher),
+    ("DABS-Speicher: Untergrenze FL150 zählt als innen",
+     'if e["unten_ft"] is not None and e["unten_ft"] >= DABS_MAX_LOWER_FT:\n        return "hoehe"',
+     'if e["unten_ft"] is not None and e["unten_ft"] > DABS_MAX_LOWER_FT:\n        return "hoehe"', fall_dabs_speicher),
+    ("DABS-Speicher: weiter Schema 1", '"schema_version": 2, "parser"', '"schema_version": 1, "parser"', fall_dabs_speicher),
+    ("DABS-Speicher: ohne «ausserhalb»", ', "ausserhalb": dabs_outside(e, until)}', '}', fall_dabs_speicher),
+    ("DABS: dabs_hits() ohne den Filter dabs_outside()", "        if dabs_outside(e, until):\n            continue\n", "",
+     fall_dabs_speicher),
+    # 08.12.2026 abends: Ende des Flugtags im Speicher (M1), «leer» nur ohne Einträge (N4)
+    ("DABS-Speicher: flugtag_bis_utc ohne die 30 min", '"flugtag_bis_utc": iso(until)',
+     '"flugtag_bis_utc": iso(until - timedelta(minutes=DABS_AFTER_SUNSET_MIN))', fall_dabs_speicher),
+    ("DABS-Speicher: leer auch mit Einträgen", '"leer": parsed.get("leer") is True and not entries',
+     '"leer": parsed.get("leer") is True', fall_dabs_speicher),
 ]
 
 
@@ -1390,7 +1506,7 @@ def fall_mutanten(M):
 
 for fall in (fall_konstanten, fall_slots, fall_check_ausgabe, fall_schluessel, fall_jahreslauf, fall_deckel, fall_reserve,
              fall_e2e, fall_meter, fall_station, fall_platz, fall_platz_lauf, fall_dwd, fall_windzeile, fall_gebiete,
-             fall_open_meteo, fall_metar_taf, fall_dabs_text, fall_heuberg, fall_skript, fall_mutanten):
+             fall_open_meteo, fall_metar_taf, fall_dabs_text, fall_dabs_speicher, fall_heuberg, fall_skript, fall_mutanten):
     try:
         fall(AB)
     except Exception:  # noqa: BLE001

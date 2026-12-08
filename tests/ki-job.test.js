@@ -36,7 +36,8 @@ const BLOECKE = [
     'DABS_AFTER_SUNSET_MIN = 30   # entries are relevant until this long after sunset (VFR day)\n',
     '6da59b23fb2d9d114893bcbcb4120fc67e1920b8db5ec9bde372598c8c493683'],
   ['dabs_parser_speicher', 'DABS_COLS = (60, 130, 200, 270, 350, 430)', '    return 0 if status in ("kept", "stored") else 1\n',
-    '7bbaff5099c667c5b0fb44a8ca0c1d293edd732eb4a1d11ef346682ec26e9b71'],
+    // seit 08.12.2026 mit dabs_outside() und Speicher Schema 2 (in HST_01 und LSZK-Webcams wortgleich), abends mit flugtag_bis_utc
+    'aa966832d5bb41f1c8599d71e7555f05d8e719ec176f2be0f67eac970b82ad41'],
   ['dabs_ausgabe', 'DABS_WT = (', "    return f'für {DABS_WT[day.weekday()]} {day:%d.%m.} (Version {dabs[\"version\"]}, {aus})'\n",
     'cbf0712d143e1057cf7ec84bc691c667011cd1b7fbea58442ca2e6356a300445'],
   ['dipul_kopf', '# ── Temporäre ED-R (dipul, DFS)', 'EDR_MAX_LOWER_FT = 15000\n',
