@@ -46,7 +46,7 @@ const AI_BASE = cut('    function escHtml(s) {', '    /* ── KI-Briefing (dat
   cut('    function aiHas(map, k)', '    function aiSlotHM(d, gen)');
 const WX_BLOCK = cut('    /* ── Messwerte: Wetterstation am Platz', '    /* ── METAR und TAF Basel-Mulhouse');
 const BRF_BLOCK = cut('    // Gemeinsame Datenbasis für Chips UND Detail-Modal', '    function renderBriefing() {');
-const METAR_BLOCK = cut('    /* ── METAR und TAF Basel-Mulhouse', '    /* ── Open-Meteo: Trend nächste 12 h');
+const METAR_BLOCK = cut('    /* ── METAR und TAF Basel-Mulhouse', '    /* ── Open-Meteo: Prognose');
 const AGE_FN = cut('    function formatRelativeAge(ms) {', '    function applyAgeUI(');
 // seit Paket 1 (08.12.2026): P1 mit dem Paket-1-Kern (Pistenrechnung p1Rwy, Sonnenzeile p1Sonne) und renderSun; die Uhr
 // steht auf NOW (der Punkt der Ampel rechnet das Alter mit der Uhr von jetzt)

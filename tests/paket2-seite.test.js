@@ -84,7 +84,7 @@ const MAIN_RAW = cut('  (function () {\n    /* ── Dropdown Menü', '\n  // =
 const ENDE = MAIN_RAW.lastIndexOf('  })();');
 const EXPORT = '    window.__t = { renderBriefing: renderBriefing, briefing: function () { return briefing; }, ai: function () { return ai; },' +
   ' wx: function () { return wx; }, loadAi: loadAi, loadWetter: loadWetter, aiDabs: aiDabs, aiDabsAmpel: aiDabsAmpel, aiHwMarke: aiHwMarke,' +
-  ' aiHeuberg: aiHeuberg, AI_GREY: AI_GREY, AI_ZIEL: AI_ZIEL };\n';
+  ' aiHeuberg: aiHeuberg, AI_GREY: AI_GREY, AI_ZIEL: AI_ZIEL, p2Morgen: p2Morgen, p2Tag: p2Tag };\n';
 const MAIN = MAIN_RAW.slice(0, ENDE) + EXPORT + MAIN_RAW.slice(ENDE);
 const ZIEL_TOP = { 'ai-ziel-dabs': 640, 'ai-ziel-hb': 900 };   // Lage der Abschnitte im KI-Fenster (Rumpf oben bei 100)
 
@@ -179,7 +179,7 @@ const BAND = new RegExp('(?:<button type="button" class="p2-l"(?: data-p2-ziel="
 function zerlege(html) {
   const k = /^<button type="button" class="p2-kopf" aria-expanded="(true|false)"><span>(.*?)<\/span><span class="p2-auf">(.*?)<\/span><\/button><div class="p2-raster( p2-alt)?">/.exec(html);
   assert.ok(k, 'Kopf: ' + html.slice(0, 300));
-  const r = { offen: k[1] === 'true', kopf: k[2], auf: k[3], alt: !!k[4], labels: [], zeilen: {}, tag: null, baender: [], leg: [] };
+  const r = { offen: k[1] === 'true', kopf: k[2], auf: k[3], alt: !!k[4], labels: [], zeilen: {}, tag: null, baender: [], weiter: null, leg: [] };
   for (const m of html.matchAll(/<div class="p2-l">([^<]*)<\/div>((?:<div class="p2-z[^"]*"(?: style="color:#[0-9a-f]{6}")?>[^<]*<\/div>){6})/g)) {
     r.labels.push(m[1]);
     r.zeilen[m[1]] = [...m[2].matchAll(/<div class="p2-z([^"]*)"(?: style="color:(#[0-9a-f]{6})")?>([^<]*)<\/div>/g)]
@@ -195,9 +195,17 @@ function zerlege(html) {
         .map((b) => ({ th: !!b[1], l: b[2], w: b[3] })),
       hin: m[6] === undefined ? null : m[6] });
   }
-  r.leg = [...html.matchAll(/<div class="p2-leg">([^<]*)<\/div>/g)].map((m) => m[1]);
+  const w = [...html.matchAll(/<button type="button" class="p2-weiter" data-p2-ab="([^"]*)">([^<]*)<\/button>/g)];
+  assert.equal(w.length, 1, 'genau ein Umschalter der Ansicht');
+  r.weiter = { ab: w[0][1], text: w[0][2] };
+  r.leg = [...html.matchAll(/<div class="p2-leg">(.*?)<\/div>/g)].map((m) => m[1]);
   return r;
 }
+// Legende seit 09.12.2026 kurz, mit Link zu Open-Meteo, ohne Zahlen und Höhen (Wortlaut im Kerntest); ohne Thermik-Band (Motorflug)
+// nie mit dem Satz zum blauen Balken
+const LINK_OM = '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>';
+const LEG = 'Prognose von ' + LINK_OM + ' für den Platz, keine Messung. Gelber Balken: Luftraum aktiv gemeldet, antippen für ' +
+  'Einzelheiten. Ersetzt keine Flugplanung.';
 const strahl = (s) => zerlege(s.zeit().innerHTML);
 const band = (s, titel) => strahl(s).baender.find((b) => b.titel === titel);
 const texte = (z, l) => z.zeilen[l].map((c) => c.text);
@@ -214,24 +222,25 @@ const HW_LEER = HW_VOLL.replace('fill="#f59e0b"', 'fill="none"');
 const PUNKT_GRAU = '<span class="brf-dot" style="background:#64748b"></span>', PUNKT_GRUEN = '<span class="brf-dot" style="background:' + GRUEN + '"></span>';
 
 /* ════════ Einbindung ════════ */
-test('Einbindung: #p2-zeit nur im Wetter-Panel (Wunsch 08.12.2026), nach der Karte Verlauf (nach METAR), direkt vor #om-card; ' +
-  'Startbildschirm wie vor Paket 2; kein Knopf im Kopf', () => {
+test('Einbindung: #p2-zeit nur im Wetter-Panel (Wunsch 08.12.2026), nach der Karte Verlauf (nach METAR), als letztes Element im ' +
+  'Wetter-Panel (die Karte mit den 12 h von Open-Meteo entfiel am 09.12.2026); Startbildschirm wie vor Paket 2; kein Knopf im Kopf', () => {
   assert.equal(SRC.split('id="p2-zeit"').length - 1, 1);
   const perf = SRC.indexOf('<details class="perf-box"'), wxp = SRC.indexOf('<div class="wx-panel" id="wx-panel">');
-  const box = SRC.indexOf('<div id="p2-zeit"'), vlk = SRC.indexOf('<div class="wx-card" id="p2-verlauf-card"'), om = SRC.indexOf('<div class="wx-card" id="om-card"');
-  assert.ok(perf > 0 && wxp > perf && vlk > wxp && box > vlk && om > box, 'Reihenfolge Rechner, Wetter-Panel, Verlauf, Zeitstrahl, Trend');
+  const box = SRC.indexOf('<div id="p2-zeit"'), vlk = SRC.indexOf('<div class="wx-card" id="p2-verlauf-card"');
+  assert.ok(perf > 0 && wxp > perf && vlk > wxp && box > vlk, 'Reihenfolge Rechner, Wetter-Panel, Verlauf, Zeitstrahl');
   assert.ok(SRC.includes('  </details>\n\n  <div class="wx-panel" id="wx-panel">'), 'zwischen Rechner und Wetter-Panel nichts mehr');
   assert.ok(SRC.includes('    <div class="wx-card" id="p2-verlauf-card" style="display:none;">\n' +
     '      <div class="wx-card-title" id="p2-verlauf-titel">Verlauf am Platz – letzte 3 h</div>\n      <div id="p2-verlauf"></div>\n' +
     '    </div>\n\n    <!-- Paket 2: Zeitstrahl «Prognose nächste 6 h» (Open-Meteo, Tagesgrenzen, DABS, ED-R 132), nur hier im Wetter-Panel\n' +
-    '         (Wunsch 08.12.2026); Antippen klappt auf, ein Band springt zu den Einzelheiten im KI-Fenster.\n' +
-    '         Gezeichnet von p2Zeigen (aus renderBriefing). -->\n' +
-    '    <div id="p2-zeit" style="display:none;"></div>\n\n    <div class="wx-card" id="om-card" style="display:none;">'));
+    '         (Wunsch 08.12.2026); Antippen klappt auf, ein Band springt zu den Einzelheiten im KI-Fenster, der Knopf unter dem\n' +
+    '         Raster schaltet auf die Stunden 6 bis 12. Die Karte mit den 12 h von Open-Meteo entfiel am 09.12.2026; der\n' +
+    '         Zeitstrahl ist jetzt das letzte Element im Wetter-Panel. Gezeichnet von p2Zeigen (aus renderBriefing). -->\n' +
+    '    <div id="p2-zeit" style="display:none;"></div>\n  </div>\n\n  <main>'), 'danach schliesst das Wetter-Panel');
   let tiefe = 0;                           // #p2-zeit liegt im Element #wx-panel (gleiche Tiefe wie die Karten)
   for (const m of SRC.slice(wxp, box).matchAll(/<(\/?)div\b/g)) tiefe += m[1] ? -1 : 1;
   assert.equal(tiefe, 1, '#p2-zeit direkt im Wetter-Panel');
   const panel = SRC.indexOf('id="wx-panel"'), metar = SRC.indexOf('id="metar-card"'), vl = SRC.indexOf('id="p2-verlauf-card"');
-  assert.ok(panel > 0 && metar > panel && vl > metar, 'Verlauf im Wetter-Panel nach METAR/TAF (und direkt vor der Trendkarte, siehe oben)');
+  assert.ok(panel > 0 && metar > panel && vl > metar, 'Verlauf im Wetter-Panel nach METAR/TAF (und direkt vor dem Zeitstrahl, siehe oben)');
   const kopf = SRC.slice(SRC.indexOf('<header'), SRC.indexOf('</header>'));
   assert.ok(kopf.length > 0 && !/p2|Prognose nächste/.test(kopf), 'kein neuer Knopf im Seitenkopf');
 });
@@ -254,12 +263,16 @@ test('Einbindung im Skript: p2Zeigen nach if (!bar) return; in renderBriefing, p
     "                      ['Kameras', ['cam']], ['METAR', ['metar']]];"), 'Gruppen der Verbindungszeile wie bisher');
   assert.ok(SRC.includes("    var p2Box = document.getElementById('p2-zeit');") && SRC.includes("    if (p2Box) p2Box.addEventListener('click', p2Klick);"));
   assert.equal(SRC.split('p2Zeigen(Date.now())').length - 1, 3, 'renderBriefing, loadAi und Tipp');
+  // Ansicht 6 bis 12 h (09.12.2026): Zustand nur in der Seite, nicht gespeichert; p2Zeigen gibt ihn dem Kern mit
+  assert.ok(SRC.includes('    var p2Ab = 0;'));
+  assert.ok(SRC.includes('baender: p2Baender(now, p2Morgen(now, tag.sun)), offen: p2Offen,\n                              ab: p2Ab }, now);'));
+  assert.ok(!/store(Set|Get)\([^)]*(p2Ab|-p2-ab)/.test(SRC), 'Ansicht nicht gespeichert');
   assert.ok(SRC.includes("      '&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,cloud_cover,cape,weather_code' +\n" +
     "      ',visibility,cloud_cover_low,freezing_level_height,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa' +\n" +
     "      '&forecast_days=2&wind_speed_unit=kn&timezone=Europe%2FBerlin';"));
   // Bänder der Seite: DABS, dann ED-R 132 (seit 08.12.2026 abends wie EDSF), jedes in einem eigenen try/catch; kein
   // Thermik-Band (Motorflug); Tipp-Ziele nur dabs und hb (KI-Fenster); Tagesende wie renderSun
-  const p2b = cut('    function p2Baender(now) {', '\n    function p2Zeigen(now) {');
+  const p2b = cut('    function p2Baender(now, morgen) {', '\n    function p2Zeigen(now) {');
   assert.equal(SRC.split("titel: 'DABS'").length - 1, 1);
   assert.equal(SRC.split("titel: 'ED-R 132'").length - 1, 2, 'ED-R 132 ohne und mit Auszug von heute');
   assert.ok(p2b.indexOf("titel: 'DABS'") > 0 && p2b.indexOf("titel: 'DABS'") < p2b.indexOf("titel: 'ED-R 132'"), 'Reihenfolge DABS, ED-R 132');
@@ -271,6 +284,22 @@ test('Einbindung im Skript: p2Zeigen nach if (!bar) return; in renderBriefing, p
   assert.ok(SRC.includes('höchstens 40 in 185 min (seit\n       Paket 2; vorher 6 in 35 min)') && !SRC.includes('höchstens 6 in 35 min;'));
   const py = datei('scripts/fetch_station.py');
   assert.ok(/^MAX_SAMPLES = 40\r?$/m.test(py) && /^MAX_SPAN = timedelta\(minutes=185\)/m.test(py), 'Job: 40 Meldungen in 185 min');
+});
+
+test('Karte «Trend nächste 12 h» entfernt (09.12.2026): kein #om-card und #om-content, keine Regel .om-*, kein renderOpenMeteo; ' +
+  'omAmpelWerte füllt die Ampel aus den 12 h des Zeitstrahls (omAmpel, auch im Minutentakt); der Link zu Open-Meteo steht nur ' +
+  'noch in der Legende', () => {
+  assert.ok(!/om-card|om-content|renderOpenMeteo|\.om-[a-z]|om-table|om-arrow|Trend nächste 12 h|12-h-Trend/.test(SRC), 'keine Reste der Karte');
+  assert.ok(SRC.includes('    function omZeigen(r, now) {\n      p2Fc = r;                            // Paket 2: Zeitstrahl (gezeichnet mit renderBriefing unten)\n' +
+    '      omAmpel(now);\n      renderBriefing();\n    }\n'));
+  assert.ok(SRC.includes('    function omAmpel(now) {\n      var d = p2Fc ? p2Fc.d : null, om = p1Stunden(d, p2Key(d, p2Achse(now, 0).t0), 12);\n' +
+    '      if (om) omAmpelWerte(om);\n      else {\n        delete briefing.capeMax; delete briefing.hasTs; delete briefing.rainProb;\n      }\n    }\n'));
+  assert.ok(SRC.includes('      if (document.hidden) return;\n      omAmpel(Date.now());\n      wxPlatzAbgelaufen(Date.now());\n      renderBriefing();\n' +
+    '      renderSun();\n    }, 60000);'), 'Minutentakt');
+  assert.equal(SRC.split('omAmpel(').length - 1, 3, 'Funktion, omZeigen und Minutentakt');
+  assert.equal(SRC.split('    function omAmpelWerte(d) {\n').length - 1, 1);
+  assert.equal(SRC.split('https://open-meteo.com/').length - 1, 1, 'Link zu Open-Meteo nur in der Legende (Kern)');
+  assert.ok(SRC.indexOf('https://open-meteo.com/') > SRC.indexOf('// ── Paket-2-Kern') && SRC.indexOf('https://open-meteo.com/') < SRC.indexOf('// ── Ende Paket-2-Kern'));
 });
 
 /* ════════ Rauchtest ════════ */
@@ -360,13 +389,14 @@ test('Start aus dem Speicher: Zeitstrahl sofort mit der gespeicherten Prognose (
     .map((m) => String(Math.round(m * 3.28084 / 100) * 100).replace(/\B(?=(\d{3})+(?!\d))/g, '.')));
   assert.deepEqual(texte(z, '850 hPa'), OM.hourly.wind_speed_850hPa.slice(i0, i0 + 6)
     .map((kt, i) => String(Math.round(OM.hourly.wind_direction_850hPa[i0 + i])).padStart(3, '0') + '/' + Math.round(kt)));
-  // Legende: Sonnenuntergang und «Flugtag bis» wie die Sonnenzeile; Höhen in ft; ohne Thermik-Band kein blauer Balken
+  // Legende: Sonnenuntergang und «Flugtag bis» wie die Sonnenzeile; seit 09.12.2026 kurz mit Link, ohne Höhen; ohne
+  // Thermik-Band kein blauer Balken
   const sonne = /Untergang (\d\d:\d\d) \(Lokal\) · Flugtag bis (\d\d:\d\d)/.exec(s.el('sunrise-bar').textContent);
   assert.ok(sonne, s.el('sunrise-bar').textContent);
   assert.deepEqual(z.leg.length, 2);
   assert.equal(z.leg[0], 'Sonnenuntergang ' + sonne[1] + ' · Flugtag bis ' + sonne[2]);
-  assert.ok(z.leg[1].startsWith('Prognose von Open-Meteo für den Platz, keine Messung; die Messwerte stehen im Wetter-Panel.'));
-  assert.ok(z.leg[1].includes('850 hPa rund 5.000 ft, 700 hPa rund 10.000 ft; 0 °C = Nullgradgrenze in ft MSL.') && !z.leg[1].includes('Blauer Balken'), z.leg[1]);
+  assert.equal(z.leg[1], LEG);
+  assert.ok(!/\d/.test(z.leg[1]), 'keine Zahl in der Legende, also auch keine Höhe');
   assert.deepEqual(z.baender, [], 'ohne Briefing und DABS (Abruf hängt) kein Band');
   // Verlauf aus dem Speicher der Platzstation
   assert.equal(s.el('p2-verlauf-card').style.display, '');
@@ -624,7 +654,8 @@ test('Kein Thermik-Band (Motorflug): auch mit gesetztem briefing.thermik (Fenste
     assert.deepEqual(z.baender.map((b) => [b.titel, b.ziel, b.spurZiel]), [['DABS', 'dabs', 'dabs'], ['ED-R 132', 'hb', 'hb']], wo);
     assert.deepEqual([...s.zeit().innerHTML.matchAll(/data-p2-ziel="([a-z]+)"/g)].map((m) => m[1]), ['dabs', 'dabs', 'hb', 'hb'],
       wo + ': Ziele nur DABS und ED-R 132');
-    assert.ok(!s.zeit().innerHTML.includes('p2-th') && !z.leg[1].includes('Blauer Balken') && z.leg[1].includes('; blauer Strich: jetzt. '), wo + ': ' + z.leg[1]);
+    assert.ok(!s.zeit().innerHTML.includes('p2-th'), wo + ': kein blauer Balken');
+    assert.equal(z.leg[1], LEG, wo + ': Legende ohne den Satz zum blauen Balken');
   };
   ohneThermik('Fixture');
   s.t.briefing().thermik = { von: '15:00', bis: '17:00', dauer: 3 };
@@ -683,6 +714,271 @@ test('Tipp: Kopf und Zeile «Tag» klappen auf und zu (gemerkt in edtr-p2-offen)
   klick(kind('hb'));
   assert.deepEqual([s.rumpf.scrollTop, s.el('ai-modal').classList.contains('open'), strahl(s).offen], [0, true, false], 'ED-R 132 ohne Abschnitt');
   s.t.ai().data = ohne;
+});
+
+/* ════════ Link in der Legende und Ansicht «6 bis 12 h» (09.12.2026) ════════ */
+// Attrappen für ev.target: Element mit Tag und Attributen, Textknoten darin
+const knoten = (tagName, attrs, parentNode) => ({ nodeType: 1, tagName, getAttribute: (n) => (n in attrs ? attrs[n] : null), parentNode });
+const text = (parentNode) => ({ nodeType: 3, parentNode });
+const LT = (h, m, d) => Date.UTC(2026, 11, 8 + (d || 0), h - 1, m || 0);   // Ortszeit (MEZ) am 08.12.2026, d Tage später
+test('Tipp auf den Link in der Legende (Open-Meteo): nur der Browser öffnet ihn; der Zeitstrahl klappt nicht, speichert nichts, ' +
+  'zeichnet nicht neu und springt nicht; fett gesetzter Text im Kopf klappt weiter', async () => {
+  const s = seite({ store: mkStore({ 'edtr-p2-offen': '1' }) });
+  await tick();
+  const box = s.zeit(), klick = (target) => box.listeners.click[0]({ target });
+  assert.ok(box.innerHTML.includes('<div class="p2-leg">' + LEG + '</div>'), 'Link in der aufgeklappten Legende');
+  const leg = knoten('DIV', { class: 'p2-leg' }, box);
+  const vorher = [box.innerHTML, box.schreib, [...s.store.m.entries()]];
+  for (const tag of ['A', 'a']) {
+    const a = knoten(tag, { href: 'https://open-meteo.com/', target: '_blank' }, leg);
+    klick(a);
+    klick(text(a));
+  }
+  // ein Link in einem Element mit Ziel oder Umschalter: der Link geht vor
+  klick(knoten('A', {}, knoten('BUTTON', { 'data-p2-ab': '6' }, box)));
+  klick(knoten('A', {}, knoten('DIV', { 'data-p2-ziel': 'hb' }, box)));
+  assert.deepEqual([box.innerHTML, box.schreib, [...s.store.m.entries()]], vorher, 'nichts geändert, nichts gespeichert, nicht neu gezeichnet');
+  assert.deepEqual([s.el('ai-modal').classList.contains('open'), s.el('wx-panel').classList.contains('open'), s.rumpf.scrollTop],
+    [false, false, 0], 'kein Sprung');
+  // Gegenprobe: <b> im Kopf ist kein Link, der Tipp klappt zu
+  klick(text(knoten('B', {}, knoten('SPAN', {}, knoten('BUTTON', { class: 'p2-kopf' }, box)))));
+  assert.deepEqual([strahl(s).offen, s.store.m.has('edtr-p2-offen')], [false, false]);
+  assert.deepEqual(s.errors, []);
+});
+
+test('Umschalter «6 bis 12 h ▸» und «◂ nächste 6 h»: zeichnet neu, klappt nicht, speichert nichts; nur «6» ergibt 6; die Ansicht ' +
+  'bleibt beim Minutentakt und beim Klappen; nach dem Neuladen wieder die nächsten 6 h', async () => {
+  const store = mkStore();
+  const s = seite({ store });
+  await tick();
+  const box = s.zeit(), klick = (target) => box.listeners.click[0]({ target });
+  const knopf = (ab) => knoten('BUTTON', { class: 'p2-weiter', 'data-p2-ab': ab }, box);
+  let z = strahl(s);
+  assert.deepEqual([z.kopf, z.weiter, z.offen], ['<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40', { ab: '6', text: '6 bis 12 h ▸' }, false]);
+  const gespeichert = [...store.m.entries()], schreib = box.schreib;
+  klick(text(knopf('6')));                                       // Text im Knopf
+  z = strahl(s);
+  assert.deepEqual([z.kopf, texte(z, 'Zeit'), z.weiter, z.offen], ['<b>Prognose in 6 bis 12 h</b> · Open-Meteo, abgerufen 14:40',
+    ['21', '22', '23', '00', '01', '02'], { ab: '0', text: '◂ nächste 6 h' }, false]);
+  // Werte der Antwort für 21 bis 02 Uhr (über Mitternacht), unabhängig nachgerechnet
+  const i0 = OM.hourly.time.indexOf('2026-12-08T21:00');
+  assert.deepEqual(texte(z, 'Böen kt'), OM.hourly.wind_gusts_10m.slice(i0, i0 + 6).map((g) => String(Math.round(g))));
+  assert.ok(!z.zeilen.Zeit[0].cls.includes('p2-jetzt') && !z.tag.includes('p2-now'), 'kein «jetzt» in der Ansicht 6 bis 12 h');
+  assert.equal(box.schreib, schreib + 1, 'einmal neu gezeichnet');
+  assert.deepEqual([...store.m.entries()], gespeichert, 'nichts gespeichert');
+  klick(knopf('6'));
+  assert.equal(box.schreib, schreib + 1, 'noch einmal 6: gleicher Text, kein Schreiben');
+  s.netz.f = () => 'haengt';
+  s.clock.now = NOW + MIN;
+  s.takt();
+  assert.equal(strahl(s).kopf, '<b>Prognose in 6 bis 12 h</b> · Open-Meteo, abgerufen 14:40', 'Minutentakt behält die Ansicht');
+  klick(knoten('SPAN', {}, knoten('BUTTON', { class: 'p2-kopf' }, box)));
+  z = strahl(s);
+  assert.deepEqual([z.offen, z.kopf.startsWith('<b>Prognose in 6 bis 12 h</b>'), store.m.get('edtr-p2-offen')], [true, true, '1'],
+    'Klappen behält die Ansicht');
+  assert.ok(s.zeit().innerHTML.includes('◂ nächste 6 h</button><div class="p2-leg">'), 'aufgeklappt: Umschalter vor der Legende');
+  klick(knopf('0'));
+  z = strahl(s);
+  assert.deepEqual([z.kopf, texte(z, 'Zeit')[0], z.weiter.ab, z.offen], ['<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40', '15', '6', true]);
+  for (const ab of ['12', '', 'x', '06', ' 6', '6.0']) {
+    klick(knopf('6'));
+    klick(knopf(ab));
+    assert.ok(strahl(s).kopf.startsWith('<b>Prognose nächste 6 h</b>'), JSON.stringify(ab) + ' ergibt 0');
+  }
+  klick(knopf('6'));
+  assert.deepEqual([...store.m.keys()].filter((k) => !gespeichert.some(([g]) => g === k)), ['edtr-p2-offen'],
+    'seit dem ersten Umschalten kam nur «offen» dazu, kein Schlüssel für die Ansicht');
+  const neu = seite({ store, netz: () => 'haengt' });
+  z = strahl(neu);
+  assert.deepEqual([z.kopf, z.weiter.ab, z.offen], ['<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40', '6', true], 'neu geladen');
+  assert.deepEqual([s.errors, neu.errors], [[], []]);
+});
+
+test('Ansicht «6 bis 12 h» fällt beim nächsten Zeichnen nach mehr als 10 min ohne Umschalten zurück (nach 9 und 10 min bleibt sie, ' +
+  'nach 10 min und 1 ms und nach 11 min nicht); erneutes Umschalten startet die Frist neu, Klappen nicht; nichts gespeichert', async () => {
+  const store = mkStore();
+  const s = seite({ store });
+  await tick();
+  s.netz.f = () => 'haengt';
+  const box = s.zeit(), umschalten = (ab) => box.listeners.click[0]({ target: knoten('BUTTON', { 'data-p2-ab': ab }, box) });
+  const ansicht = () => (strahl(s).weiter.ab === '0' ? 6 : 0);    // in der Ansicht 6 bis 12 h führt der Umschalter zurück
+  const nach = (t) => { s.clock.now = t; s.takt(); return ansicht(); };
+  const gespeichert = [...store.m.entries()];
+  assert.match(SRC, /\n    var P2_ZURUECK_MIN = 10;\n/, 'Konstante 10 min');
+  umschalten('6');
+  assert.equal(ansicht(), 6);
+  assert.deepEqual([nach(NOW + 9 * MIN), nach(NOW + 10 * MIN), nach(NOW + 11 * MIN)], [6, 6, 0], 'Minutentakt nach 9, 10 und 11 min');
+  assert.deepEqual([strahl(s).kopf, texte(strahl(s), 'Zeit')[0]], ['<b>Prognose nächste 6 h</b> · Open-Meteo, abgerufen 14:40', '15']);
+  // Grenze: 10 min und 1 ms; auch renderBriefing zeichnet (nicht nur der Minutentakt)
+  s.clock.now = NOW + 20 * MIN; umschalten('6');
+  s.clock.now = NOW + 30 * MIN; s.t.renderBriefing();
+  assert.equal(ansicht(), 6, 'genau 10 min');
+  s.clock.now = NOW + 30 * MIN + 1; s.t.renderBriefing();
+  assert.equal(ansicht(), 0, '10 min und 1 ms');
+  // erneutes Umschalten (zurück und wieder auf 6 bis 12 h nach 8 min) startet die Frist neu
+  s.clock.now = NOW + 40 * MIN; umschalten('6');
+  s.clock.now = NOW + 48 * MIN; umschalten('0'); umschalten('6');
+  assert.deepEqual([nach(NOW + 57 * MIN), nach(NOW + 58 * MIN), nach(NOW + 59 * MIN)], [6, 6, 0], 'Frist ab dem zweiten Umschalten');
+  // Klappen (Mehr/Weniger) startet die Frist nicht neu
+  s.clock.now = NOW + 60 * MIN; umschalten('6');
+  s.clock.now = NOW + 68 * MIN;
+  box.listeners.click[0]({ target: knoten('SPAN', {}, knoten('BUTTON', { class: 'p2-kopf' }, box)) });
+  assert.deepEqual([ansicht(), strahl(s).offen], [6, true]);
+  assert.equal(nach(NOW + 71 * MIN), 0, 'Klappen zählt nicht als Umschalten');
+  assert.deepEqual([...store.m.keys()].filter((k) => !gespeichert.some(([g]) => g === k)), ['edtr-p2-offen'], 'nur «offen» gespeichert');
+  assert.deepEqual(s.errors, []);
+});
+
+// Nachbesserung 09.12.2026 (Befund S2): der Regen-Chip zeigt das Maximum der Zeile «Regen %» über beide Ansichten, vor und ab
+// Minute 30 und nach dem Minutentakt ohne neuen Abruf. Spitzen knapp ausserhalb und am Rand: 13:00 97 %, 14:00 91 %, 02:00 93 %,
+// 03:00 99 %, sonst höchstens 50 %
+const regenChip = (s) => { const m = /<span class="brf-chip"><span[^>]*><\/span>Regen (\d+) %<\/span>/.exec(s.bar()); return m ? +m[1] : null; };
+test('Regen-Chip gleich dem höchsten Wert der Zeile «Regen %» über beide Ansichten: um 14:20 (14:00 bis 01:00), um 14:40 (15:00 ' +
+  'bis 02:00) und um 14:30 nach dem Minutentakt ohne neuen Abruf', async () => {
+  const om = clone(OM), t = om.hourly.time, p = om.hourly.precipitation_probability;
+  p.forEach((v, k) => { p[k] = Math.min(v, 50); });
+  [['2026-12-08T13:00', 97], ['2026-12-08T14:00', 91], ['2026-12-09T02:00', 93], ['2026-12-09T03:00', 99]].forEach(([x, v]) => { p[t.indexOf(x)] = v; });
+  const pruefe = (s, soll, wo) => {
+    const box = s.zeit(), umschalten = (ab) => box.listeners.click[0]({ target: knoten('BUTTON', { 'data-p2-ab': ab }, box) });
+    const werte = [];
+    for (const ab of ['0', '6']) { umschalten(ab); werte.push(...texte(strahl(s), 'Regen %').map(Number)); }
+    umschalten('0');
+    assert.equal(werte.filter((w) => Number.isFinite(w)).length, 12, wo + ': 12 Werte');
+    assert.deepEqual([Math.max(...werte), regenChip(s)], [soll, soll], wo);
+  };
+  for (const [now, soll, wo] of [[NOW - 20 * MIN, 91, '14:20'], [NOW, 93, '14:40']]) {
+    const s = seite({ now, netz: netzVon({ om }) });
+    await tick();
+    pruefe(s, soll, wo);
+    assert.deepEqual(s.errors, []);
+  }
+  const s = seite({ now: NOW - 20 * MIN, netz: netzVon({ om }) });
+  await tick();
+  s.netz.f = () => 'haengt';
+  const n = s.fetched.length;
+  s.clock.now = NOW - 10 * MIN;
+  s.takt();
+  pruefe(s, 93, '14:30 nach dem Minutentakt');
+  assert.equal(s.fetched.length, n, 'ohne neuen Abruf');
+});
+
+test('Hinweise je Ansicht: DABS «in 6 bis 12 h nichts aktiv», ED-R 132 «in 6 bis 12 h nichts gemeldet», Balken folgen der Achse; ' +
+  'Störungshinweise in beiden Ansichten gleich; kein Thermik-Band', async () => {
+  const s = seite();
+  await tick();
+  const box = s.zeit(), umschalten = (ab) => box.listeners.click[0]({ target: knoten('BUTTON', { 'data-p2-ab': ab }, box) });
+  const neu = () => s.t.renderBriefing();
+  assert.equal(band(s, 'DABS').hin, 'in den nächsten 6 h nichts aktiv', 'Fixture: alles ausserhalb');
+  s.t.ai().dabs = clone(V_DABS.innen); neu();
+  assert.deepEqual([band(s, 'DABS').balken, band(s, 'DABS').hin], [[{ th: false, l: '0.0', w: '50.0' }], null], 'LSR9 bis 17:30');
+  umschalten('6');
+  assert.deepEqual([band(s, 'DABS').balken, band(s, 'DABS').hin], [[], 'in 6 bis 12 h nichts aktiv']);
+  const hb = (data) => { s.t.ai().data = data; neu(); const b = band(s, 'ED-R 132'); return [b.balken, b.hin]; };
+  const B = (l, w) => [{ th: false, l, w }];
+  assert.deepEqual(hb(clone(AI)), [B('0.0', '100.0'), null], 'Fixture: A bis 11.12., auch in den Stunden 6 bis 12');
+  assert.deepEqual(hb(hbMit(A_HEUTE({ datum: '2026-12-07', von: '15:00', bis: '16:00' }), B_NICHTS)), [[], 'in 6 bis 12 h nichts gemeldet']);
+  assert.deepEqual(hb(hbMit(A_HEUTE({ von: '15:00', bis: '16:00' }), B_NICHTS)), [[], 'in 6 bis 12 h nichts gemeldet'], 'heute vor der Achse');
+  assert.deepEqual(hb(hbMit(A_HEUTE({ von: '20:00', bis: '24:00' }), B_NICHTS)), [B('0.0', '58.3'), null], '20:30 bis Mitternacht');
+  assert.deepEqual(hb(hbMit(A_HEUTE({ kein_schiessen: true }), B_NICHTS)), [[], 'nicht aktiv gemeldet']);
+  assert.deepEqual(hb(hbMit(undefined, undefined, '2026-12-07T13:30:23+00:00')), [[], 'kein Auszug von heute']);
+  assert.deepEqual(hb(hbMit({ ok: false, fehler: 'x' }, B_NICHTS)), [[], 'nicht auswertbar']);
+  umschalten('0');
+  assert.deepEqual(hb(hbMit(A_HEUTE({ datum: '2026-12-07', von: '15:00', bis: '16:00' }), B_NICHTS)), [[], 'in den nächsten 6 h nichts gemeldet']);
+  assert.deepEqual(hb(hbMit(A_HEUTE({ von: '15:00', bis: '16:00' }), B_NICHTS)), [B('8.3', '16.7'), null]);
+  assert.deepEqual(hb(hbMit(A_HEUTE({ kein_schiessen: true }), B_NICHTS)), [[], 'nicht aktiv gemeldet']);
+  s.t.ai().data = clone(AI);
+  for (const ab of ['6', '0']) {
+    umschalten(ab);
+    s.t.ai().dabs = clone(V_DABS.unlesbar); neu();
+    assert.equal(band(s, 'DABS').hin, 'Zeit nicht lesbar', ab);
+    s.t.ai().dabs = Object.assign(clone(DABS), { leer: true, eintraege: [] }); neu();
+    assert.equal(band(s, 'DABS').hin, 'keine Einträge', ab);
+    s.t.ai().dabs = null; neu();
+    assert.equal(band(s, 'DABS').hin, 'Zeiten im Briefing', ab);
+    s.t.ai().dabs = clone(DABS);
+    s.t.briefing().thermik = { von: '15:00', bis: '17:00', dauer: 3 }; neu();
+    assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS', 'ED-R 132'], ab + ': kein Thermik-Band');
+    delete s.t.briefing().thermik;
+  }
+  assert.deepEqual(s.errors, []);
+});
+
+test('Regel «morgen»: reicht die Achse über den Sonnenaufgang von morgen, sagen DABS und ED-R 132 «morgen noch nicht bekannt» (auch ' +
+  'neben Balken); Störungshinweise gehen vor; Grenzen knapp vor und nach dem Aufgang', async () => {
+  const s = seite();
+  await tick();
+  // die Ansicht fällt nach 10 min ohne Umschalten zurück (09.12.2026): hin() schaltet nach dem Stellen der Uhr wieder um
+  let ansicht = '0';
+  const box = s.zeit(), umschalten = (ab) => { ansicht = ab; box.listeners.click[0]({ target: knoten('BUTTON', { 'data-p2-ab': ab }, box) }); };
+  const sonne = (rise) => ({ rise, set: '16:36' });
+  umschalten('6');
+  assert.deepEqual(['07:31', '07:30', '07:29'].map((r) => s.t.p2Morgen(LT(20, 0), sonne(r))), [false, false, true],
+    'Achsenende 07:30 genau auf dem Aufgang zählt noch nicht');
+  assert.deepEqual([s.t.p2Morgen(LT(20, 0), null), s.t.p2Morgen(LT(20, 0), { rise: '--:--', set: '--:--' })], [false, false], 'ohne Aufgang nie');
+  umschalten('0');
+  assert.equal(s.t.p2Morgen(LT(20, 0), sonne('07:29')), false, 'nächste 6 h um 20:00: Achse bis 01:30');
+  umschalten('6');
+  const auf = s.t.p2Tag(LT(20, 0)).sun.rise;
+  assert.ok(auf > '07:30' && auf < '08:30', 'Aufgang ' + auf);
+  s.t.ai().dabs = clone(V_DABS.innen);
+  s.t.ai().data = hbMit(A_HEUTE({ datum: '2026-12-07', von: '15:00', bis: '16:00' }), B_NICHTS);
+  const hin = (t) => { s.clock.now = t; umschalten(ansicht); s.t.renderBriefing(); return ['DABS', 'ED-R 132'].map((x) => band(s, x).hin); };
+  const MORGEN = ['morgen noch nicht bekannt', 'morgen noch nicht bekannt'];
+  assert.deepEqual(hin(LT(20, 29)), ['in 6 bis 12 h nichts aktiv', 'in 6 bis 12 h nichts gemeldet'], '20:29: Achse bis 07:30');
+  assert.deepEqual(hin(LT(20, 30)), MORGEN, '20:30: Achse bis 08:30');
+  assert.deepEqual(hin(LT(23, 59)), MORGEN);
+  assert.deepEqual(strahl(s).baender.map((x) => x.titel), ['DABS', 'ED-R 132'], 'kein Thermik-Band');
+  // ED-R 132: auch «nicht aktiv gemeldet» gilt nur für heute; mit Balken (Fixture: A bis 11.12.) steht der Hinweis daneben
+  s.t.ai().data = hbMit(A_HEUTE({ kein_schiessen: true }), B_NICHTS);
+  assert.equal(hin(LT(20, 30))[1], 'morgen noch nicht bekannt');
+  s.t.ai().data = clone(AI);
+  hin(LT(20, 30));
+  assert.deepEqual([band(s, 'ED-R 132').balken, band(s, 'ED-R 132').hin], [[{ th: false, l: '0.0', w: '100.0' }], 'morgen noch nicht bekannt']);
+  // DABS ebenso neben einem Balken: ein Fenster von heute, das bis morgen 03:00 reicht (Achse 02:30 bis 08:30)
+  s.t.ai().dabs = dabsMit((e) => { LSR9(e).ausserhalb = null; LSR9(e).fenster = [['2026-12-08T22:00:00+00:00', '2026-12-09T02:00:00+00:00']]; });
+  hin(LT(20, 30));
+  assert.deepEqual([band(s, 'DABS').balken, band(s, 'DABS').hin], [[{ th: false, l: '0.0', w: '8.3' }], 'morgen noch nicht bekannt'],
+    'DABS: Hinweis auch neben dem Balken');
+  s.t.ai().dabs = clone(V_DABS.innen);
+  s.t.ai().data = hbMit(undefined, undefined, '2026-12-07T13:30:23+00:00');
+  assert.equal(hin(LT(20, 30))[1], 'kein Auszug von heute', 'Vorrang');
+  s.t.ai().data = hbMit({ ok: false, fehler: 'x' }, B_NICHTS);
+  assert.equal(hin(LT(20, 30))[1], 'nicht auswertbar', 'Vorrang');
+  // DABS: Vorrang der Störungshinweise; «keine Einträge» weicht dem Hinweis auf morgen
+  const mit = (dabs, data) => { s.t.ai().dabs = dabs; s.t.ai().data = data; return hin(LT(20, 30))[0]; };
+  const gestern = clone(AI); gestern.dabs.datum = '2026-12-07';
+  const kaputt = clone(AI); kaputt.dabs.ok = false;
+  assert.equal(mit(clone(V_DABS.unlesbar), clone(AI)), 'Zeit nicht lesbar');
+  assert.equal(mit(null, clone(AI)), 'Zeiten im Briefing');
+  assert.equal(mit(null, gestern), 'kein Auszug von heute');
+  assert.equal(mit(null, kaputt), 'nicht auswertbar');
+  assert.equal(mit(Object.assign(clone(DABS), { leer: true, eintraege: [] }), clone(AI)), 'morgen noch nicht bekannt');
+  s.t.ai().dabs = clone(DABS);
+  umschalten('0');
+  s.t.ai().data = hbMit(A_HEUTE({ datum: '2026-12-07', von: '15:00', bis: '16:00' }), B_NICHTS);
+  assert.deepEqual(hin(LT(20, 30)), ['in den nächsten 6 h nichts aktiv', 'in den nächsten 6 h nichts gemeldet'], 'nächste 6 h um 20:30: nichts von morgen');
+  assert.deepEqual(s.errors, []);
+});
+
+test('Regel «morgen» in der Ansicht nächste 6 h: am 08.12. den ganzen Tag nie; vor Mitternacht an keinem Tag des Jahres ' +
+  '(frühester Aufgang in Herten nach 05:30)', async () => {
+  const s = seite();
+  await tick();
+  for (let t = LT(0, 0); t < LT(0, 0, 1); t += 10 * MIN) {
+    s.clock.now = t;
+    s.t.renderBriefing();
+    const wo = new Date(t).toISOString();
+    assert.equal(s.t.p2Morgen(t, s.t.p2Tag(t).sun), false, wo);
+    assert.ok(['DABS', 'ED-R 132'].every((x) => band(s, x).hin !== 'morgen noch nicht bekannt'), wo);
+  }
+  // jeden Tag des Jahres um 21:45 UTC (Sommer 23:45, Winter 22:45 Ortszeit) mit dem Sonnenaufgang der Seite
+  const tage = [];
+  for (let d = 0; d < 365; d++) {
+    const t = Date.UTC(2026, 0, 1 + d, 21, 45);
+    s.clock.now = t;
+    if (s.t.p2Morgen(t, s.t.p2Tag(t).sun)) tage.push(new Date(t).toISOString().slice(5, 10));
+  }
+  assert.deepEqual(tage, []);
 });
 
 test('Robust: ein kaputter Heuberg-Teil in ai.data lässt nur das ED-R-132-Band weg, kaputtes ai.dabs nur das DABS-Band; ein Fehler beim ' +
