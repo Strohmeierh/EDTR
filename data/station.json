@@ -4,6 +4,19 @@
  "source": "ecowitt.net share",
  "samples": [
   {
+   "t_utc": "2026-12-11T09:29:20+00:00",
+   "age_s": 62,
+   "wind_kt": 8.2,
+   "dir_deg": 310,
+   "dir10_deg": 250,
+   "gust_kt": 10.9,
+   "temp_c": 7.2,
+   "dew_c": 5.2,
+   "hum_pct": 87,
+   "qfe_hpa": 981.3,
+   "qnh_rel_hpa": 1015.2
+  },
+  {
    "t_utc": "2026-12-11T09:25:19+00:00",
    "age_s": 17,
    "wind_kt": 2.5,
