@@ -2,38 +2,37 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 102030Z AUTO 25015KT 9999 -RA FEW025/// SCT036/// BKN064/// ///TCU 09/08 Q1009 RERA TEMPO 27020G35KT 4000 RA BECMG SCT025 BKN040",
-  "obs_utc": "2026-12-10T20:30:00+00:00",
+  "rawOb": "METAR LFSB 110330Z AUTO 26009KT 9999 FEW017/// BKN045/// OVC053/// ///TCU 08/06 Q1010 TEMPO 27015G25KT 4000 SHRA BKN014",
+  "obs_utc": "2026-12-11T03:30:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 9,
-  "dewp": 8,
-  "wdir": 250,
-  "wspd": 15,
+  "temp": 8,
+  "dewp": 6,
+  "wdir": 260,
+  "wspd": 9,
   "visib": "6+",
-  "altim": 1009,
-  "wxString": "-RA",
-  "cover": "BKN",
+  "altim": 1010,
+  "cover": "OVC",
   "clouds": [
    {
     "cover": "FEW",
-    "base": 2500
-   },
-   {
-    "cover": "SCT",
-    "base": 3600
+    "base": 1700
    },
    {
     "cover": "BKN",
-    "base": 6400
+    "base": 4500
+   },
+   {
+    "cover": "OVC",
+    "base": 5300
    }
   ],
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 101700Z 1018/1118 26015G25KT 9999 SCT025 BKN040 TEMPO 1018/1024 RA PROB40 TEMPO 1019/1023 27020G35KT 4000 RA TEMPO 1100/1109 -SHRA FEW025TCU PROB40 TEMPO 1105/1109 4000 SHRA BECMG 1109/1111 25008KT",
-  "issue_utc": "2026-12-10T17:00:00+00:00",
-  "valid_from_utc": "2026-12-10T18:00:00+00:00",
-  "valid_to_utc": "2026-12-11T18:00:00+00:00",
+  "rawTAF": "TAF LFSB 102300Z 1100/1124 26012KT 9999 FEW015 SCT030 BKN080 TEMPO 1100/1112 -SHRA FEW025TCU PROB40 TEMPO 1100/1109 27015G25KT PROB40 TEMPO 1105/1110 4000 SHRA BKN014 BECMG 1121/1123 VRB03KT",
+  "issue_utc": "2026-12-10T23:00:00+00:00",
+  "valid_from_utc": "2026-12-11T00:00:00+00:00",
+  "valid_to_utc": "2026-12-12T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
