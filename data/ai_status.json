@@ -1,21 +1,21 @@
 {
   "stats": {
     "month": "2026-12",
-    "cost_month_usd": 10.0108,
+    "cost_month_usd": 9.8649,
     "attempts_month": 38,
     "date": "2026-12-14",
-    "cost_today_usd": 0.6633,
+    "cost_today_usd": 0.5174,
     "attempts_today": 2,
     "budget_month_usd": 40.0,
-    "reserved_usd": 0.4
+    "reserved_usd": 0.0
   },
   "schema_version": 1,
-  "ok": false,
+  "ok": true,
   "attempted_at_utc": "2026-12-14T10:00:21+00:00",
   "slot": "11:00",
   "reserved_run": "49260015056.1",
-  "fail_streak": 1,
-  "error": "Versuch läuft oder wurde abgebrochen (kein Ergebnis gespeichert)",
+  "fail_streak": 0,
+  "error": null,
   "sun": {
     "rise": "08:09",
     "set": "16:37"
@@ -23,8 +23,8 @@
   "open_meteo": {
     "prognose": {
       "ok": true,
-      "abgerufen_utc": "2026-12-14T07:25:29+00:00",
-      "alter_min": 5,
+      "abgerufen_utc": "2026-12-14T09:40:34+00:00",
+      "alter_min": 20,
       "zwischenspeicher": true,
       "abruf_fehler": null
     }
@@ -32,9 +32,9 @@
   "dabs": {
     "ok": true,
     "datum": "2026-12-14",
-    "version": 1,
-    "stand_utc": "2026-12-13T14:31:00+00:00",
-    "abgerufen_utc": "2026-12-14T04:05:26+00:00",
+    "version": 2,
+    "stand_utc": "2026-12-14T07:45:00+00:00",
+    "abgerufen_utc": "2026-12-14T08:05:58+00:00",
     "quelle": "https://www.skybriefing.com/o/dabs?today",
     "filter": "Nordschweiz, Jura, Mittelland bis Bern und Luzern, Zürich und Bodensee mit 10 km Marge, Untergrenze unter FL150, bis 30 min nach Sonnenuntergang",
     "eintraege_total": 4,
@@ -54,7 +54,7 @@
       {
         "gebiet": "LSR39B",
         "notam": "W3309/26",
-        "zeit": "09:00–11:00, 14:00–16:00 LT",
+        "zeit": "14:00–16:00 LT",
         "unten": "2750m / 9000ft",
         "oben": "FL130",
         "text": "R-AREA LSR39B BRISEN ACT. LOWER LIMIT 9000FT AMSL OR 2000FT GND WHICHEVER IS HIGHER.",
@@ -70,7 +70,7 @@
   },
   "edr": {
     "ok": true,
-    "abgerufen_utc": "2026-12-14T07:30:33+00:00",
+    "abgerufen_utc": "2026-12-14T10:00:28+00:00",
     "quelle": "https://www.dipul.de/homepage/de/informationen/geografische-gebiete/wfs-wms/",
     "lizenz": "dipul, CC BY-ND 4.0",
     "filter": "Schwarzwald bis Offenburg, Baar, Heuberg und Bodensee (Lörrach–Offenburg–Rottweil–Albstadt–Sigmaringen–Friedrichshafen–Lindau–Waldshut) mit 15 km Marge, nur § 17 LuftVO, Untergrenze unter FL150, bis 30 min nach Sonnenuntergang",
@@ -79,11 +79,11 @@
     "fehler": null
   },
   "heuberg": {
-    "abgerufen_utc": "2026-12-14T07:30:33+00:00",
+    "abgerufen_utc": "2026-12-14T10:00:28+00:00",
     "a": {
       "ok": true,
       "quelle": "https://airspace.xcontest.org/",
-      "stand_utc": "2026-12-13T18:03:50+00:00",
+      "stand_utc": "2026-12-14T08:03:48+00:00",
       "heute": [
         "14.12. 01:00 bis 18.12. 01:00"
       ],
@@ -108,7 +108,7 @@
     "b": {
       "ok": true,
       "quelle": "https://airspace.xcontest.org/",
-      "stand_utc": "2026-12-13T18:03:50+00:00",
+      "stand_utc": "2026-12-14T08:03:48+00:00",
       "heute": [
         "06:45–22:30"
       ],
@@ -148,6 +148,7 @@
       "EDTR – Windsack, Blick nach Süden",
       "EDTR – Blick nach Osten zur Piste",
       "Rheinfelden – Alte Rheinbrücke",
+      "Pratteln – Blick zum Dinkelberg",
       "Basel Bäumlihof – Dinkelberg",
       "Endenburg – Wiesental/Dinkelberg",
       "Flugplatz Schupfart LSZI",
@@ -162,67 +163,62 @@
       "Klippeneck – Panorama",
       "Raichberg"
     ],
-    "fehlend": [
-      {
-        "titel": "Pratteln – Blick zum Dinkelberg",
-        "grund": "Bild seit 17 h 19 min unverändert (Kamera eingefroren?)"
-      }
-    ],
+    "fehlend": [],
     "fehler": [
       "Heuberg A (Schiesswarnung): ValueError: Format unbekannt: 15 von 21 Zeilen lesbar"
     ],
     "station": "platz"
   },
   "usage": {
-    "input_tokens": 40432,
-    "output_tokens": 5077,
+    "input_tokens": 41851,
+    "output_tokens": 4334,
     "cache_creation_input_tokens": 0,
     "cache_read_input_tokens": 0,
     "attempts": 1,
-    "cost_usd": 0.2633
+    "cost_usd": 0.2541
   },
   "served_by": "claude-opus-5-5",
-  "request_id": "req_011Ci1E7aAFyyMXm1if7v2vh",
-  "generated_at_utc": "2026-12-14T07:30:33+00:00",
+  "request_id": "req_011Ci1RZyHZUZkqDpauCjNXu",
+  "generated_at_utc": "2026-12-14T10:00:28+00:00",
   "model": "claude-opus-5-5",
-  "slot_planned_utc": "2026-12-14T07:30:00+00:00",
+  "slot_planned_utc": "2026-12-14T10:00:00+00:00",
   "effort": "medium",
   "korrekturen": [],
   "briefing": {
-    "headline": "Bedeckt, Basis um 3.500 ft MSL, Höhen in Wolken",
-    "text": "Wind 279°/3 kt, Böe 5 kt; Piste 24: Gegenwind mindestens 1 kt, Seitenwind bis 2 kt von rechts, mit Böe bis 4 kt. Sicht 11 km (Gempenplateau), stark bewölkt, Basis um 3.500 ft MSL (rund 2.600 ft über Platz), Sonnenberg frei. Schwarzwaldhöhen und Passwang in Wolken, Mittelland unter Hochnebel, Baar und Alb unter der Decke frei. TAF Basel bis 10 Uhr zeitweise Untergrenze 1.600 ft MSL möglich; Prognose bis abends bedeckt bei besserer Sicht, Regenwahrscheinlichkeit 8 %. DABS Schweiz für Mo 14.12. (Version 1, herausgegeben am Vortag, 13.12. 15:31 LT): LSR39B 09:00–11:00 und 14:00–16:00 LT aktiv, 9.000 ft MSL bis FL130; Obergrenze Luftraum E über den Alpen FL150, 07:30–17:05 LT.",
+    "headline": "Stark bewölkt, Basis 2.500 ft MSL, Schwarzwald in Wolken",
+    "text": "Wind 340°/2 kt, Böe 6 kt, unstet; Seitenwind bis 4 kt, mit Böe bis 6 kt. Sicht 22 km (Passwang), stark bewölkt, Basis um 2.500 ft MSL (rund 1.600 ft über Platz). Südschwarzwald ab etwa 2.000 ft MSL in Wolken, Kettenjura frei, Mittelland teils Hochnebel bis 3.500 ft MSL, Alb frei. Prognose: bis abends bedeckt, Regenwahrscheinlichkeit 0 %, laut TAF 02–07 Uhr zeitweise Nebelbänke möglich. DABS Schweiz für Mo 14.12. (Version 2, herausgegeben 08:45 LT): LSR39B Brisen 14:00–16:00 LT aktiv, 9.000 ft MSL bis FL130; Obergrenze Luftraum E über den Alpen 07:30–17:05 LT, FL130 bis FL150.",
     "lage": "maessig"
   },
   "himmel": {
     "bedeckung_achtel": 7,
-    "wolkenbasis_ft": 3500,
+    "wolkenbasis_ft": 2500,
     "basis_quelle": "kombiniert",
-    "sicht": "maessig",
-    "sicht_km": 11,
-    "nebel": "hochnebel",
-    "nebel_obergrenze_ft": 3500,
-    "schneegrenze_ft": 4200,
+    "sicht": "gut",
+    "sicht_km": 22,
+    "nebel": "kein",
+    "nebel_obergrenze_ft": null,
+    "schneegrenze_ft": 4000,
     "niederschlag": "kein",
     "regionen": [
       {
         "region": "platz",
-        "zustand": "Graspiste trocken bis feucht, schwacher Westwind, Dunst über dem Rheintal."
+        "zustand": "Graspiste trocken bis feucht, Sonnenberg 2.070 ft MSL frei."
       },
       {
         "region": "hochrhein",
-        "zustand": "Dinkelberg und Chrischona frei, Hotzenwald-Südrand an der Basis, Hänge im Wiesental um 2.000 ft MSL in Wolken."
+        "zustand": "Dinkelberg frei, vereinzelte Fetzen um 2.500 ft MSL; Hotzenwaldkante an der Basis."
       },
       {
         "region": "suedschwarzwald",
-        "zustand": "Belchen, Feldberg und Schauinsland in Wolken, Schnee ab rund 4.200 ft MSL; Westrand bei Badenweiler unter der Decke frei."
+        "zustand": "Hütten, Belchen, Feldberg und Schauinsland in Wolken; Westrand bei Badenweiler unter der Basis frei, Schnee ab etwa 4.000 ft MSL."
       },
       {
         "region": "jura_mittelland",
-        "zustand": "Hochnebel über dem Mittelland mit Obergrenze um 3.500 ft MSL, Grenchen Untergrenze um 2.000 ft MSL, Alpen verdeckt."
+        "zustand": "Passwang knapp unter der Basis, Weissenstein über dem Hochnebel; Grenchen SCT um 2.200 ft MSL, Alpen verdeckt."
       },
       {
         "region": "baar_alb",
-        "zustand": "Albtrauf frei, Sicht ins Vorland über 30 km, geschlossene Decke darüber."
+        "zustand": "Klippeneck und Albtrauf frei, bedeckt mit höherer Basis, Sicht über 30 km."
       }
     ]
   },
@@ -231,10 +227,9 @@
       "titel": "EDTR – Windsack, Blick nach Süden",
       "key": "https://wsrv.nl/?url=roussis.ch/webcam/snapshot.jpg",
       "bildalter_min": 1,
-      "satz": "Windsack schlaff, Gempenplateau erkennbar, Passwang-Kette nur schwach, Wiese trocken.",
+      "satz": "Windsack hängt schlaff, Graspiste trocken. Passwang-Kette erkennbar.",
       "tags": [
-        "bedeckt",
-        "dunst"
+        "bedeckt"
       ],
       "problem": "keins"
     },
@@ -242,7 +237,7 @@
       "titel": "EDTR – Blick nach Osten zur Piste",
       "key": "https://wsrv.nl/?url=roussis.ch/webcam/snapshot2.jpg",
       "bildalter_min": 1,
-      "satz": "Sonnenberg mit Turm frei, geschlossene Stratokumulusdecke, Graspiste ohne Wasser.",
+      "satz": "Sonnenberg frei, Hotzenwaldrand schwach erkennbar. Graspiste grün, ohne Pfützen.",
       "tags": [
         "bedeckt"
       ],
@@ -251,16 +246,28 @@
     {
       "titel": "Rheinfelden – Alte Rheinbrücke",
       "key": "https://wsrv.nl/?url=www.mahrer.ch%2Fcam%2FAlte%2520Br%25C3%25BCcke.jpg",
-      "bildalter_min": 95,
-      "satz": "Nachtbild ohne verwertbare Information.",
-      "tags": [],
-      "problem": "nacht"
+      "bildalter_min": 7,
+      "satz": "Dinkelberghang frei, kein Nebel auf dem Rhein.",
+      "tags": [
+        "bedeckt"
+      ],
+      "problem": "keins"
+    },
+    {
+      "titel": "Pratteln – Blick zum Dinkelberg",
+      "key": "https://wsrv.nl/?url=bussimmobilien.roundshot.com/cams/943/medium",
+      "bildalter_min": 5,
+      "satz": "Dinkelbergkamm frei, Sicht bis Herten. Dampffahne nach rechts, schwacher Westwind.",
+      "tags": [
+        "bedeckt"
+      ],
+      "problem": "keins"
     },
     {
       "titel": "Basel Bäumlihof – Dinkelberg",
       "key": "https://wsrv.nl/?url=baeumlihof.roundshot.com/cams/568/medium",
-      "bildalter_min": 2,
-      "satz": "Chrischona-Turm und Gempenplateau frei, Decke deutlich darüber.",
+      "bildalter_min": 9,
+      "satz": "Dinkelberg und Gempen frei, geschlossene Schicht deutlich über dem Kamm.",
       "tags": [
         "bedeckt"
       ],
@@ -270,18 +277,18 @@
       "titel": "Endenburg – Wiesental/Dinkelberg",
       "key": "https://wsrv.nl/?url=webcam.endenburg.info/aktuell_image.php",
       "bildalter_min": 1,
-      "satz": "Ort in Wolken, Basis am Schwarzwald-Südrand unter 2.060 ft MSL.",
+      "satz": "Basis knapp über 2.000 ft MSL, nahe Rücken in Wolken; Wiesental dunstig, Dinkelberg nicht erkennbar.",
       "tags": [
-        "in_wolke",
-        "nebel"
+        "tiefe_wolken",
+        "dunst"
       ],
       "problem": "keins"
     },
     {
       "titel": "Flugplatz Schupfart LSZI",
       "key": "https://wsrv.nl/?url=flugplatzschupfart.roundshot.com/cams/632/medium",
-      "bildalter_min": 7,
-      "satz": "Hotzenwald sichtbar, Wolken reichen an die Hochfläche; Hochblauen verdeckt.",
+      "bildalter_min": 4,
+      "satz": "Hotzenwaldkante erkennbar, Hochfläche an der Basis; Hochblauen verdeckt.",
       "tags": [
         "bedeckt",
         "tiefe_wolken"
@@ -291,16 +298,19 @@
     {
       "titel": "Hütten EDSF – Start Piste 11",
       "key": "https://wsrv.nl/?url=www.lgh-platz.de/cam/cam61.jpg",
-      "bildalter_min": 157,
-      "satz": "Nachtbild von 05:53, keine Information.",
-      "tags": [],
-      "problem": "nacht"
+      "bildalter_min": 49,
+      "satz": "Platz im Nebel, Sicht unter 200 m (Stand 10:11). Windsack leicht angehoben.",
+      "tags": [
+        "in_wolke",
+        "nebel"
+      ],
+      "problem": "keins"
     },
     {
       "titel": "Belchen",
       "key": "https://wsrv.nl/?url=belchen.it-wms.com/panorama1_raw.jpg",
       "bildalter_min": 28,
-      "satz": "In Wolken, Basis unter 4.400 ft MSL, Gipfelwiese verschneit.",
+      "satz": "In Wolken, Gipfelwiese verschneit.",
       "tags": [
         "in_wolke",
         "schnee"
@@ -310,8 +320,8 @@
     {
       "titel": "Feldberg Seebuck",
       "key": "https://wsrv.nl/?url=www.feldberger-hof.de/static/webcam/fh-webcam.jpg",
-      "bildalter_min": 0,
-      "satz": "Hang in Wolken, Basis unter 4.200 ft MSL, Skihang geschlossen verschneit.",
+      "bildalter_min": 10,
+      "satz": "In Wolken, Basis unter 4.200 ft MSL; Hang verschneit.",
       "tags": [
         "in_wolke",
         "schnee"
@@ -321,8 +331,8 @@
     {
       "titel": "Schauinsland (Bergstation)",
       "key": "wtvpict.feratel.com/picture/35/3212.jpeg",
-      "bildalter_min": 8,
-      "satz": "In Wolken, Basis unter 4.000 ft MSL, Rheinebene nicht sichtbar, Schneereste.",
+      "bildalter_min": 5,
+      "satz": "In Wolken, Basis unter 4.000 ft MSL; Schneereste am Boden.",
       "tags": [
         "in_wolke"
       ],
@@ -331,8 +341,8 @@
     {
       "titel": "Badenweiler – Schwarzwald-Westrand",
       "key": "https://wsrv.nl/?url=www.wetterstation-badenweiler.de/cam.jpg",
-      "bildalter_min": 3,
-      "satz": "Steinberg frei, geschlossene Decke über dem Westrand, trocken.",
+      "bildalter_min": 2,
+      "satz": "Steinberg frei, geschlossene Schicht darüber; trocken.",
       "tags": [
         "bedeckt"
       ],
@@ -342,17 +352,18 @@
       "titel": "Passwang",
       "key": "https://wsrv.nl/?url=passwang.roundshot.com/cams/1961/medium",
       "bildalter_min": 8,
-      "satz": "In Wolken, Basis im Kettenjura unter 3.900 ft MSL.",
+      "satz": "Grat frei, Basis knapp darüber; Wolkenfetzen an den westlichen Kuppen, Alpen verdeckt.",
       "tags": [
-        "in_wolke"
+        "bedeckt",
+        "tiefe_wolken"
       ],
       "problem": "keins"
     },
     {
       "titel": "Weissenstein",
       "key": "https://wsrv.nl/?url=hotelweissenstein.roundshot.com/cams/726/medium",
-      "bildalter_min": 5,
-      "satz": "Über dem Nebelmeer, Obergrenze um 3.500 ft MSL; Alpen verdeckt, Kamm verschneit.",
+      "bildalter_min": 7,
+      "satz": "Über dem Hochnebel, Obergrenze um 3.500 ft MSL; Weide verschneit, Alpen verdeckt.",
       "tags": [
         "hochnebel",
         "schnee"
@@ -363,18 +374,19 @@
       "titel": "Flughafen Grenchen LSZG",
       "key": "https://wsrv.nl/?url=fliegen.roundshot.com/cams/21/medium",
       "bildalter_min": 7,
-      "satz": "Unter Hochnebel, Bucheggberg nur schwach erkennbar, dunstig.",
+      "satz": "Bucheggberg erkennbar, dunstig; Piste nass.",
       "tags": [
-        "hochnebel",
-        "dunst"
+        "bedeckt",
+        "dunst",
+        "nasse_piste"
       ],
       "problem": "keins"
     },
     {
       "titel": "Klippeneck – Panorama",
       "key": "https://wsrv.nl/?url=cam.afu-server.de/Klippeneck-CAM1.jpg",
-      "bildalter_min": 36,
-      "satz": "Albtrauf frei, Albvorland bis 12 km erkennbar, Decke über 3.200 ft MSL.",
+      "bildalter_min": 66,
+      "satz": "Albtrauf frei, Vorland bis über 12 km erkennbar, bedeckt.",
       "tags": [
         "bedeckt"
       ],
@@ -383,8 +395,8 @@
     {
       "titel": "Raichberg",
       "key": "https://wsrv.nl/?url=images-webcams.windy.com/38/1406140938/current/original/1406140938.jpg",
-      "bildalter_min": 12,
-      "satz": "Traufkante frei, Sicht ins Vorland über 30 km, geschlossene Decke darüber.",
+      "bildalter_min": 10,
+      "satz": "Albtrauf frei, Sicht nach Norden über 30 km; bedeckt.",
       "tags": [
         "bedeckt"
       ],
