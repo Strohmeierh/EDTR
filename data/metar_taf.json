@@ -25,10 +25,10 @@
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 141100Z 1412/1512 26006KT 9999 SCT025 SCT040 OVC100 PROB30 TEMPO 1501/1507 4000 BR",
-  "issue_utc": "2026-12-14T11:00:00+00:00",
-  "valid_from_utc": "2026-12-14T12:00:00+00:00",
-  "valid_to_utc": "2026-12-15T12:00:00+00:00",
+  "rawTAF": "TAF LFSB 141700Z 1418/1518 20004KT 9999 SCT040 OVC080 PROB30 TEMPO 1501/1508 4000 BR",
+  "issue_utc": "2026-12-14T17:00:00+00:00",
+  "valid_from_utc": "2026-12-14T18:00:00+00:00",
+  "valid_to_utc": "2026-12-15T18:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
