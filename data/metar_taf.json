@@ -16,10 +16,10 @@
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 161100Z 1612/1712 15005KT 9000 NSC PROB30 TEMPO 1703/1708 3000 BR",
-  "issue_utc": "2026-12-16T11:00:00+00:00",
-  "valid_from_utc": "2026-12-16T12:00:00+00:00",
-  "valid_to_utc": "2026-12-17T12:00:00+00:00",
+  "rawTAF": "TAF LFSB 161700Z 1618/1718 16005KT CAVOK PROB30 TEMPO 1622/1707 3000 BR",
+  "issue_utc": "2026-12-16T17:00:00+00:00",
+  "valid_from_utc": "2026-12-16T18:00:00+00:00",
+  "valid_to_utc": "2026-12-17T18:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
