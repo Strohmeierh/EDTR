@@ -2,24 +2,19 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 160400Z AUTO 17006KT 4100 1000SW R33/P2000 R15/P2000 BR SCT001 02/02 Q1027 BECMG 9000 NSW",
-  "obs_utc": "2026-12-16T04:00:00+00:00",
+  "rawOb": "METAR LFSB 160430Z AUTO 18007KT 0650 0600NW R33/0750N R15/1000D FG VV/// 02/02 Q1027 BECMG 9000 NSW NSC",
+  "obs_utc": "2026-12-16T04:30:00+00:00",
   "source": "aviationweather.gov",
   "temp": 2,
   "dewp": 2,
-  "wdir": 170,
-  "wspd": 6,
-  "visib": 2.55,
+  "wdir": 180,
+  "wspd": 7,
+  "visib": 0.4,
   "altim": 1027,
-  "wxString": "BR",
-  "cover": "SCT",
-  "clouds": [
-   {
-    "cover": "SCT",
-    "base": 100
-   }
-  ],
-  "fltCat": "IFR"
+  "wxString": "FG",
+  "cover": "OVX",
+  "clouds": [],
+  "fltCat": "LIFR"
  },
  "taf": {
   "rawTAF": "TAF AMD LFSB 160424Z 1604/1624 18004KT 9000 NSC PROB40 TEMPO 1604/1608 4500 BR PROB40 TEMPO 1604/1607 0500 FG VV///",
