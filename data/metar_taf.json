@@ -2,24 +2,23 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 160900Z AUTO 16007KT 5000 BR BKN002 04/04 Q1027 BECMG CAVOK",
-  "obs_utc": "2026-12-16T09:00:00+00:00",
+  "rawOb": "METAR LFSB 160930Z AUTO 17005KT 130V210 8000 FEW003 04/04 Q1027 NOSIG",
+  "obs_utc": "2026-12-16T09:30:00+00:00",
   "source": "aviationweather.gov",
   "temp": 4,
   "dewp": 4,
-  "wdir": 160,
-  "wspd": 7,
-  "visib": 3.11,
+  "wdir": 170,
+  "wspd": 5,
+  "visib": 4.97,
   "altim": 1027,
-  "wxString": "BR",
-  "cover": "BKN",
+  "cover": "FEW",
   "clouds": [
    {
-    "cover": "BKN",
-    "base": 200
+    "cover": "FEW",
+    "base": 300
    }
   ],
-  "fltCat": "LIFR"
+  "fltCat": "MVFR"
  },
  "taf": {
   "rawTAF": "TAF AMD LFSB 160812Z 1608/1706 18005KT CAVOK TEMPO 1608/1609 3000 BR BKN002",
