@@ -22,9 +22,9 @@
   "fltCat": "LIFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 160500Z 1606/1706 18005KT CAVOK TEMPO 1606/1609 4000 BR SCT001 PROB40 TEMPO 1606/1608 0500 FG VV///",
-  "issue_utc": "2026-12-16T05:00:00+00:00",
-  "valid_from_utc": "2026-12-16T06:00:00+00:00",
+  "rawTAF": "TAF AMD LFSB 160812Z 1608/1706 18005KT CAVOK TEMPO 1608/1609 3000 BR BKN002",
+  "issue_utc": "2026-12-16T08:12:00+00:00",
+  "valid_from_utc": "2026-12-16T08:00:00+00:00",
   "valid_to_utc": "2026-12-17T06:00:00+00:00",
   "source": "aviationweather.gov"
  }
