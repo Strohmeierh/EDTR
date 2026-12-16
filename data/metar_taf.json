@@ -22,9 +22,9 @@
   "fltCat": "IFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 152300Z 1600/1624 18004KT 9000 NSC PROB40 TEMPO 1600/1605 4500 BR",
-  "issue_utc": "2026-12-15T23:00:00+00:00",
-  "valid_from_utc": "2026-12-16T00:00:00+00:00",
+  "rawTAF": "TAF AMD LFSB 160424Z 1604/1624 18004KT 9000 NSC PROB40 TEMPO 1604/1608 4500 BR PROB40 TEMPO 1604/1607 0500 FG VV///",
+  "issue_utc": "2026-12-16T04:24:00+00:00",
+  "valid_from_utc": "2026-12-16T04:00:00+00:00",
   "valid_to_utc": "2026-12-17T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
