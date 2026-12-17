@@ -2,24 +2,34 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 162030Z AUTO 22004KT 7000 NSC 02/01 Q1021",
-  "obs_utc": "2026-12-16T20:30:00+00:00",
+  "rawOb": "METAR LFSB 170400Z AUTO 16006KT 130V200 4200 BR SCT001 SCT240 01/01 Q1019",
+  "obs_utc": "2026-12-17T04:00:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 2,
+  "temp": 1,
   "dewp": 1,
-  "wdir": 220,
-  "wspd": 4,
-  "visib": 4.35,
-  "altim": 1021,
-  "cover": "CLR",
-  "clouds": [],
-  "fltCat": "MVFR"
+  "wdir": 160,
+  "wspd": 6,
+  "visib": 2.61,
+  "altim": 1019,
+  "wxString": "BR",
+  "cover": "SCT",
+  "clouds": [
+   {
+    "cover": "SCT",
+    "base": 100
+   },
+   {
+    "cover": "SCT",
+    "base": 24000
+   }
+  ],
+  "fltCat": "IFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 161700Z 1618/1718 16005KT CAVOK PROB30 TEMPO 1622/1707 3000 BR",
-  "issue_utc": "2026-12-16T17:00:00+00:00",
-  "valid_from_utc": "2026-12-16T18:00:00+00:00",
-  "valid_to_utc": "2026-12-17T18:00:00+00:00",
+  "rawTAF": "TAF AMD LFSB 170402Z 1704/1724 16006KT 8000 NSC PROB40 TEMPO 1704/1707 3500 BR FEW001",
+  "issue_utc": "2026-12-17T04:02:00+00:00",
+  "valid_from_utc": "2026-12-17T04:00:00+00:00",
+  "valid_to_utc": "2026-12-18T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
