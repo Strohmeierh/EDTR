@@ -2,23 +2,18 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 170430Z AUTO 17007KT 2600 BR SCT001 01/01 Q1019",
-  "obs_utc": "2026-12-17T04:30:00+00:00",
+  "rawOb": "METAR LFSB 170500Z AUTO 16005KT 3800 BR VV/// 01/01 Q1019",
+  "obs_utc": "2026-12-17T05:00:00+00:00",
   "source": "aviationweather.gov",
   "temp": 1,
   "dewp": 1,
-  "wdir": 170,
-  "wspd": 7,
-  "visib": 1.62,
+  "wdir": 160,
+  "wspd": 5,
+  "visib": 2.36,
   "altim": 1019,
   "wxString": "BR",
-  "cover": "SCT",
-  "clouds": [
-   {
-    "cover": "SCT",
-    "base": 100
-   }
-  ],
+  "cover": "OVX",
+  "clouds": [],
   "fltCat": "IFR"
  },
  "taf": {
