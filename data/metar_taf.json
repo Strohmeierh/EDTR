@@ -17,10 +17,10 @@
   "fltCat": "IFR"
  },
  "taf": {
-  "rawTAF": "TAF AMD LFSB 170402Z 1704/1724 16006KT 8000 NSC PROB40 TEMPO 1704/1707 3500 BR FEW001",
-  "issue_utc": "2026-12-17T04:02:00+00:00",
-  "valid_from_utc": "2026-12-17T04:00:00+00:00",
-  "valid_to_utc": "2026-12-18T00:00:00+00:00",
+  "rawTAF": "TAF LFSB 170517Z 1706/1806 17006KT 4000 BR FEW002 PROB30 TEMPO 1706/1708 1000 BCFG BKN001 BECMG 1708/1710 CAVOK",
+  "issue_utc": "2026-12-17T05:17:00+00:00",
+  "valid_from_utc": "2026-12-17T06:00:00+00:00",
+  "valid_to_utc": "2026-12-18T06:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
