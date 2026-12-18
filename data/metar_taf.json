@@ -16,10 +16,10 @@
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 180500Z 1806/1906 17005KT CAVOK",
-  "issue_utc": "2026-12-18T05:00:00+00:00",
-  "valid_from_utc": "2026-12-18T06:00:00+00:00",
-  "valid_to_utc": "2026-12-19T06:00:00+00:00",
+  "rawTAF": "TAF LFSB 181100Z 1812/1912 17004KT 9999 FEW050 BKN100 TEMPO 1815/1822 -RA TEMPO 1908/1912 -RA",
+  "issue_utc": "2026-12-18T11:00:00+00:00",
+  "valid_from_utc": "2026-12-18T12:00:00+00:00",
+  "valid_to_utc": "2026-12-19T12:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
