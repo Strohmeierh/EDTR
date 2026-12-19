@@ -2,37 +2,24 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 182030Z AUTO VRB02KT 9999 FEW055 OVC096 OVC110 05/04 Q1004",
-  "obs_utc": "2026-12-18T20:30:00+00:00",
+  "rawOb": "METAR LFSB 190330Z AUTO 19006KT CAVOK 03/03 Q1000",
+  "obs_utc": "2026-12-19T03:30:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 5,
-  "dewp": 4,
-  "wdir": "VRB",
-  "wspd": 2,
+  "temp": 3,
+  "dewp": 3,
+  "wdir": 190,
+  "wspd": 6,
   "visib": "6+",
-  "altim": 1004,
-  "cover": "OVC",
-  "clouds": [
-   {
-    "cover": "FEW",
-    "base": 5500
-   },
-   {
-    "cover": "OVC",
-    "base": 9600
-   },
-   {
-    "cover": "OVC",
-    "base": 11000
-   }
-  ],
+  "altim": 1000,
+  "cover": "CAVOK",
+  "clouds": [],
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 181700Z 1818/1918 18004KT 9999 FEW050 BKN110 PROB40 TEMPO 1908/1912 RA PROB30 TEMPO 1912/1916 -SHRA FEW040TCU BKN050 TEMPO 1916/1918 4000 RA BKN010",
-  "issue_utc": "2026-12-18T17:00:00+00:00",
-  "valid_from_utc": "2026-12-18T18:00:00+00:00",
-  "valid_to_utc": "2026-12-19T18:00:00+00:00",
+  "rawTAF": "TAF LFSB 182300Z 1900/1924 15003KT CAVOK PROB40 TEMPO 1908/1912 RA PROB30 TEMPO 1912/1916 -SHRA FEW040TCU BKN050 TEMPO 1916/1923 4000 RA BKN010",
+  "issue_utc": "2026-12-18T23:00:00+00:00",
+  "valid_from_utc": "2026-12-19T00:00:00+00:00",
+  "valid_to_utc": "2026-12-20T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
