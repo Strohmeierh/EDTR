@@ -2,24 +2,29 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 191330Z AUTO 20007KT 150V240 9999 OVC057/// OVC070/// ///TCU 12/06 Q0996",
-  "obs_utc": "2026-12-19T13:30:00+00:00",
+  "rawOb": "METAR LFSB 191400Z AUTO 22012G22KT 190V250 9999 SCT056 SCT077 OVC100 13/05 Q0996",
+  "obs_utc": "2026-12-19T14:00:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 12,
-  "dewp": 6,
-  "wdir": 200,
-  "wspd": 7,
+  "temp": 13,
+  "dewp": 5,
+  "wdir": 220,
+  "wspd": 12,
+  "wgst": 22,
   "visib": "6+",
   "altim": 996,
   "cover": "OVC",
   "clouds": [
    {
-    "cover": "OVC",
-    "base": 5700
+    "cover": "SCT",
+    "base": 5600
+   },
+   {
+    "cover": "SCT",
+    "base": 7700
    },
    {
     "cover": "OVC",
-    "base": 7000
+    "base": 10000
    }
   ],
   "fltCat": "VFR"
