@@ -2,8 +2,8 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 200730Z AUTO 13009KT CAVOK 05/04 Q0995",
-  "obs_utc": "2026-12-20T07:30:00+00:00",
+  "rawOb": "METAR LFSB 200800Z AUTO 13009KT 100V160 CAVOK 05/04 Q0995",
+  "obs_utc": "2026-12-20T08:00:00+00:00",
   "source": "aviationweather.gov",
   "temp": 5,
   "dewp": 4,
