@@ -2,9 +2,31 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "LFSB 201930Z AUTO 15004KT 120V190 9999 SCT041 SCT100 BKN160 05/04 Q1000",
+  "rawOb": "METAR LFSB 201930Z AUTO 15004KT 120V190 9999 SCT041 SCT100 BKN160 05/04 Q1000",
   "obs_utc": "2026-12-20T19:30:00+00:00",
-  "source": "tgftp.nws.noaa.gov"
+  "source": "aviationweather.gov",
+  "temp": 5,
+  "dewp": 4,
+  "wdir": 150,
+  "wspd": 4,
+  "visib": "6+",
+  "altim": 1000,
+  "cover": "BKN",
+  "clouds": [
+   {
+    "cover": "SCT",
+    "base": 4100
+   },
+   {
+    "cover": "SCT",
+    "base": 10000
+   },
+   {
+    "cover": "BKN",
+    "base": 16000
+   }
+  ],
+  "fltCat": "VFR"
  },
  "taf": {
   "rawTAF": "TAF LFSB 201700Z 2018/2118 15004KT 9999 BKN040 TEMPO 2018/2114 -SHRA SCT025TCU PROB40 TEMPO 2110/2114 BKN014",
