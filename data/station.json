@@ -70,5 +70,8 @@
   }
  ],
  "utc_offset": "3600",
- "problem": null
+ "problem": {
+  "code": "http",
+  "since_utc": "2026-12-22T04:30:23+00:00"
+ }
 }
