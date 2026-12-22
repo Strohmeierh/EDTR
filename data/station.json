@@ -4,6 +4,19 @@
  "source": "ecowitt.net share",
  "samples": [
   {
+   "t_utc": "2026-12-22T11:19:53+00:00",
+   "age_s": 46,
+   "wind_kt": 5.0,
+   "dir_deg": 73,
+   "dir10_deg": 81,
+   "gust_kt": 6.0,
+   "temp_c": 5.1,
+   "dew_c": 3.9,
+   "hum_pct": 92,
+   "qfe_hpa": 973.7,
+   "qnh_rel_hpa": 1007.6
+  },
+  {
    "t_utc": "2026-12-22T11:14:26+00:00",
    "age_s": 65,
    "wind_kt": 3.5,
@@ -483,19 +496,6 @@
    "hum_pct": 94,
    "qfe_hpa": 972.5,
    "qnh_rel_hpa": 1006.4
-  },
-  {
-   "t_utc": "2026-12-22T08:10:01+00:00",
-   "age_s": 34,
-   "wind_kt": 0.8,
-   "dir_deg": 38,
-   "dir10_deg": 27,
-   "gust_kt": 3.0,
-   "temp_c": 3.0,
-   "dew_c": 2.1,
-   "hum_pct": 94,
-   "qfe_hpa": 972.3,
-   "qnh_rel_hpa": 1006.2
   }
  ],
  "utc_offset": "3600",
