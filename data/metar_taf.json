@@ -2,33 +2,24 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 212030Z AUTO 16002KT 9999 BKN038 OVC085 06/04 Q1007",
-  "obs_utc": "2026-12-21T20:30:00+00:00",
+  "rawOb": "METAR LFSB 220400Z AUTO 21003KT CAVOK 02/02 Q1002",
+  "obs_utc": "2026-12-22T04:00:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 6,
-  "dewp": 4,
-  "wdir": 160,
-  "wspd": 2,
+  "temp": 2,
+  "dewp": 2,
+  "wdir": 210,
+  "wspd": 3,
   "visib": "6+",
-  "altim": 1007,
-  "cover": "OVC",
-  "clouds": [
-   {
-    "cover": "BKN",
-    "base": 3800
-   },
-   {
-    "cover": "OVC",
-    "base": 8500
-   }
-  ],
+  "altim": 1002,
+  "cover": "CAVOK",
+  "clouds": [],
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 211700Z 2118/2218 16004KT 9999 SCT040 BKN070 PROB30 TEMPO 2207/2212 4000 RA",
-  "issue_utc": "2026-12-21T17:00:00+00:00",
-  "valid_from_utc": "2026-12-21T18:00:00+00:00",
-  "valid_to_utc": "2026-12-22T18:00:00+00:00",
+  "rawTAF": "TAF LFSB 212300Z 2200/2224 17003KT 9999 OVC030 PROB30 TEMPO 2207/2212 4000 RA",
+  "issue_utc": "2026-12-21T23:00:00+00:00",
+  "valid_from_utc": "2026-12-22T00:00:00+00:00",
+  "valid_to_utc": "2026-12-23T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
