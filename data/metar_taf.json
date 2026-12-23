@@ -25,10 +25,10 @@
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 230500Z 2306/2406 24008KT 9999 FEW010 BKN040 PROB40 TEMPO 2306/2310 BKN012 PROB30 TEMPO 2403/2406 BKN014",
-  "issue_utc": "2026-12-23T05:00:00+00:00",
-  "valid_from_utc": "2026-12-23T06:00:00+00:00",
-  "valid_to_utc": "2026-12-24T06:00:00+00:00",
+  "rawTAF": "TAF LFSB 231100Z 2312/2412 26010KT 9999 FEW020 SCT035 TEMPO 2318/2402 VRB03KT PROB30 TEMPO 2403/2406 BKN014",
+  "issue_utc": "2026-12-23T11:00:00+00:00",
+  "valid_from_utc": "2026-12-23T12:00:00+00:00",
+  "valid_to_utc": "2026-12-24T12:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
