@@ -2,18 +2,9 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 241730Z AUTO 25003KT 210V280 CAVOK 08/05 Q1029",
-  "obs_utc": "2026-12-24T17:30:00+00:00",
-  "source": "aviationweather.gov",
-  "temp": 8,
-  "dewp": 5,
-  "wdir": 250,
-  "wspd": 3,
-  "visib": "6+",
-  "altim": 1029,
-  "cover": "CAVOK",
-  "clouds": [],
-  "fltCat": "VFR"
+  "rawOb": "LFSB 241800Z AUTO VRB01KT CAVOK 08/05 Q1028",
+  "obs_utc": "2026-12-24T18:00:00+00:00",
+  "source": "tgftp.nws.noaa.gov"
  },
  "taf": {
   "rawTAF": "TAF LFSB 241700Z 2418/2518 25005KT CAVOK PROB40 TEMPO 2500/2505 4000 RA FEW030TCU TEMPO 2506/2518 BKN007",
