@@ -2,31 +2,31 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 241430Z AUTO 25010KT 9999 FEW022 BKN027 OVC190 09/06 Q1028",
-  "obs_utc": "2026-12-24T14:30:00+00:00",
+  "rawOb": "METAR LFSB 241500Z AUTO 25010KT 9999 FEW027 SCT040 BKN190 09/05 Q1028",
+  "obs_utc": "2026-12-24T15:00:00+00:00",
   "source": "aviationweather.gov",
   "temp": 9,
-  "dewp": 6,
+  "dewp": 5,
   "wdir": 250,
   "wspd": 10,
   "visib": "6+",
   "altim": 1028,
-  "cover": "OVC",
+  "cover": "BKN",
   "clouds": [
    {
     "cover": "FEW",
-    "base": 2200
-   },
-   {
-    "cover": "BKN",
     "base": 2700
    },
    {
-    "cover": "OVC",
+    "cover": "SCT",
+    "base": 4000
+   },
+   {
+    "cover": "BKN",
     "base": 19000
    }
   ],
-  "fltCat": "MVFR"
+  "fltCat": "VFR"
  },
  "taf": {
   "rawTAF": "TAF LFSB 241100Z 2412/2512 25008KT 9999 BKN030 PROB30 TEMPO 2412/2416 26013G23KT TEMPO 2420/2501 VRB04KT PROB40 TEMPO 2500/2505 4000 RA FEW030TCU TEMPO 2506/2512 BKN007",
