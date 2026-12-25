@@ -2,12 +2,12 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 250430Z AUTO 10004KT 9999 OVC031 07/06 Q1028",
-  "obs_utc": "2026-12-25T04:30:00+00:00",
+  "rawOb": "METAR LFSB 250500Z AUTO 08004KT 9999 OVC034 07/06 Q1028",
+  "obs_utc": "2026-12-25T05:00:00+00:00",
   "source": "aviationweather.gov",
   "temp": 7,
   "dewp": 6,
-  "wdir": 100,
+  "wdir": 80,
   "wspd": 4,
   "visib": "6+",
   "altim": 1028,
@@ -15,7 +15,7 @@
   "clouds": [
    {
     "cover": "OVC",
-    "base": 3100
+    "base": 3400
    }
   ],
   "fltCat": "VFR"
