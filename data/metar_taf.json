@@ -20,6 +20,6 @@
   "issue_utc": "2026-12-26T17:00:00+00:00",
   "valid_from_utc": "2026-12-26T18:00:00+00:00",
   "valid_to_utc": "2026-12-27T18:00:00+00:00",
-  "source": "tgftp.nws.noaa.gov"
+  "source": "aviationweather.gov"
  }
 }
