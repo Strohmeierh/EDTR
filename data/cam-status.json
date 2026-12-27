@@ -35,8 +35,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=https%3A%2F%2Fwww.colmar.aeroport.fr%2Fwp-content%2Fuploads%2F2025%2F07%2FImg_Cam.jpg": {
-    "hash": "6b7ed8fd56aebe1a2ea1cd9176b7f7e10f2085b5",
-    "lastChange": 1798404251000,
+    "hash": "4b083777ad6d8edb46612dcf44b92ef36ad2b5b5",
+    "lastChange": 1798404551000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=images-webcams.windy.com/38/1406140938/current/original/1406140938.jpg": {
@@ -70,23 +70,23 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=sg-dittingen.ch/webcam/cam5/live_g.jpg": {
-    "hash": "c955acd5d5990616ec8b0b385448c06854b4d783",
-    "lastChange": 1798404296000,
+    "hash": "c59f0cc5e8020735519c5baef5c9700f249cbc9b",
+    "lastChange": 1798404502000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=stellplatz-freiburg.de/uploads/webcam/webcam.jpg": {
-    "hash": "1f76ca72837ea254c6ff96dc5930d46349cba50b",
-    "lastChange": 1798404302000,
+    "hash": "5ebb3638cf7270723bae236abd1d3a3ae131c440",
+    "lastChange": 1798404722000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=webcam-gewerbepark.ftp-land-in-sicht.de/snap_c1.jpg": {
-    "hash": "487e7b554ac91de2559a5c9310d3651728f932e0",
-    "lastChange": 1798404303000,
+    "hash": "f23860a24a7a9b8f8eed720f7566872b23b72a7d",
+    "lastChange": 1798404723000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=webcam.endenburg.info/aktuell_image.php": {
-    "hash": "c22945414706e0ea8240dec19d1eef96f69b0ff2",
-    "lastChange": 1798404268401,
+    "hash": "20f997edeb08727dd386385b6e92cb50fce19ce4",
+    "lastChange": 1798404576701,
     "source": "bot"
   },
   "https://wsrv.nl/?url=wtvpict.feratel.com/picture/35/3380.jpeg": {
@@ -95,8 +95,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=wtvpict.feratel.com/picture/35/4175.jpeg": {
-    "hash": "3a9caccd72a1996f836e56573d3832741af916fa",
-    "lastChange": 1798400953000,
+    "hash": "3bbc1b38c583b149f26597eba2673898a4e2950a",
+    "lastChange": 1798404553000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.feldberger-hof.de/static/webcam/fh-webcam.jpg": {
@@ -105,13 +105,13 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.freit-ag.ch/images/fluecam.jpg": {
-    "hash": "b156c39cead30587d58190dd27eb63dd4cdf193b",
-    "lastChange": 1798404305000,
-    "source": "origin"
+    "hash": "691dd41318338fa6ab18017703e07da2baf2cc60",
+    "lastChange": 1798404576701,
+    "source": "bot"
   },
   "https://wsrv.nl/?url=www.jacomet.ch/fotos/itingencam/itingencam.jpg": {
-    "hash": "1a35b4393233a021c54e24846fe14791b874fefc",
-    "lastChange": 1798404312000,
+    "hash": "45f7851e2f55f7d9dde6d4932e7b2b4100625cfd",
+    "lastChange": 1798404602000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.lgh-platz.de/cam/cam61.jpg": {
@@ -120,8 +120,8 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.mahrer.ch%2Fcam%2FAlte%2520Br%25C3%25BCcke.jpg": {
-    "hash": "03abcc4d3037f3351893a0b5ea7fffc57292ea5d",
-    "lastChange": 1798404278000,
+    "hash": "0bae46ded277b70c834a885b119dd90cf3ecab75",
+    "lastChange": 1798404735000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.mahrer.ch/cam/Warmbach.jpg": {
@@ -135,18 +135,18 @@
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.schopfheim.de/webcam/gersbach/video.jpg": {
-    "hash": "e3230d63b2c6f2bd6de171387ae56e4eb7b0da74",
-    "lastChange": 1798404280000,
+    "hash": "9f94e44abaacf5e806b74babb407b5f360ac7ff6",
+    "lastChange": 1798404760000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.wetterstation-badenweiler.de/cam.jpg": {
-    "hash": "41c3028d377a70ef5e79fc213d454b3122f0ecc5",
-    "lastChange": 1798404247000,
+    "hash": "3246f56072805723fb35fd63371f3578f5950143",
+    "lastChange": 1798404564000,
     "source": "origin"
   },
   "https://wsrv.nl/?url=www.ziis.de/cam/current_WE.jpg": {
-    "hash": "84c68705b5d2b781acb3a8aa3f36d64ef7605065",
-    "lastChange": 1798404006000,
+    "hash": "1faf9844ac6ed3f473d01a6fdc074e402a81aea2",
+    "lastChange": 1798404606000,
     "source": "origin"
   }
 }
