@@ -3,8 +3,8 @@
 <script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script></head>
 <body style="font-family: system-ui, sans-serif; margin: 16px;">
 <p>Rauchtest für <code>scripts/ai_briefing.py</code> (Repo EDTR, KI-Briefing) in Pyodide, ohne Netz und ohne API-Aufruf
-(Fälle in <code>smoke_cases.py</code>, Antworten in <code>fixtures/</code>, <code>../fixtures/seite/</code> und
-<code>../metar-taf/fixtures/</code>). Aufruf über einen lokalen Webserver mit dem Repo-Root als Wurzel:
+(Fälle in <code>smoke_cases.py</code>, Antworten in <code>fixtures/</code>, <code>../fixtures/seite/</code>,
+<code>../fixtures/heuberg/</code> und <code>../metar-taf/fixtures/</code>). Aufruf über einen lokalen Webserver mit dem Repo-Root als Wurzel:
 <code>http://localhost:&lt;port&gt;/tests/ki-briefing/smoke.html</code> (über <code>file://</code> scheitert fetch).
 Mit <code>?src=&lt;Adresse&gt;</code> wird eine andere Fassung des Skripts geprüft. Dauer rund 1 bis 2 Minuten.
 Skript: <code id="src"></code></p>
@@ -36,6 +36,7 @@ Skript: <code id="src"></code></p>
     '/fix/dipul_temp.json': 'fixtures/dipul_temp.json',
     '/fix/dabs_20261201.json': 'fixtures/dabs_20261201.json',
     '/fix/stetten_heuberg.html': 'fixtures/stetten_heuberg.html',
+    '/fix/schiesswarnung_2026-12-28.html': '../fixtures/heuberg/schiesswarnung_2026-12-28.html',
     '/fix/xc_files.json': 'fixtures/xc_files.json',
     '/fix/xc_activations_932.json': 'fixtures/xc_activations_932.json',
     '/fix/xc_data_932.json': 'fixtures/xc_data_932.json',

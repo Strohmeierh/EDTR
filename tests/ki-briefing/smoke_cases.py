@@ -6,10 +6,13 @@
 #   fixtures/dipul_temp.json        dipul-WFS vom 15.11.2026 (unverändert; einzelne gestellte Gebiete kommen im Test dazu)
 #   fixtures/dabs_20261201.json     DABS-Speicher (geparste Liste) aus HST_01 data/dabs.json, 01.12.2026 Version 4
 #   fixtures/stetten_heuberg.html   Schiesswarnungen Stetten a. k. M. vom 16.11.2026, nur der Abschnitt Heuberg
-#   fixtures/xc_*.json              XContest Airspace API vom 16.11.2026, gekürzt auf die Einträge mit «132»
+#   fixtures/xc_*.json              XContest Airspace API vom 16.11.2026, gekürzt auf die Einträge mit «132»;
+#                                   xc_data_932.json seit 28.12.2026 mit "activations": [] bei ED-R 132 A und B, wie es die
+#                                   echte Datendatei vom 28.12.2026 führt (ohne den Schlüssel: nicht aktivierungsgesteuert)
 #   fixtures/open_meteo_hourly.json Open-Meteo-Stundenblock vom 01.12.2026 (für HST_01 abgerufen, hier als EDTR)
 #   fixtures/claude_antwort.json    gestellte Antwort des Modells (Schema wie BRIEFING_SCHEMA)
 #   ../fixtures/seite/*             MeteoSchweiz Möhlin und VQHA80 vom 01.12.2026, METAR/TAF-Datei
+#   ../fixtures/heuberg/*           Schiesswarnungen Stetten a. k. M. vom 28.12.2026, Abschnitt Heuberg (mit zwei Tippfehlern)
 #   ../metar-taf/fixtures/*         aviationweather.gov METAR/TAF LFSB vom 01.12.2026
 # Vertrag Job <-> Seite: fall_e2e vergleicht den geschriebenen Datensatz mit tests/fixtures/ki/aus_skript.json (das
 # rendert tests/ki-briefing.test.js). Weicht er ab, zeigt smoke.html den echten Inhalt zum Übernehmen an.
@@ -29,7 +32,10 @@
 # Stand 08.12.2026: DABS-Speicher Schema 2 (fall_dabs_speicher: dabs_outside an den Grenzen, «ausserhalb» und Filtertext,
 # Vertrag mit dabs_hits, Fixture tests/fixtures/ki/dabs_speicher.json für die Seitentests; 5 Mutanten dazu; abends
 # flugtag_bis_utc und Beginn zwischen Sonnenuntergang und +30 min, 2 Mutanten dazu).
-# Erwartet: «ALLE OK (141)».
+# Stand 28.12.2026: ED-R 132 Heuberg (fall_heuberg: fehlender XContest-Eintrag mit und ohne Abdeckung, Kennung
+# «aktivierungsgesteuert», echte Tabelle vom 28.12., Rückfall nach unklarer Tabelle nur mit Fenster; 4 Mutanten dazu). Die
+# Einzelfälle stehen in tests/py/test_heuberg.py (wie in HST_01, läuft über node --test).
+# Erwartet: «ALLE OK (150)».
 import contextlib
 import importlib.util
 import io
@@ -1372,7 +1378,8 @@ def fall_heuberg(M):
     check("Heuberg B aus XContest: heute nichts, nächste Aktivierung 24.11. 17:00–22:30, Fenster und Cache der IDs",
           b.get("ok") is True and b.get("heute") == [] and b.get("naechstes") == "24.11. 17:00–22:30"
           and len(b.get("fenster_utc", [])) == 5 and b.get("cache") == {"oaid": 932, "oalast": "2026-11-13T20:02:36Z",
-                                                                         "airid": 9809051, "airid_a": 9809050}, b)
+                                                                         "airid": 9809051, "airid_a": 9809050,
+                                                                         "gesteuert": True, "gesteuert_a": True}, b)
     net2 = Net(route_for(M, now, xc_update="2026-11-17T06:00:00Z"))
     M.heuberg_block(net2, now, hb, attempt_for([]), [])
     check("Heuberg zweiter Lauf: IDs aus dem Cache, die grosse Datendatei wird nicht geholt",
@@ -1386,6 +1393,57 @@ def fall_heuberg(M):
           hb3["a"].get("rueckfall") is True and hb3["a"].get("fenster_utc") == [] and errors == [
               "Heuberg A (Schiesswarnung): ValueError: Format unbekannt: Abschnitt Truppenübungsplatz Heuberg fehlt"]
           and hb3["a"]["grund"] == errors[0], (errors, hb3["a"]))
+
+    # Stand 28.12.2026: fehlender Eintrag, Abdeckung, Kennung, tolerante Tabelle; die Antworten sind aus den Fixtures gebaut
+    def lauf(jetzt, tabelle=None, ohne=(), valid=None, data=None):
+        """heuberg_block mit abgewandelten Antworten; ohne: airid ohne Eintrag, valid: Abdeckung der Aktivierungsdatei."""
+        acts = json.loads(ftxt("xc_activations_932.json"))
+        for airid in ohne:
+            del acts["activations"][airid]
+        acts["valid"] = valid or acts["valid"]
+        extra = {M.HB_XC_API + "/activations/932": Resp(200, json.dumps(acts))}
+        if tabelle is not None:
+            extra[M.HB_A_URL] = Resp(200, tabelle)
+        if data is not None:
+            extra[M.HB_XC_API + "/data/932"] = Resp(200, json.dumps(data))
+        errs = []
+        return M.heuberg_block(Net(route_for(M, jetzt, xc_update=jetzt.isoformat(), extra=extra)), jetzt, None,
+                               attempt_for(errs), errs)
+
+    ab = "2026-11-16T08:03:47Z"
+    b = lauf(now, ohne=["9809051"], valid=[[ab, "2026-11-18T08:03:47Z"]])["b"]
+    check("Heuberg B ohne Eintrag, valid deckt bis Ende des Flugtags: ok, kein_eintrag, keine Fenster",
+          b.get("ok") is True and b.get("kein_eintrag") is True and b.get("heute") == [] and b.get("fenster_utc") == []
+          and b.get("naechstes") is None, b)
+    b = lauf(now, ohne=["9809051"], valid=[[ab, "2026-11-17T12:00:00Z"]])["b"]
+    check("Heuberg B ohne Eintrag, valid endet vor Ende des Flugtags: keine Aussage, Meldung ungekürzt mit dem Ende",
+          b.get("ok") is False and "fenster_utc" not in b and b.get("fehler") ==
+          "Heuberg B (XContest): ValueError: ED-R 132 B ohne Eintrag, Abdeckung der Aktivierungsdaten reicht nicht bis Ende "
+          "des Flugtags (gültig bis 2026-11-17T12:00:00Z)", b)
+    data = json.loads(ftxt("xc_data_932.json"))
+    for x in data["airspaces"]:
+        if x["persistentid"] == "5-EDR132B":
+            del x["activations"]
+    bs = [lauf(now, ohne=o, valid=[[ab, "2026-11-18T08:03:47Z"]], data=data)["b"] for o in (["9809051"], [])]
+    check("Heuberg B laut Datendatei nicht aktivierungsgesteuert (Schlüssel activations fehlt): keine Aussage, auch mit Eintrag",
+          all(b.get("ok") is False and "fenster_utc" not in b
+              and "nicht als aktivierungsgesteuert bekannt" in b.get("fehler", "") for b in bs), bs)
+    echt = ftxt("schiesswarnung_2026-12-28.html")
+    a28, a26 = (lauf(utc(2026, 12, d, 9, 0), tabelle=echt)["a"] for d in (28, 26))
+    check("Heuberg A, echte Tabelle vom 28.12.2026 mit Tippfehlern: am 28.12. «Kein Schiessen» ohne Vorbehalt, am 26.12. "
+          "(Jahr «20262») unsicher",
+          a28.get("heute") == {"datum": "2026-12-28", "kein_schiessen": True, "unsicher": False}
+          and a26.get("heute") == {"datum": "2026-12-26", "kein_schiessen": True, "unsicher": True}
+          and not any("zeilen_unlesbar" in x or "rueckfall" in x for x in (a28, a26)), (a28, a26))
+    alt = "Dienstag, 17.11.2026</td><td>06:45 Uhr bis 22:30 Uhr"
+    unklar = ftxt("stetten_heuberg.html").replace(alt, alt.replace(" Uhr bis", " bis"))
+    grund = "Heuberg A (Schiesswarnung): HeubergUnklar: Format unbekannt: Angabe für heute unlesbar"
+    a_ohne = lauf(now, tabelle=unklar, ohne=["9809050"], valid=[[ab, "2026-11-18T08:03:47Z"]])["a"]
+    a_mit = lauf(now, tabelle=unklar)["a"]
+    check("Heuberg A, Tabelle für heute unklar: ohne Fenster bei XContest bleibt der Tabellenfehler, mit Fenster heute Rückfall",
+          a_ohne == {"ok": False, "quelle": M.HB_A_URL, "fehler": grund} and a_mit.get("ok") is True
+          and a_mit.get("rueckfall") is True and a_mit.get("grund") == grund
+          and a_mit.get("heute") == ["16.11. 01:00 bis 20.11. 01:00"], (a_ohne, a_mit))
 
 
 def fall_skript(M):
@@ -1480,6 +1538,14 @@ MUTANTEN = [
      '"flugtag_bis_utc": iso(until - timedelta(minutes=DABS_AFTER_SUNSET_MIN))', fall_dabs_speicher),
     ("DABS-Speicher: leer auch mit Einträgen", '"leer": parsed.get("leer") is True and not entries',
      '"leer": parsed.get("leer") is True', fall_dabs_speicher),
+    # ED-R 132 Heuberg (28.12.2026): Wege zu einem falschen «nicht aktiv gemeldet»
+    ("Heuberg: Abdeckung nur zum Zeitpunkt des Laufs statt bis Ende des Flugtags", "gueltig <= max(now, ende)", "gueltig <= now",
+     fall_heuberg),
+    ("Heuberg: jeder Luftraum gilt als aktivierungsgesteuert",
+     'self.gesteuert[teil] = isinstance(hits[0].get("activations"), list)', "self.gesteuert[teil] = True", fall_heuberg),
+    ("Heuberg: nach unklarer Tabelle gilt XContest auch ohne Fenster heute",
+     'if res is not None and (not unklar or res["heute"]):', "if res is not None:", fall_heuberg),
+    ("Heuberg: repariertes Jahr gilt als sicher", "return (nah[0], True, False)", "return (nah[0], False, False)", fall_heuberg),
 ]
 
 

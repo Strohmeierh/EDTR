@@ -6,12 +6,14 @@
   {
    "airid": 9809050,
    "persistentid": "5-EDR132A",
-   "name": "EDR132A Heuberg MON-FRI+"
+   "name": "EDR132A Heuberg MON-FRI+",
+   "activations": []
   },
   {
    "airid": 9809051,
    "persistentid": "5-EDR132B",
-   "name": "EDR132B Heuberg NOTAM"
+   "name": "EDR132B Heuberg NOTAM",
+   "activations": []
   },
   {
    "airid": 9809558,
