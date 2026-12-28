@@ -62,6 +62,9 @@
    der Druckfehler. Die Quelle der Daten (sourceNoteDe) steht im Rechenweg unter «AFM:». Der Fehlertext für keine ganze
    Zahl im Gewichtsfeld nennt ein Beispiel je Muster (Höchstgewicht − 30 kg). Ohne diese Felder (Tecnam P2008) ist das
    HTML unverändert.
+   VERSION 4 (Wunsch des Benutzers vom 28.12.2026): Die Druckhöhe in der Zeile Messwerte und bei den Eingaben im
+   Rechenweg ist ein Knopf mit "?" und öffnet das Fenster #pa-modal der Seite mit ihrer Herleitung (paHelpHtml, dieselben
+   Zahlen wie die Karte). Fehlt das Fenster (alte Seite aus dem Cache), bleibt sie reiner Text.
    Browser: window.EdtrPerf = { update, version, _tick }. Node: reine Funktionen für die Tests.
    VERSION gleich dem ?v= in index.html und in perf/perf.js halten.
    Browsercode in ES2015, ohne Optional Chaining, Nullish Coalescing und Lookbehind. */
@@ -74,7 +77,7 @@
 }(typeof self !== 'undefined' ? self : this, function (core) {
   'use strict';
 
-  var VERSION = 3;
+  var VERSION = 4;
 
   var STALE_MIN = 45;          // Messwerte älter: keine Zahlen
   var FUTURE_MIN = 5;          // Messzeit weiter in der Zukunft: keine Zahlen
@@ -153,6 +156,12 @@
     // Zusatz zum QNH in der Messwertzeile bei der Platzstation (Befund N2): QNH aus Möhlin bzw. Platz-QNH ohne Vergleich
     qnhMoe: 'Möhlin',
     qnhUnchecked: 'ohne Vergleichswert',
+    // Fenster zur Druckhöhe: woher der QNH stammt (qnhMoeLabel wie srcLabel von Möhlin in index.html) und warum die
+    // Handrechnung leicht abweichen kann
+    qnhMoeLabel: 'MeteoSchweiz Möhlin (10 km)',
+    qnhFromQfe: 'gerechnet aus dem Luftdruck am Platz',
+    qnhDeviates: 'weil der Wert der Platzstation abweicht',
+    paHandDiff: 'Gerechnet wird mit ungerundeten Zahlen, darum weicht die Handrechnung mit den angezeigten Stellen hier leicht ab.',
     // Pistenzustand EDTR: keine Meldung; nass bei Regen in Möhlin in der letzten Stunde (Vorgabe R12 vom 01.12.2026).
     // dryRate: kein Regen in der Rate, die Stundensumme fehlt
     dry: 'Trocken gerechnet (Möhlin: kein Regen in der letzten Stunde).',
@@ -181,6 +190,10 @@
     // Legende über dem Tabellenausschnitt (VERSION 10), nach «AFM-Tabelle in m: »; blau ist auch eine direkt abgelesene
     // Zeile oder Spalte (genau auf einem Tabellenwert, unter der Tabelle, über dem grössten Tabellenwind)
     calcAfm: 'oben Rollstrecke, unten über 15&nbsp;m, blau die Eingabe oder der abgelesene Wert',
+    // Fenster zur Druckhöhe (paHelpHtml): ohne Rechnung, wofür die Zahl dient
+    paNone: 'Keine aktuellen Messwerte',
+    paUse: 'Die Druckhöhe ist die Höhe, die der Höhenmesser anzeigt, wenn er auf 1013&nbsp;hPa eingestellt ist. Mit ihr und der ' +
+      'Temperatur geht man in die AFM-Tabellen. Nicht die Dichtehöhe nehmen, sonst zählt die Temperatur doppelt.',
     // Abfluggewicht: Beschriftung des Felds, Fehlertexte (reiner Text, ohne HTML; Über- und Untergrenze mit Zahlen in
     // parseMass) und Sätze der Zeile «Start … nicht möglich» je Piste
     massLabel: 'Abfluggewicht in kg',
@@ -278,6 +291,17 @@
     '.perf-nw { white-space: nowrap; }',
     '.perf-head { color: var(--text-muted); margin: 0 0 6px; }',
     '.perf-meas { color: var(--text-muted); margin: 0 0 8px; }',
+    // Druckhöhe als Knopf mit "?" (öffnet das Fenster mit dem Rechenweg): Text wie die Umgebung, "?" wie .da-hilfe in
+    // index.html, sichtbar 16 px und ohne Einfluss auf die Zeilenhöhe. Trefffläche über ::after mindestens 32 px hoch; oben nur
+    // 5 px, damit sie im Rechenweg nicht über die Zeile zum Aufklappen reicht
+    '.perf-pa { position: relative; display: inline-block; margin: 0; padding: 0; border: 0; background: none; font: inherit; ' +
+      'color: inherit; letter-spacing: inherit; text-align: inherit; white-space: nowrap; cursor: pointer; border-radius: 4px; ' +
+      '-webkit-appearance: none; -moz-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; }',
+    '.perf-pa::after { content: \'\'; position: absolute; top: -5px; right: -4px; bottom: -9px; left: -4px; }',
+    '.perf-pa:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }',
+    '.perf-pa-q { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 16px; ' +
+      'height: 16px; margin: -2px 0 -2px 2px; vertical-align: middle; background: var(--card-bg); border: 1px solid var(--accent); ' +
+      'color: var(--accent); border-radius: 50%; font-size: 0.66rem; font-weight: 700; line-height: 1; letter-spacing: 0; }',
     '.perf-note { color: #fcd34d; font-size: 0.78rem; margin: 0 0 8px; }',
     '.perf-cond { color: var(--text-muted); font-size: 0.78rem; margin: 0 0 12px; }',
     '.perf-cond.perf-warn { color: #fcd34d; background: rgba(245, 158, 11, 0.12); border-left: 3px solid #f59e0b; padding: 8px 10px; font-size: 0.82rem; font-weight: 600; }',
@@ -388,6 +412,7 @@
     '.perf-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }',
     '@media (hover: hover) {',
     '  .perf-teaser:hover { border-color: var(--accent); }',
+    '  .perf-pa:hover .perf-pa-q { background: var(--accent); color: var(--bg); }',
     '}',
     '@media (max-width: 600px) {',
     '  .perf-box { margin-bottom: 10px; }',
@@ -604,7 +629,8 @@
       wx: { tempC: w.tempC, qnhHpa: w.qnhHpa, windDirTrue: dir, windKt: w.windKt },
       gustKt: isNum(w.gustKt) && w.gustKt >= 0 ? w.gustKt : null,      // nur Anzeige
       rain1hMm: rainValue(w.rain1hMm),
-      rainMmH: rainValue(w.rainMmH)
+      rainMmH: rainValue(w.rainMmH),
+      qnhTime: isNum(w.qnhTime) ? w.qnhTime : w.time                   // nur Anzeige (Fenster zur Druckhöhe)
     };
     if (w.src === 'platz') {
       a.samples = samples;
@@ -962,12 +988,21 @@
     return [TEXT.internal];
   }
 
+  // Druckhöhe in ft (aufgerundet) für die Zeile Messwerte und die Eingaben im Rechenweg. Mit help ein Knopf mit "?", der das
+  // Fenster mit der Herleitung öffnet, sonst (Seite ohne dieses Fenster) reiner Text
+  function paText(res, help) {
+    var ft = fmtInt(ceilEps(res.pressureAltitudeFt));
+    if (!help) return 'Druckhöhe ' + ft + '&nbsp;ft';
+    return '<button type="button" class="perf-pa" aria-haspopup="dialog" title="Rechenweg anzeigen" aria-label="Druckhöhe ' + ft +
+      ' ft, Rechenweg anzeigen">Druckhöhe ' + ft + '&nbsp;ft <span class="perf-pa-q" aria-hidden="true">?</span></button>';
+  }
+
   // Messwerte: «MeteoSchweiz Möhlin (10 km) 15:30 (vor 5 min): 4,7 °C · QNH 1010,1 hPa · Wind 062°/17,2 kt, Böen 25 kt ·
   // Druckhöhe 1.212 ft» (Richtung dreistellig; die Druckhöhe in m nur im Rechenweg und nur bei Tabellen in m).
   // windOff (USE_REMOTE_WIND false): hinter dem Wind «(nicht angerechnet)». Platzstation: der Wind der jüngsten Meldung
   // mit «(Momentanwert)», die höchste Böe des Fensters als «Böe 2 kt»: «… · Wind 025°/1,0 kt (Momentanwert), Böe 2 kt ·»;
   // ein QNH aus Möhlin mit «(Möhlin)», ein Platz-QNH ohne Vergleich mit Möhlin mit «(ohne Vergleichswert)» (Befund N2)
-  function measHtml(a, res, nowMs, windOff) {
+  function measHtml(a, res, nowMs, windOff, paHelp) {
     var w = a.wx, platz = a.src === 'platz';
     var qnhNote = '';
     if (platz && a.qnhSrc === 'moe') qnhNote = ' (' + TEXT.qnhMoe + ')';
@@ -979,7 +1014,7 @@
     if (platz) s += ' (Momentanwert)';
     if (a.gustKt !== null) s += (platz ? ', Böe ' : ', Böen ') + fmtKt(a.gustKt) + '&nbsp;kt';
     if (windOff) s += ' (nicht angerechnet)';
-    s += ' · Druckhöhe ' + fmtInt(ceilEps(res.pressureAltitudeFt)) + '&nbsp;ft';
+    s += ' · ' + paText(res, paHelp);
     return '<div class="perf-meas">' + s + '</div>';
   }
 
@@ -1849,6 +1884,73 @@
     return s.join(' ');
   }
 
+  // QNH im Fenster zur Druckhöhe: MeteoSchweiz liefert Zehntel. Am Platz ist er aus dem Platzdruck gerechnet, dort vier
+  // Stellen, damit die Handrechnung aufgeht; abgeschnitten wie im Fenster zur Dichtehöhe (daQnh in index.html, zwei Stellen)
+  function fmtQnhHelp(a) {
+    var v = a.wx.qnhHpa;
+    if (a.qnhSrc !== 'platz' && Math.abs(v * 10 - Math.round(v * 10)) < 1e-6) return fmtQnh(v);
+    return (Math.floor(v * 1e4 + 1e-6) / 1e4).toFixed(4).replace('.', ',');
+  }
+
+  // Herkunft und Messzeit des QNH im Fenster zur Druckhöhe, mit den Zusätzen der Messwertzeile (Möhlin, ohne Vergleichswert)
+  function qnhSourceText(a, nowMs) {
+    var platz = a.src === 'platz', moe = platz && a.qnhSrc === 'moe';
+    var s = [moe ? TEXT.qnhMoeLabel : esc(clip(a.srcLabel, LABEL_MAX)), fmtStamp(a.qnhTime, nowMs) + '&nbsp;Uhr'];
+    if (platz && a.qnhSrc === 'platz') s.push(TEXT.qnhFromQfe);
+    if (moe && a.qnhCheck === 'abweichung') s.push(TEXT.qnhDeviates);
+    if (platz && !moe && a.qnhCheck === 'ungeprueft') s.push(TEXT.qnhUnchecked);
+    return s.filter(str).join(', ');
+  }
+
+  // Ungerundete Druckhöhe im Fenster: eine Nachkommastelle, mehr nur, wenn das Aufrunden aus der angezeigten Zahl sonst nicht
+  // hervorginge (1485,04 zeigt 1485,04 statt 1485,0)
+  function fmtPaRaw(x) {
+    var d = 1;
+    while (d < 9 && ceilEps(Number(x.toFixed(d))) !== ceilEps(x)) d++;
+    return fmtDec(x, d);
+  }
+
+  // Satz im Fenster zur Druckhöhe, wenn die Handrechnung mit den angezeigten Stellen (QNH, Faktor) die angezeigte Druckhöhe raw
+  // oder die ganzen ft nicht trifft, sonst leer
+  function paHandNote(elevFt, qnh, paFt, raw) {
+    var k = core.pressureAltitudeFt(0, 0);
+    var hand = elevFt + core.pressureAltitudeFt(0, Number(qnh.replace(',', '.'))) * Math.round(k) / k;
+    return fmtDec(hand, raw.split(',')[1].length) === raw && ceilEps(hand) === ceilEps(paFt) ? '' : TEXT.paHandDiff + ' ';
+  }
+
+  /* ── Fenster "Rechenweg Druckhöhe" (VERSION 4, rein) ─────────
+     Inhalt von #pa-modal-content aus dem Modell von buildModel: dieselben Zahlen wie die Karte, die Druckhöhe aus dem Kern.
+     Aufbau und Klassen (da-…, brf-…, ai-sec) wie das Fenster zur Dichtehöhe in index.html. Jede Höhe trägt "ft", damit der
+     Tausenderpunkt neben den Dezimalkommas eindeutig bleibt. Ohne Rechnung ein Hinweis. */
+  function paHelpHtml(m) {
+    if (!m || m.kind !== 'result') return '<div class="brf-item-text" style="padding:10px 0;">' + TEXT.paNone + '</div>';
+    var qnh = fmtQnhHelp(m.a);
+    var elevFt = m.af.elevation.value, paFt = m.res.pressureAltitudeFt, upFt = ceilEps(paFt), raw = fmtPaRaw(paFt);
+    var ganz = Math.floor(m.a.wx.qnhHpa), faustFt = elevFt + (1013 - ganz) * 28, diff = faustFt - upFt;
+    var elev = fmtInt(elevFt) + '&nbsp;ft', k = fmtInt(core.pressureAltitudeFt(0, 0)) + '&nbsp;ft';   // der Kern bei QNH 0 liefert genau den Faktor der Formel
+    function wert(name, zahl, herkunft) {
+      return '<div class="da-wert"><span>' + name + (herkunft ? '<span class="da-herkunft">' + herkunft + '</span>' : '') +
+        '</span><b>' + zahl + '</b></div>';
+    }
+    return '<div class="ai-sec">Ausgangswerte</div>' +
+      wert('Platzhöhe', elev) +
+      wert('QNH', qnh + '&nbsp;hPa', qnhSourceText(m.a, m.nowMs)) +
+      '<div class="ai-sec">Rechnung</div>' +
+      '<div class="brf-item"><div class="brf-item-text">Druckhöhe = Platzhöhe + ' + k + ' × (1 − (QNH / 1013,25&nbsp;hPa)<sup>0,190263</sup>)</div>' +
+      '<div class="da-rech">' + elev + ' + ' + k + ' × (1 − (' + qnh + ' / 1013,25)<sup>0,190263</sup>) =&nbsp;<b>' + raw + '&nbsp;ft</b></div>' +
+      '<div class="da-rech">Aufgerundet auf ganze ft =&nbsp;<b>' + fmtInt(upFt) + '&nbsp;ft</b></div>' +
+      '<div class="brf-item-text">' + paHandNote(elevFt, qnh, paFt, raw) + 'Die hochgestellte Zahl ist ein Exponent (Taste "xʸ" auf dem Taschenrechner).</div></div>' +
+      '<div class="ai-sec">Faustformel zum Vergleich</div>' +
+      '<div class="da-faust">Die Handrechnung, wie Piloten sie lernen und wie sie auch manche Online-Rechner zeigen, mit dem QNH in ganzen hPa (abgerundet).</div>' +
+      '<div class="da-faust">Druckhöhe ≈ Platzhöhe + (1013 − QNH) × 28&nbsp;ft<br>' + elev + ' + (1013 − ' + ganz + ') × 28&nbsp;ft ≈&nbsp;<b>' + fmtInt(faustFt) + '&nbsp;ft</b></div>' +
+      '<div class="da-faust">' + (diff === 0 ? 'Das ist hier gleich viel wie der exakte Wert.'
+        : 'Das sind ' + fmtInt(Math.abs(diff)) + '&nbsp;ft ' + (diff < 0 ? 'unter' : 'über') + ' dem exakten Wert. Der Unterschied kommt vom QNH in ganzen hPa ' +
+          'und von den gerundeten Faustzahlen (1013&nbsp;hPa, 28&nbsp;ft je hPa).') +
+      ' Der Rechner zeigt immer den exakten Wert.</div>' +
+      '<div class="ai-sec">Wofür</div>' +
+      '<div class="brf-item-text">' + TEXT.paUse + '</div>';
+  }
+
   // Liest eine Tabelle des Musters die Druckhöhe in m (Achse pressureAltitude in m, E1)? Nur dann steht im Rechenweg zur
   // Druckhöhe in ft auch der Wert in m (Höhen sonst nur in ft, Vorgabe EDTR).
   function paAxisInMeters(ac) {
@@ -1863,14 +1965,14 @@
 
   // masses: { takeoff: Gewicht und Starttabelle(n), landing: Landegewicht und Landetabelle(n) oder null };
   // windOff: Wind aus Möhlin nicht angerechnet (USE_REMOTE_WIND false)
-  function detailsHtml(ac, af, res, open, masses, windOff) {
+  function detailsHtml(ac, af, res, open, masses, windOff, paHelp) {
     var mass = masses.takeoff;
     var h = ['<details class="perf-details"' + (open ? ' open' : '') + '><summary>Rechenweg und Quellen</summary><div class="perf-calc">'];
     // «Eingaben: 650 kg, Landung 650 kg · Druckhöhe 1.212 ft (QNH 1001,5, Platz 925 ft) · 4,7 °C · nass»; liest eine
     // Tabelle die Druckhöhe in m: «Druckhöhe 1.212 ft = 370 m (…)»
     h.push('<p><span class="perf-calc-h">Eingaben:</span> ' + [
       massEntry(mass, masses.landing),
-      'Druckhöhe ' + fmtInt(ceilEps(res.pressureAltitudeFt)) + '&nbsp;ft' +
+      paText(res, paHelp) +
         (isNum(res.pressureAltitudeTableM) && paAxisInMeters(ac) ? ' = ' + fmtInt(res.pressureAltitudeTableM) + '&nbsp;m' : '') +
         ' (QNH ' + fmtQnh(res.input.qnhHpa) + ', Platz ' + fmtInt(af.elevation.value) + '&nbsp;ft)',
       fmtDec(res.input.tempC, 1) + '&nbsp;°C',
@@ -1908,7 +2010,8 @@
   // ctx: { dataState: 'loading'|'ready'|'error', list, selectedId, notice, aircraft, airfield,
   //        wx (window.EDTR_WX), nowMs, detailsOpen, afmTag (Vorgabe TEASER_AFM_TAG),
   //        remoteWind (Wind aus Möhlin anrechnen; Vorgabe USE_REMOTE_WIND; gilt nicht für die Platzstation),
-  //        massText (übernommene Eingabe des Gewichtsfelds; fehlt sie oder ist sie null, gilt das Höchstgewicht) }
+  //        massText (übernommene Eingabe des Gewichtsfelds; fehlt sie oder ist sie null, gilt das Höchstgewicht),
+  //        paHelp (true: die Seite hat das Fenster #pa-modal, die Druckhöhe ist ein Knopf; Vorgabe false) }
   // kind: internal | loading | data-error | no-wx | mass-error | calc-error | no-direction | no-runway | wind-variable |
   //       result.
   // core.compute läuft einmal, ein zweites Mal ohne Wind nur im Zustand result mit angerechnetem Gegenwind aus Möhlin
@@ -1932,7 +2035,7 @@
       remoteWind: typeof ctx.remoteWind === 'boolean' ? ctx.remoteWind : USE_REMOTE_WIND,
       ac: null, af: null, a: null, rn: null, ws: null, res: null, hintKind: null, computed: null,
       windSrc: null, platzWind: null,
-      windCredited: false, windCheck: null, mass: null, massLanding: null, massError: null
+      windCredited: false, windCheck: null, mass: null, massLanding: null, massError: null, paHelp: ctx.paHelp === true
     };
     if (!core || core.VERSION !== VERSION) return m;
     if (ctx.dataState === 'loading') {
@@ -2071,7 +2174,7 @@
     } else {
       remote = windOff ? '' : '<div class="' + (m.windCredited ? 'perf-note' : 'perf-hint') + '">' + TEXT.remoteNote + '</div>';
     }
-    return head + measHtml(m.a, m.res, m.nowMs, windOff) + remote +
+    return head + measHtml(m.a, m.res, m.nowMs, windOff, m.paHelp) + remote +
       ruleHtml(m.res) + conditionHtml(m.rn, m.ws, m.ac, m.res) +
       (hint ? '<div class="perf-hint">' + hint + '</div>' : '') +
       '<div class="perf-grid">' + m.computed.map(function (rw, i) {
@@ -2080,7 +2183,7 @@
       factorLineHtml(m.ac) +
       // im Rechenweg «· Wind nicht angerechnet» auch, wenn die Platzstation keinen Gegenwind liefert (sonst «windstill»)
       detailsHtml(m.ac, m.af, m.res, m.detailsOpen, { takeoff: m.mass, landing: m.massLanding },
-        windOff || !!PLATZ_OFF_HINT[m.hintKind]) + foot;
+        windOff || !!PLATZ_OFF_HINT[m.hintKind], m.paHelp) + foot;
   }
 
   // Gesamte Karte als HTML (rein, für Node-Tests)
@@ -2211,12 +2314,12 @@
       '<span class="' + (load ? 'perf-t-load' : 'perf-t-state') + '">' + teaserStateText(m) + '</span>';
   }
 
-  // Karte und Kurzzeile aus einer Rechnung: { sel, mass, body, teaser, selectedId, kind, massError };
-  // sel + mass + body === renderHtml(ctx)
+  // Karte und Kurzzeile aus einer Rechnung: { sel, mass, body, teaser, selectedId, kind, massError, pa };
+  // sel + mass + body === renderHtml(ctx), pa = Inhalt des Fensters zur Druckhöhe
   function renderParts(ctx) {
     var m = buildModel(ctx);
     return { sel: selectHtml(m), mass: massHtml(m), body: bodyHtml(m), teaser: teaserHtml(m), selectedId: m.selectedId, kind: m.kind,
-      massError: m.massError };
+      massError: m.massError, pa: paHelpHtml(m) };
   }
 
   /* ── Browser ───────────────────────────────────────────────── */
@@ -2230,6 +2333,8 @@
     // «noch am Tippen» übernommen und wird beim Verlassen voll geprüft; massSeq macht einen offenen Takt der Eingabe
     // ungültig; massDay = Tag (Ortszeit) der Eingabe; massErrShown = Fehlertext am Feld; massEnterAt = Beginn eines
     // Antippens des Felds ohne Fokus (0: keines); massSelectArmed = der Takt nach dem Fokus darf noch markieren.
+    // Fenster zur Druckhöhe: pa = #pa-modal (null: fehlt), paHtml = Inhalt zur gezeigten Rechnung, lastPa = zuletzt
+    // geschrieben, paInCalc = geöffnet vom Knopf im Rechenweg (sonst Zeile Messwerte).
     var S = {
       card: null, content: null, box: null, sel: null, mass: null, body: null, teaser: null, started: false,
       index: null, aircraft: null, airfield: null, selectedId: null, pendingId: null, notice: null,
@@ -2237,11 +2342,13 @@
       wx: null, hasUpdate: false, fatal: false,
       massDraft: null, massText: null, massOk: null, massOkDay: null, massPending: false, massSeq: 0, massDay: null, massErrShown: '',
       massEnterAt: 0, massSelectArmed: false,
+      pa: null, paContent: null, paClose: null, paHtml: '', lastPa: null, paInCalc: false,
       lastSelKey: null, lastMass: null, lastBody: null, lastTeaser: null
     };
     var FATAL_MODEL = { kind: 'internal', ac: null, notice: null };
     var FATAL_BODY = bodyHtml(FATAL_MODEL);
     var FATAL_TEASER = teaserHtml(FATAL_MODEL);
+    var FATAL_PA = paHelpHtml(FATAL_MODEL);
 
     function storeGet(k) { try { return win.localStorage.getItem(k); } catch (e) { return null; } }
     function storeSet(k, v) { try { win.localStorage.setItem(k, v); } catch (e) { /* privat: nur im Speicher */ } }
@@ -2266,6 +2373,7 @@
         if (S.mass) S.mass.innerHTML = '';
         S.body.innerHTML = FATAL_BODY;
         if (S.teaser) S.teaser.innerHTML = FATAL_TEASER;
+        writePa(FATAL_PA);
       } catch (e) { /* nichts mehr zu tun */ }
       S.lastSelKey = '';
       S.lastMass = '';
@@ -2450,7 +2558,7 @@
         dataState: S.dataState, list: S.index ? S.index.list : null,
         selectedId: S.pendingId || S.selectedId || (S.index ? S.index.def : null), notice: S.notice,
         aircraft: S.aircraft, airfield: S.airfield,
-        wx: S.wx, nowMs: Date.now(), detailsOpen: !!(d && d.open), massText: S.massText
+        wx: S.wx, nowMs: Date.now(), detailsOpen: !!(d && d.open), massText: S.massText, paHelp: !!S.pa
       });
     }
 
@@ -2484,6 +2592,7 @@
           S.teaser.innerHTML = p.teaser;
           S.lastTeaser = p.teaser;
         }
+        writePa(p.pa);
         syncMassError(p.massError);
       } catch (e) {
         showFatal();
@@ -2603,6 +2712,63 @@
       chooseAircraft(entry, seq, true);
     }
 
+    /* ── Fenster "Rechenweg Druckhöhe" (#pa-modal in index.html) ── */
+    function paOpen() { return !!S.pa && S.pa.classList.contains('open'); }
+    // Inhalt zur zuletzt gezeigten Rechnung, geschrieben nur bei offenem Fenster und geändertem HTML
+    function writePa(html) {
+      S.paHtml = html;
+      if (!paOpen() || html === S.lastPa) return;
+      S.paContent.innerHTML = html;
+      S.lastPa = html;
+    }
+    // Der Knopf, der geöffnet hat; nach neuem Zeichnen ein neues Element, darum immer frisch gesucht
+    function paButton() { return S.body.querySelector(S.paInCalc ? '.perf-details .perf-pa' : '.perf-meas .perf-pa'); }
+    function openPa() {
+      S.pa.classList.add('open');
+      writePa(S.paHtml);
+      var sb = S.pa.querySelector('.brf-modal-body');
+      if (sb) sb.scrollTop = 0;
+      doc.body.style.overflow = 'hidden';
+      S.paClose.focus({ preventScroll: true });
+    }
+    function closePa() {
+      if (!paOpen()) return;
+      S.pa.classList.remove('open');
+      // sonst bleibt die Sperre für das andere Fenster
+      if (!doc.querySelector('.brf-modal.open, .lightbox.open')) doc.body.style.overflow = '';
+      // Fokus zurück auf den Knopf, der geöffnet hat
+      var b = paButton();
+      if (b) b.focus({ preventScroll: true });
+    }
+    // Delegiert auf #perf-body: Der Knoten bleibt, sein Inhalt wird bei jeder Änderung neu geschrieben. Hat das Gewichtsfeld
+    // noch den Fokus, würde sein Verlassen beim Drücken die Karte neu zeichnen und der Klick ginge verloren: Darum bleibt
+    // der Fokus beim Drücken dort und das Feld wird erst beim Klick verlassen (ist das Gewicht ungültig, fehlt der Knopf danach)
+    function paTarget(e) {
+      var t = e && e.target;
+      return t && t.closest ? t.closest('.perf-pa') : null;
+    }
+    function onBodyMouseDown(e) { if (massFocused() && paTarget(e)) e.preventDefault(); }
+    function onBodyClick(e) {
+      var b = paTarget(e);
+      if (!b) return;
+      S.paInCalc = !!b.closest('.perf-details');
+      if (massFocused()) massField().blur();
+      if (paButton()) openPa();
+    }
+    // Ohne vollständiges Fenster (alte Seite aus dem Cache) bleibt S.pa null und die Druckhöhe reiner Text
+    function initPa() {
+      var pa = doc.getElementById('pa-modal'), content = doc.getElementById('pa-modal-content');
+      var x = doc.getElementById('pa-modal-close'), x2 = doc.getElementById('pa-modal-close2');
+      if (!pa || !content || !x || !x2) return;
+      S.pa = pa;
+      S.paContent = content;
+      S.paClose = x;
+      [x, x2, pa.querySelector('.brf-modal-backdrop')].forEach(function (el) { if (el) el.addEventListener('click', closePa); });
+      doc.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePa(); });
+      S.body.addEventListener('mousedown', onBodyMouseDown);
+      S.body.addEventListener('click', onBodyClick);
+    }
+
     // Auf- und Zuklappen der Kurzzeile merken (Standard zu), wie edtr-wx-open in index.html
     function onToggle() {
       if (S.box.open) storeSet(OPEN_KEY, '1');
@@ -2647,6 +2813,7 @@
       S.mass.addEventListener('touchstart', onMassPointerDown, { passive: true });
       S.mass.addEventListener('mouseup', onMassMouseUp);
       S.mass.addEventListener('click', onMassClick);
+      initPa();
       if (S.box !== card) {
         if (storeGet(OPEN_KEY) === '1') S.box.open = true;   // vor dem ersten Anzeigen
         S.box.addEventListener('toggle', onToggle);
@@ -2701,6 +2868,8 @@
     parseIndex: parseIndex,
     renderHtml: renderHtml,
     renderParts: renderParts,
+    buildModel: buildModel,
+    paHelpHtml: paHelpHtml,
     boot: boot
   };
 }));
