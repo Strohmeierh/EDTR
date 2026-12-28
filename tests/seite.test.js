@@ -278,14 +278,18 @@ test('Dichtehöhe für 925 ft: grün bis 2.500 ft, gelb darüber, rot über 3.50
     page(false).fns.renderAll(el, w);
     return el.innerHTML;
   }
-  const da = (h) => { const m = /Dichtehöhe<\/div><div class="wx-stat-value" style="color:(#[0-9a-f]{6}); white-space: nowrap;">(-?[\d.]+)&nbsp;ft<\/div>/.exec(h); return m ? [m[1], m[2]] : null; };
-  // QNH 1013,25: Druckhöhe = 925 ft; Dichtehöhe = 925 + 118,8 × (T − 13,15)
-  assert.deepEqual(da(show({ tempC: 26, qnh: 1013.25 })), ['#10b981', '2.452']);
-  assert.deepEqual(da(show({ tempC: 27, qnh: 1013.25 })), ['#f59e0b', '2.570']);
-  assert.deepEqual(da(show({ tempC: 34, qnh: 1013.25 })), ['#f59e0b', '3.402']);
-  assert.deepEqual(da(show({ tempC: 35, qnh: 1013.25 })), ['#ef4444', '3.521']);
-  assert.deepEqual(da(show({ tempC: 4.6, qnh: 1029.5 })), ['#10b981', '-654']);
-  assert.ok(SRC.includes("var daColor  = densAlt > 3500 ? '#ef4444' : densAlt > 2500 ? '#f59e0b' : '#10b981';"), 'Grenzen 2.500/3.500 ft');
+  // zwischen Beschriftung und Zahl steht seit 28.12.2026 der Hilfe-Knopf "?" (Einzelheiten: tests/dichtehoehe.test.js)
+  const da = (h) => { const m = /Dichtehöhe<button [^>]*>\?<\/button><\/div><div class="wx-stat-value" style="color:(#[0-9a-f]{6}); white-space: nowrap;">(-?[\d.]+)&nbsp;ft<\/div>/.exec(h); return m ? [m[1], m[2]] : null; };
+  // Seit 28.12.2026 (Version 2) exakt nach ICAO-Standardatmosphäre statt mit der Faustformel 925 + 118,8 × (T − 13,15), damit
+  // Kachel und Streckenrechner gleich rechnen. Sollwerte unabhängig aus Dichte = p / (R × T) gerechnet; die Schwellen sind
+  // unverändert. QNH 1013,25: Druckhöhe = 925 ft (früher 2.452, 2.570, 3.402, 3.521 und bei 4,6 °C und 1029,5 hPa -654 ft)
+  assert.deepEqual(da(show({ tempC: 26, qnh: 1013.25 })), ['#10b981', '2.406']);
+  assert.deepEqual(da(show({ tempC: 27, qnh: 1013.25 })), ['#f59e0b', '2.518']);
+  assert.deepEqual(da(show({ tempC: 35, qnh: 1013.25 })), ['#f59e0b', '3.399']);
+  assert.deepEqual(da(show({ tempC: 36, qnh: 1013.25 })), ['#ef4444', '3.507']);
+  assert.deepEqual(da(show({ tempC: 4.6, qnh: 1029.5 })), ['#10b981', '-658']);
+  assert.ok(SRC.includes('var DA_GELB_FT = 2500, DA_ROT_FT = 3500;') &&
+    SRC.includes("function daFarbe(densAlt) { return densAlt > DA_ROT_FT ? '#ef4444' : densAlt > DA_GELB_FT ? '#f59e0b' : '#10b981'; }"), 'Grenzen 2.500/3.500 ft');
   assert.equal(da(show({ tempC: 20 })), null, 'ohne QNH keine Dichtehöhe');
   // Wolkenbasis: Station Möhlin 343 m + Spread × 122 m; über Platz minus 282 m; je auf 100 ft
   const cb = (h) => /Wolkenbasis \(Schätzung\)<\/div><div class="wx-stat-value" style="white-space:nowrap;">([\d.]+)&nbsp;ft<\/div><div class="wx-stat-sub" style="white-space:nowrap;">MSL<br>≈&nbsp;([\d.]+)&nbsp;ft über Platz/.exec(h).slice(1);
@@ -1546,7 +1550,7 @@ test('Detail-Fenster: Titelzeile fest, eigener Scrollbereich, Knopf «Schliessen
   assert.ok(H.includes('\n    .brf-modal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }\n'));
   assert.ok(H.includes('\n    #ai-modal .brf-modal-card { max-width: 640px; }\n'));
 
-  [['brf-modal', 'closeBrfModal'], ['ai-modal', 'closeAiModal']].forEach(([id, fn]) => {
+  [['brf-modal', 'closeBrfModal'], ['ai-modal', 'closeAiModal'], ['da-modal', 'closeDaModal']].forEach(([id, fn]) => {
     const a = H.indexOf('<div class="brf-modal" id="' + id + '"');
     assert.ok(a >= 0 && H.indexOf('<div class="brf-modal" id="' + id + '"', a + 1) < 0, id);
     const blk = H.slice(a, H.indexOf('\n  </div>\n', a));
@@ -1582,5 +1586,7 @@ test('Detail-Fenster: Titelzeile fest, eigener Scrollbereich, Knopf «Schliessen
   assert.equal(fnSrc('    function openBrfModal() {', '    function closeBrfModal() {').split(top).length, 2, 'openBrfModal');
   assert.equal(fnSrc('    function openAiModal() {', '    function closeAiModal() {').split(top).length, 2, 'openAiModal');
   assert.ok(!/scrollTop/.test(fnSrc('    function renderAiModal() {', '    function aiModalOpen() {')), 'renderAiModal');
-  assert.equal(H.split('scrollTop = 0').length, 3, 'scrollTop nur in den beiden Öffnen-Funktionen');
+  assert.equal(fnSrc('    function openDaModal() {', '    function closeDaModal() {').split(top).length, 2, 'openDaModal');   // Rechenweg Dichtehöhe, seit 28.12.2026
+  assert.ok(!/scrollTop/.test(fnSrc('    function renderDaModal() {', '    function daModalOpen() {')), 'renderDaModal');
+  assert.equal(H.split('scrollTop = 0').length, 4, 'scrollTop nur in den drei Öffnen-Funktionen');
 });
