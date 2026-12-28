@@ -101,6 +101,8 @@ function afmGrids(html) {
   return out;
 }
 const AFM_LEGEND = 'AFM-Tabelle in m: oben Rollstrecke, unten über 15 m, blau die Eingabe oder der abgelesene Wert';
+// Landung (VERSION 5): eigene Spaltentitel, dann ihre Legende
+const AFM_LEGEND_LDG = 'Rollstrecke gesamt ab 15 m Höhe AFM-Tabelle in m: oben Rollstrecke, unten gesamt ab 15 m Höhe, blau die Eingabe oder der abgelesene Wert';
 const GRID_START_650 = '0 °C | [15,0 °C] | 25 °C ‖ 0 ft: 187/328 | ~ | 231/401 ‖ [925 ft]: ~ | *231,345/402,14* | ~ ‖ 1.000 ft: 204/356 | ~ | 252/437';
 const GRID_LANDING = ' ‖ 0 °C | [15,0 °C] | 25 °C ‖ 0 ft: 164/373 | ~ | 179/388 ‖ [925 ft]: ~ | *179,105/388,105* | ~ ‖ 1.000 ft: 170/379 | ~ | 186/395';
 
@@ -171,7 +173,7 @@ test('Schalter USE_REMOTE_WIND ausgeliefert true: Wind aus Möhlin angerechnet, 
   assert.equal(p.body, q.body);
   assert.equal(p.teaser, q.teaser);
   assert.equal(block(p.body, '06'), null, 'Rückenwindpiste nicht gezeigt');
-  assert.ok(has(block(p.body, '24'), 'Piste 24 · Gegenwind 9 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 205 m 393 m 575 m Landung 239 m 589 m 405 m'), text(p.body));
+  assert.ok(has(block(p.body, '24'), 'Piste 24 · Gegenwind 9 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 205 m 393 m 575 m Landung 239 m 589 m gesamt ab 15 m Höhe 405 m'), text(p.body));
   // woher der Wind stammt: Messwertzeile mit der Station, darunter immer der Hinweis (nicht nur im Rechenweg), angerechnet
   // in der Hinweisfarbe
   const meas = /<div class="perf-meas">(.*?)<\/div>/.exec(p.body);
@@ -202,8 +204,8 @@ test('Schalter USE_REMOTE_WIND false: Kern ohne Wind, beide Pisten, Messwertzeil
   assert.deepEqual(spy, [[0, null]], 'der Kern bekommt keinen Wind');
   assert.equal(p.kind, 'result');
   // beide Pisten ohne Windkorrektur (Handrechnung Fall A): Start 255/443, Landung 300/649
-  assert.ok(has(block(p.body, '06'), 'Piste 06 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 510 m Landung 300 m 649 m 405 m'), text(p.body));
-  assert.ok(has(block(p.body, '24'), 'Piste 24 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 575 m Landung 300 m 649 m 405 m'), text(p.body));
+  assert.ok(has(block(p.body, '06'), 'Piste 06 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 510 m Landung 300 m 649 m gesamt ab 15 m Höhe 405 m'), text(p.body));
+  assert.ok(has(block(p.body, '24'), 'Piste 24 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 575 m Landung 300 m 649 m gesamt ab 15 m Höhe 405 m'), text(p.body));
   const meas = /<div class="perf-meas">(.*?)<\/div>/.exec(p.body);
   assert.equal(text(meas[1]).trim(), 'MeteoSchweiz Möhlin (10 km) 10:55 (vor 5 min): 15,0 °C · QNH 1013,3 hPa · Wind 240°/10,0 kt, Böen 16 kt (nicht angerechnet) · Druckhöhe 925 ft');
   assert.ok(p.body.includes('<div class="perf-hint">Wind nur in Möhlin gemessen (10 km): nicht angerechnet, beide Pisten ohne Wind gerechnet. Mit Rückenwind länger.</div>'), p.body);
@@ -211,7 +213,7 @@ test('Schalter USE_REMOTE_WIND false: Kern ohne Wind, beide Pisten, Messwertzeil
   assert.ok(!has(p.body, '(Möhlin)') && !has(p.body, 'Möhlin-Gegenwind') && !has(p.teaser, 'Möhlin'), 'keine Herkunft «Möhlin» am Gegenwind');
   assert.ok(has(details(p.body), 'Pisten 06 und 24 · Wind nicht angerechnet'), text(details(p.body)));
   assert.ok(!has(details(p.body), 'Gegenwind'), 'keine Gegenwindzeile im Rechenweg');
-  assert.equal(text(p.teaser).replace(/ ,/g, ',').trim(), 'Tecnam P2008JC · Wind nicht angerechnet Rollstrecke: Start 255 m · Landung 300 m, über 15 m 649 m (länger als verfügbar)');
+  assert.equal(text(p.teaser).replace(/ ,/g, ',').trim(), 'Tecnam P2008JC · Wind nicht angerechnet Rollstrecke: Start 255 m · Landung 300 m, gesamt 649 m (Gesamtstrecke ab 15 m Höhe länger als verfügbar)');
   // starker Wind, auch von hinten oder ohne Richtung: weiter beide Pisten ohne Wind (kein «über 40 kt», keine Gegenwindpiste)
   [wxMoe({ windDir: 62, windKt: 45 }), wxMoe({ windDir: null, windKt: 8 }), wxMoe({ windKt: 0 })].forEach((w) => {
     const x = parts(w, { remoteWind: false });
@@ -274,7 +276,7 @@ test('Pistenzustand-Texte: trocken gedämpft, nass im gelben Kasten mit der Folg
   assert.equal(text(warn[1]), 'Nass (Möhlin: 0,6 mm Regen in der letzten Stunde): kein AFM-Wert für nasses Gras – Strecken können deutlich länger sein.');
   assert.ok(!html.includes('<div class="perf-cond">'), 'bei Nässe keine gedämpfte Zeile');
   assert.ok(has(html, '15,0 °C · nass') && has(html, 'nass: kein AFM-Wert, ohne Zuschlag'));
-  assert.ok(has(block(html, '24'), 'Start 205 m 393 m 575 m Landung 239 m 589 m 405 m'), 'Zahlen unverändert');
+  assert.ok(has(block(html, '24'), 'Start 205 m 393 m 575 m Landung 239 m 589 m gesamt ab 15 m Höhe 405 m'), 'Zahlen unverändert');
   // nass aus der Rate (Stundensumme fehlt)
   html = render(wxMoe({ rain1hMm: null, rainMmH: 1.2 }));
   warn = /<div class="perf-cond perf-warn" role="note"><div>(.*?)<\/div><\/div>/.exec(html);
@@ -302,8 +304,8 @@ test('Referenzfall: Zahlen wie die Handrechnung, nur Piste 24, Unterzeile, Einga
   const html = render(wxMoe(), { detailsOpen: true });
   assertClean(html);
   assert.equal(block(html, '06'), null, 'Rückenwindpiste gezeigt');
-  assert.ok(has(block(html, '24'), 'Start 205 m 393 m 575 m Landung 239 m 589 m 405 m'), text(block(html, '24')));
-  assert.ok(block(html, '24').includes('<div class="perf-finding perf-amber">Landung: über 15 m länger als verfügbar.</div>'));
+  assert.ok(has(block(html, '24'), 'Start 205 m 393 m 575 m Landung 239 m 589 m gesamt ab 15 m Höhe 405 m'), text(block(html, '24')));
+  assert.ok(block(html, '24').includes('<div class="perf-finding perf-amber">Landung: Gesamtstrecke ab 15&nbsp;m Höhe länger als verfügbar.</div>'));
   // zwei Muster: Auswahl mit Beschriftung, P2008 gewählt
   assert.ok(html.includes('<label class="perf-ac-label" for="perf-ac">Flugzeug wählen</label>'), 'Beschriftung der Auswahl');
   assert.ok(html.includes('<option value="p2008" selected>Tecnam P2008JC</option><option value="c172s">Cessna 172S</option></select>'), 'Auswahl');
@@ -322,7 +324,7 @@ test('Referenzfall: Zahlen wie die Handrechnung, nur Piste 24, Unterzeile, Einga
   // 387,354; Landung (179,105 − 40) · 1,67 = 232,30535; (388,105 − 40) · 1,67 = 581,33535)
   const h06 = render(wxMoe({ windDir: 62 }), { detailsOpen: true });
   assert.equal(block(h06, '24'), null);
-  assert.ok(has(block(h06, '06'), 'Piste 06 · Gegenwind 10 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 200 m 388 m 510 m Landung 233 m 582 m 405 m'), text(h06));
+  assert.ok(has(block(h06, '06'), 'Piste 06 · Gegenwind 10 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 200 m 388 m 510 m Landung 233 m 582 m gesamt ab 15 m Höhe 405 m'), text(h06));
   const ex = H.run({ tempC: 15, qnhHpa: 1013.25, windKt: 10, windDir: 62 }).runways[0];
   assert.deepEqual([ex.takeoff.m, ex.landing.m], [[200, 388], [233, 582]]);
   // Richtungen dreistellig (Befund N5): Messwertzeile «062°/10,0 kt», Rechenweg «Piste 06 (062°)»
@@ -360,11 +362,12 @@ test('Rechenweg P2008: Ausschnitt wie im AFM, Gegenwind −5 m bzw. −4 m je kt
     'Gegenwind 9 kt: −5 m je kt = −45 m 186,345 m 357,14 m',
     'Faktor für Abweichungen im Betrieb × 1,10 204,98 m 392,86 m',
     'aufgerundet 205 m 393 m',
-    'Landung · AFM S. MT5-14 · max. 650 kg ' + AFM_LEGEND,
+    'Landung · AFM S. MT5-14 · max. 650 kg ' + AFM_LEGEND_LDG,
     'interpoliert 179,105 m 388,105 m',
     'Gegenwind 9 kt: −4 m je kt = −36 m 143,105 m 352,105 m',
     'Faktor für Abweichungen im Betrieb × 1,67 238,99 m 588,02 m',
-    'aufgerundet 239 m 589 m',
+    'aufgerundet 239 m 589 m davon Flug ab 15 m Höhe bis zum Aufsetzen 350 m ' +
+      'Die Rollstrecke ist in beiden Werten dieselbe. Laut AFM-Tabelle sind es 209 m Flug, danach geändert durch den Faktor.',
     'Linear interpoliert; unter der Tabelle gilt der kleinste Wert, darüber gibt es keinen. Immer zur längeren Strecke gerundet. ' +
       'Nicht berücksichtigt: Pistenneigung, Sicherheitszuschlag.'
   ].forEach((s) => assert.ok(d.includes(s), 'fehlt: ' + s + '\n' + d));
@@ -387,7 +390,17 @@ const devGrids = (html) => afmGrids(html.split(DEV_MARK).join('*'));
 // Liste mit nur dem P2008 (wie bis VERSION 2 ausgeliefert): der Fingerabdruck hängt so nicht an der Flugzeugliste
 const LIST_P2008 = ui.parseIndex({ schema: 2, default: 'p2008', aircraft: [{ id: 'p2008', label: 'Tecnam P2008JC', registrations: ['D-ENNX'], file: 'p2008.json' }] }).list;
 
-test('P2008 byte-gleich wie VERSION 2: Fingerabdruck über 144 Lagen; kein Stern, keine «Quelle:», kein «Druckfehler»', () => {
+// Die Texte der Landung von VERSION 5 zurück auf den Stand davor. Der Fingerabdruck belegt so weiter, dass sich am HTML
+// des P2008 sonst nichts geändert hat.
+const vorLandung = (html) => html.split('<span class="perf-td-sub">gesamt ab<br>15&nbsp;m Höhe</span>').join('')
+  .split('Landung: Gesamtstrecke ab 15&nbsp;m Höhe länger als verfügbar.').join('Landung: über 15 m länger als verfügbar.')
+  .split('<span class="perf-nw">gesamt <b class="perf-amber">').join('<span class="perf-nw">über 15&nbsp;m <b class="perf-amber">')
+  .split(' ' + ui.TEASER.srAmberLanding).join(' ' + ui.TEASER.srAmber)
+  .replace(/<tr class="perf-steps-cols">.*?<\/tr>/g, '')
+  .split(ui.TEXT.calcAfmLanding).join(ui.TEXT.calcAfm)
+  .replace(/<tr class="perf-steps-air">.*?<\/tr><tr><td class="perf-steps-note"[^>]*>Die Rollstrecke ist[^<]*<\/td><\/tr>/g, '');
+
+test('P2008 byte-gleich wie VERSION 2 (Landungstexte zurückgewandelt): Fingerabdruck über 144 Lagen; kein Stern, keine «Quelle:», kein «Druckfehler»', () => {
   // Fingerabdruck: SHA-256 der Teile sel, mass, body und teaser (getrennt durch \0, je Lage \1 am Schluss) für alle Lagen
   // unten, gerechnet am 05.12.2026 mit perf/perf-ui.js VERSION 2 (Stand 7508e1c) und der Liste LIST_P2008. Die Anzeige
   // VERSION 3 darf am HTML des P2008 nichts ändern (er hat weder afmDeviations noch sourceNoteDe).
@@ -401,7 +414,7 @@ test('P2008 byte-gleich wie VERSION 2: Fingerabdruck über 144 Lagen; kein Stern
     const p = parts(wxMoe(o), { list: LIST_P2008, detailsOpen: open, massText: mt });
     const all = [p.sel, p.mass, p.body, p.teaser].join('\u0000');
     ['perf-afm-dev', 'perf-steps-dev', 'Quelle:', 'Druckfehler'].forEach((w) => assert.ok(!all.includes(w), JSON.stringify(o) + ' ' + mt + ': ' + w));
-    h.update(all + '\u0001');
+    h.update(vorLandung(all) + '\u0001');
     n++;
   })));
   assert.equal(n, 144);
@@ -572,7 +585,7 @@ test('Gewichtsfeld: «Zwischen 550, 600 und 650 kg interpoliert (darunter 550 kg
   // 620 kg (Handrechnung): 600 kg 925 ft/15 °C 191,215 | 334,13; dazu 650 kg 231,345 | 402,14; 0,4 dazwischen:
   // 207,267 | 361,334; −45 m, × 1,10: 178,4937 | 347,9674 → 179 / 348 m
   const p = parts(wxMoe(), { massText: '620', detailsOpen: true });
-  assert.ok(has(block(p.body, '24'), 'Start 179 m 348 m 575 m Landung 239 m 589 m 405 m'), text(block(p.body, '24')));
+  assert.ok(has(block(p.body, '24'), 'Start 179 m 348 m 575 m Landung 239 m 589 m gesamt ab 15 m Höhe 405 m'), text(block(p.body, '24')));
   const d = text(details(p.body));
   assert.deepEqual(afmGrids(details(p.body)), [
     '650 kg ‖ ' + GRID_START_650,
@@ -655,8 +668,8 @@ test('Fehlertexte: Temperatur über 50 °C, unplausible Messwerte, Gegenwind üb
 test('Pistenwahl (Wind angerechnet): windstill, ohne Richtung, quer – beide Pisten ohne Windkorrektur, eine Tabelle im Rechenweg', () => {
   let html = render(wxMoe({ windKt: 0.6 }), { detailsOpen: true });
   assert.ok(has(html, 'Windstill (unter 1 kt): beide Pisten ohne Wind gerechnet, mit Rückenwind länger.'));
-  assert.ok(has(block(html, '06'), 'Piste 06 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 510 m Landung 300 m 649 m 405 m'));
-  assert.ok(has(block(html, '24'), 'Piste 24 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 575 m Landung 300 m 649 m 405 m'));
+  assert.ok(has(block(html, '06'), 'Piste 06 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 510 m Landung 300 m 649 m gesamt ab 15 m Höhe 405 m'));
+  assert.ok(has(block(html, '24'), 'Piste 24 · ohne Windkorrektur Rollstrecke über 15 m verfügbar Start 255 m 443 m 575 m Landung 300 m 649 m gesamt ab 15 m Höhe 405 m'));
   assert.ok(has(html, 'Pisten 06 und 24 · windstill'), 'eine Tabelle für beide Pisten');
   html = render(wxMoe({ windDir: null, windKt: 2.5 }), { detailsOpen: true });
   assert.ok(has(html, 'Ohne Windrichtung: beide Pisten ohne Wind gerechnet, mit Rückenwind länger.') && block(html, '06') && block(html, '24'));
@@ -743,7 +756,7 @@ test('Tabellenausschnitt: jede Zelle gleich der AFM-Tabelle, Grenzen benachbart,
       assert.ok(ph, label);
       const ch = P2008.charts[ph[1] === 'Start' ? 'takeoff' : 'landing'];
       const gs = afmGrids(tb);
-      assert.ok(gs.length >= 1 && has(tb, AFM_LEGEND), label + ' Legende');
+      assert.ok(gs.length >= 1 && has(tb, ph[1] === 'Start' ? AFM_LEGEND : AFM_LEGEND_LDG), label + ' Legende');
       // eine Gewichtstabelle (unter der leichtesten, genau auf einer): ihr Gewicht steht nur im Kopf der Phase
       const src = /<span class="perf-steps-src">([^<]*)<\/span>/.exec(tb)[1];
       const one = /· ([\d.]+)&nbsp;kg$/.exec(src);
@@ -794,8 +807,8 @@ test('Tabellenausschnitt: jede Zelle gleich der AFM-Tabelle, Grenzen benachbart,
   assert.ok(grids >= 100 && cells >= 300 && xs >= 60, [grids, cells, xs].join(' '));
 });
 
-test('Version: perf.js und perf-ui.js VERSION 4, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
-  assert.equal(ui.VERSION, 4);
+test('Version: perf.js und perf-ui.js VERSION 5, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
+  assert.equal(ui.VERSION, 5);
   assert.equal(core.VERSION, ui.VERSION);
   const src = fs.readFileSync(path.join(ROOT, 'perf', 'perf-ui.js'), 'utf8');
   assert.ok(src.includes("var core = isNode ? require('./perf.js') : (root && root.PerfCore);"));
@@ -983,7 +996,7 @@ function evilWx() {
   Object.defineProperty(evil, 'tempC', { enumerable: true, get() { throw new Error('kaputt'); } });
   return evil;
 }
-const REF_TEASER = 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m · Landung 239 m, über 15 m 589 m';
+const REF_TEASER = 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m · Landung 239 m, gesamt 589 m';
 
 test('boot: Box versteckt bis zum ersten update, dann sofort Zahlen; window.EdtrPerf; nur die drei Datendateien geladen', async (t) => {
   const env = startBrowser(t);
@@ -1131,7 +1144,7 @@ test('boot: Gewichtsfeld beim P2008 – Höchstgewicht im Feld, Tippen rechnet n
   const tm = env.timeouts[env.timeouts.length - 1];
   assert.equal(tm.ms, ui.MASS_DEBOUNCE_MS);
   tm.fn();
-  assert.equal(teaserText(env), 'Tecnam P2008JC · 620 kg · Piste 24 · Wind Möhlin Rollstrecke: Start 179 m · Landung 239 m, über 15 m 589 m');
+  assert.equal(teaserText(env), 'Tecnam P2008JC · 620 kg · Piste 24 · Wind Möhlin Rollstrecke: Start 179 m · Landung 239 m, gesamt 589 m');
   // ungültig: Fehlertext am Feld, keine Zahlen
   el.typed('62.0');
   env.mass.listeners.change({ target: el });
@@ -1165,10 +1178,10 @@ test('C172S Anzeige (Fall F): Zahlen wie die Handrechnung, Auswahl, Unterzeile, 
   assertClean(html);
   assert.equal(block(html, '06'), null, 'Rückenwindpiste gezeigt');
   const b = block(html, '24');
-  assert.ok(has(b, 'Piste 24 · Gegenwind 9 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 335 m 536 m 575 m Landung 246 m 457 m 405 m'), text(b));
+  assert.ok(has(b, 'Piste 24 · Gegenwind 9 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 335 m 536 m 575 m Landung 246 m 457 m gesamt ab 15 m Höhe 405 m'), text(b));
   // Kippfall (F′): ohne Wind 590 m über 15 m, nur bis 1.145 kg
   assert.ok(has(b, 'Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 590 m über 15 m (verfügbar 575 m) und nur bis 1.145 kg möglich.'), text(b));
-  assert.ok(has(b, 'Landung: über 15 m länger als verfügbar.'), text(b));
+  assert.ok(has(b, 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.'), text(b));
   assert.ok(html.includes('<option value="p2008">Tecnam P2008JC</option><option value="c172s" selected>Cessna 172S</option>'), 'Auswahl');
   assert.equal(text(/<div class="perf-ac-sub" id="perf-ac-sub">(.*?)<\/div>/.exec(html)[1]).trim(), 'D-ELSH · max. 1.158 kg');
   assert.equal(text(/<div class="perf-mass-hint" id="perf-mass-hint">(.*?)<\/div>/.exec(html)[1]), 'Zwischen 999, 1.090 und 1.158 kg interpoliert (darunter 999 kg).');
@@ -1184,11 +1197,12 @@ test('C172S Anzeige (Fall F): Zahlen wie die Handrechnung, Auswahl, Unterzeile, 
     'Gegenwind 9 kt: −10 % je 9 kt = −10 % ≈287,04 m ≈487,36 m',
     'Gras +15 % der Rollstrecke (≈+47,84 m) 334,89 m 535,21 m',
     'aufgerundet 335 m 536 m',
-    'Landung · AFM S. 5-23 · max. 1.158 kg ' + AFM_LEGEND,
+    'Landung · AFM S. 5-23 · max. 1.158 kg ' + AFM_LEGEND_LDG,
     'interpoliert 181,55 m 416,75 m',
     'Gegenwind 9 kt: −10 % je 9 kt = −10 % 163,395 m 375,075 m',
     'Gras +45 % der Rollstrecke (+81,6975 m) 245,1 m 456,78 m',
-    'aufgerundet 246 m 457 m',
+    'aufgerundet 246 m 457 m davon Flug ab 15 m Höhe bis zum Aufsetzen 211 m ' +
+      'Die Rollstrecke ist in beiden Werten dieselbe. Laut AFM-Tabelle sind es rund 235 m Flug, danach geändert durch den Gegenwind.',
     'Nicht berücksichtigt: Pistenneigung, Sicherheitszuschlag. ' + C172_READING
   ].forEach((s) => assert.ok(dt.includes(s), 'fehlt: ' + s + '\n' + dt));
   // 1.158 kg: keine korrigierte Zelle im Ausschnitt, aber der Satz in der Lesehilfe
@@ -1264,7 +1278,7 @@ test('boot mit der ausgelieferten Liste: Start P2008, Wechsel auf C172S (Laden, 
   assert.equal(teaserText(env), 'Start- und Landestrecke Lade Flugzeug- und Platzdaten …');
   await settle();
   assert.equal(env.store['edtr-perf-aircraft'], 'c172s');
-  assert.equal(teaserText(env), 'Cessna 172S · Piste 24 · Wind Möhlin Rollstrecke: Start 335 m, nur mit Gegenwind · Landung 246 m, über 15 m 457 m');
+  assert.equal(teaserText(env), 'Cessna 172S · Piste 24 · Wind Möhlin Rollstrecke: Start 335 m, nur mit Gegenwind · Landung 246 m, gesamt 457 m');
   assert.ok(shown(env).includes('D-ELSH · max. 1.158 kg'), shown(env));
   const el = env.mass.querySelector('input');
   assert.equal(el.value, '1158', 'Höchstgewicht im Feld');

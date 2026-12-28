@@ -151,11 +151,11 @@ test('Sollfall 060°/8, 070°/7, 055°/9 kt (35 °C, QNH 1000, 650 kg): Piste 06
   assert.equal(p.kind, 'result');
   assert.deepEqual(starts(p.body), [['06', 276, 500]], 'nur die Gegenwindpiste');
   const b = block(p.body, '06');
-  assert.ok(has(b, 'Piste 06 · Gegenwind 6 kt (Platz) Rollstrecke über 15 m verfügbar Start 276 m 500 m 510 m Landung 284 m 633 m 405 m'), text(b));
+  assert.ok(has(b, 'Piste 06 · Gegenwind 6 kt (Platz) Rollstrecke über 15 m verfügbar Start 276 m 500 m 510 m Landung 284 m 633 m gesamt ab 15 m Höhe 405 m'), text(b));
   // ohne Wind 533 m über 15 m > 510 m (Handrechnung unten): Kippfall bleibt auch mit dem Wind der Platzstation
   assert.deepEqual(findings(b), [
     ['perf-amber', 'Start reicht nur mit dem gemessenen Gegenwind: ohne Wind 533 m über 15 m (verfügbar 510 m) und nur bis 637 kg möglich.'],
-    ['perf-amber', 'Landung: über 15 m länger als verfügbar.']
+    ['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.']
   ]);
   // Hinweis gedämpft mit der Zahl der Meldungen; keine Möhlin-Texte
   assert.ok(p.body.includes(CREDIT(3)), p.body.slice(0, 900));
@@ -164,7 +164,7 @@ test('Sollfall 060°/8, 070°/7, 055°/9 kt (35 °C, QNH 1000, 650 kg): Piste 06
   assert.ok(p.body.includes('<div class="perf-meas">Wetterstation am Platz 10:58 (vor 2 min): 35,0&nbsp;°C · QNH 1000,0&nbsp;hPa · Wind 060°/8,0&nbsp;kt (Momentanwert), Böe 12&nbsp;kt · Druckhöhe 1.289&nbsp;ft</div>'), p.body.slice(0, 900));
   assert.ok(!/10-min-Mittel|Böen 12/.test(p.body));
   // Kurzzeile ohne Zusatz zur Herkunft
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06', 'Rollstrecke: Start [amber]276 m, nur mit Gegenwind · Landung [amber]284 m, über 15 m [amber]633 m']);
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06', 'Rollstrecke: Start [amber]276 m, nur mit Gegenwind · Landung [amber]284 m, gesamt [amber]633 m']);
   const n = R(NOWIND, '06');
   assert.deepEqual([n.takeoff.m, n.possible, n.limitKg], [[309, 533], false, 637]);
   // Texte als Konstanten
@@ -173,7 +173,7 @@ test('Sollfall 060°/8, 070°/7, 055°/9 kt (35 °C, QNH 1000, 650 kg): Piste 06
   ['Platz', 'reicht nur mit dem gemessenen Gegenwind', 'nur mit dem gemessenen Gegenwind gerechnet: ohne Wind kein Wert', FEW, FEW1,
     NONE, NONE1, VARIABLE, 'Wind dreht – keine Berechnung', 'Letzte Meldung der Platzstation {age}: Wind nicht angerechnet.']);
   assert.deepEqual([ui.VERSION, core.VERSION, ui.PLATZ_STALE_MIN, ui.PLATZ_WINDOW_MIN, ui.PLATZ_MIN_SAMPLES, ui.PLATZ_CREDIT_MAX_AGE_MIN,
-    ui.PLATZ_LOCK_KT, ui.PLATZ_LOCK_TAIL_KT], [4, 4, 20, 12, 2, 12, 3, 1]);
+    ui.PLATZ_LOCK_KT, ui.PLATZ_LOCK_TAIL_KT], [5, 5, 20, 12, 2, 12, 3, 1]);
 });
 
 test('Rückenwind in einer Meldung (200°/4 kt): allein sperrt sie 06, nur Piste 24 ohne Wind 309/533 m; zwischen 060°/8 und 055°/9 kt beide gesperrt', () => {
@@ -524,9 +524,9 @@ test('Kippfall mit dem Wind der Platzstation (062°/5, 5,5, 6 kt): «Start reich
   assert.ok(has(b, 'Piste 06 · Gegenwind 5 kt (Platz) Rollstrecke über 15 m verfügbar Start 282 m 506 m 510 m'), text(b));
   assert.deepEqual(findings(b), [
     ['perf-amber', 'Start reicht nur mit dem gemessenen Gegenwind: ohne Wind 533 m über 15 m (verfügbar 510 m) und nur bis 637 kg möglich.'],
-    ['perf-amber', 'Landung: über 15 m länger als verfügbar.']
+    ['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.']
   ]);
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06', 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, über 15 m [amber]640 m']);
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06', 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, gesamt [amber]640 m']);
   assert.ok(p.body.includes(CREDIT(3)));
   // Rechnung ohne Wind scheitert: «nur mit dem gemessenen Gegenwind gerechnet: ohne Wind kein Wert»
   const orig = core.compute;
