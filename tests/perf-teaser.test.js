@@ -27,6 +27,7 @@ const NOW = Date.UTC(2026, 11, 1, 10, 0);
 const MIN = 60000;
 const SR_RED = 'Rollstrecke länger als verfügbar';
 const SR_AMBER = 'länger als verfügbar';
+const SR_AMBER_LDG = 'Gesamtstrecke ab 15\u00a0m Höhe länger als verfügbar';
 
 // Referenzfall: QNH 1013,25 (Druckhöhe 925 ft), 15 °C, 240° / 10 kt (Piste 24 mit 9 kt), kein Regen
 function wxMoe(over) {
@@ -85,25 +86,25 @@ function block(html, id) {
 
 test('Kurzzeile mit Ergebnis: Kopf und Rollstrecke, Landung amber mit Strecke über 15 m (Referenzfall, Handrechnung)', () => {
   // Piste 24, 9 kt aus Möhlin angerechnet: Start 205/393 m (TORA 575), Landung 239/589 m (LDA 405: über 15 m zu lang)
-  assert.deepEqual(marked(parts(wxMoe()).teaser), [HEAD + 'Tecnam P2008JC · Piste 24 · Wind Möhlin', roll('205 m', '[amber]239 m, über 15 m [amber]589 m')]);
+  assert.deepEqual(marked(parts(wxMoe()).teaser), [HEAD + 'Tecnam P2008JC · Piste 24 · Wind Möhlin', roll('205 m', '[amber]239 m, gesamt [amber]589 m')]);
   // eingegebenes Gewicht im Kopf (nur wenn es vom Höchstgewicht abweicht); 620 kg: Start 179/348 m
   assert.deepEqual(marked(parts(wxMoe(), { massText: '620' }).teaser),
-    [HEAD + 'Tecnam P2008JC · 620 kg · Piste 24 · Wind Möhlin', roll('179 m', '[amber]239 m, über 15 m [amber]589 m')]);
+    [HEAD + 'Tecnam P2008JC · 620 kg · Piste 24 · Wind Möhlin', roll('179 m', '[amber]239 m, gesamt [amber]589 m')]);
   assert.equal(items(parts(wxMoe(), { massText: '650' }).teaser)[0][1], 'Tecnam P2008JC · Piste 24 · Wind Möhlin');
   // windstill und ohne Richtung: beide Pisten, Wort im Kopf (Start 255/443 m, Landung 300/649 m)
-  assert.deepEqual(marked(parts(wxMoe({ windKt: 0.6 })).teaser), [HEAD + 'Tecnam P2008JC · windstill', roll('255 m', '[amber]300 m, über 15 m [amber]649 m')]);
+  assert.deepEqual(marked(parts(wxMoe({ windKt: 0.6 })).teaser), [HEAD + 'Tecnam P2008JC · windstill', roll('255 m', '[amber]300 m, gesamt [amber]649 m')]);
   assert.equal(items(parts(wxMoe({ windDir: null, windKt: 2 })).teaser)[0][1], 'Tecnam P2008JC · ohne Windrichtung');
   assert.equal(items(parts(wxMoe({ windDir: 152, windKt: 12 })).teaser)[0][1], 'Tecnam P2008JC · Wind quer');
   // Wind nicht angerechnet (Schalter USE_REMOTE_WIND false): beide Pisten ohne Wind, Wort im Kopf
   assert.deepEqual(marked(parts(wxMoe(), { remoteWind: false }).teaser),
-    [HEAD + 'Tecnam P2008JC · Wind nicht angerechnet', roll('255 m', '[amber]300 m, über 15 m [amber]649 m')]);
+    [HEAD + 'Tecnam P2008JC · Wind nicht angerechnet', roll('255 m', '[amber]300 m, gesamt [amber]649 m')]);
 });
 
 test('Farben nach dem schlimmsten Fall der Karte: rot (Rollstrecke), amber mit Strecke über 15 m, Hinweiswort hinter der zu langen Zahl', () => {
   // 250 m verfügbar: Start 205/393 und Landung 239/589 → beide amber, je mit der Strecke über 15 m
   const H24 = HEAD + 'Tecnam P2008JC · Piste 24 · Wind Möhlin';
   let p = parts(wxMoe(), { airfield: airfield(250) });
-  assert.deepEqual(marked(p.teaser), [H24, roll('[amber]205 m, über 15 m [amber]393 m', '[amber]239 m, über 15 m [amber]589 m')]);
+  assert.deepEqual(marked(p.teaser), [H24, roll('[amber]205 m, über 15 m [amber]393 m', '[amber]239 m, gesamt [amber]589 m')]);
   assert.ok(p.teaser.includes('<span class="perf-t-ph"><span class="perf-nw">Start <b class="perf-amber">205&nbsp;m</b>,</span> ' +
     '<span class="perf-nw">über 15&nbsp;m <b class="perf-amber">393&nbsp;m</b><span class="perf-sr"> (' + SR_AMBER + ')</span></span></span>'), p.teaser);
   assert.ok(p.body.includes('<span class="perf-amber">393&nbsp;m</span>') && p.body.includes('<span class="perf-amber">589&nbsp;m</span>'), 'Karte amber');
@@ -131,10 +132,10 @@ test('Mehrere Pisten mit Gegenwind: «bis» für die Rollstrecke, Strecke über 
   const af = clone(AF);
   af.runways.push({ id: '33', bearingTrue: 330, surface: 'grass', takeoffAvailable: { value: 398, unit: 'm' }, landingAvailable: { value: 300, unit: 'm' } });
   const p = parts(wxMoe({ windDir: 300 }), { airfield: af });
-  assert.deepEqual(marked(p.teaser), [HEAD + 'Tecnam P2008JC · Wind Möhlin', roll('bis [amber]227 m, über 15 m [amber]399 m', 'bis [amber]266 m, über 15 m [amber]615 m')]);
+  assert.deepEqual(marked(p.teaser), [HEAD + 'Tecnam P2008JC · Wind Möhlin', roll('bis [amber]227 m, über 15 m [amber]399 m', 'bis [amber]266 m, gesamt [amber]615 m')]);
   assert.ok(!/über 15&nbsp;m bis/.test(p.teaser), 'kein «bis» bei der Strecke über 15 m');
-  assert.ok(text(block(p.body, '24')).includes('Start 227 m 415 m 575 m Landung 266 m 615 m 405 m'), text(p.body));
-  assert.ok(text(block(p.body, '33')).includes('Start 211 m 399 m 398 m Landung 246 m 595 m 300 m'), text(p.body));
+  assert.ok(text(block(p.body, '24')).includes('Start 227 m 415 m 575 m Landung 266 m 615 m gesamt ab 15 m Höhe 405 m'), text(p.body));
+  assert.ok(text(block(p.body, '33')).includes('Start 211 m 399 m 398 m Landung 246 m 595 m gesamt ab 15 m Höhe 300 m'), text(p.body));
   assert.equal(block(p.body, '06'), null, 'Rückenwindpiste nicht gezeigt');
 });
 
@@ -143,7 +144,7 @@ test('Zwei gerechnete Pisten: rot, sobald auf einer die Rollstrecke zu lang ist;
   const af = clone(AF);
   af.runways[0].takeoffAvailable.value = 250;
   let p = parts(wxMoe({ windKt: 0.6 }), { airfield: af });
-  assert.deepEqual(marked(p.teaser), [HEAD + 'Tecnam P2008JC · windstill', roll('[red]255 m', '[amber]300 m, über 15 m [amber]649 m')]);
+  assert.deepEqual(marked(p.teaser), [HEAD + 'Tecnam P2008JC · windstill', roll('[red]255 m', '[amber]300 m, gesamt [amber]649 m')]);
   assert.ok(block(p.body, '06').includes('<span class="perf-red">255&nbsp;m</span>') && block(p.body, '24').includes('<td>255&nbsp;m</td>'), p.body);
   // Testplatz mit Piste 33 (330°), Wind 330°/25 kt: auf 33 über 50 % Windgutschrift (Start 125 m > 115,67 m, Landung
   // 100 m > 89,55 m) – kein Wert; auf 24 (cos 88° · 25 = 0,87 kt) gerechnet ohne Wind; 06 Rückenwind
@@ -253,14 +254,15 @@ test('Schalter «Richtwert AFM»: ausgeliefert aus; eingeschaltet nach dem Kopf,
   assert.equal(p.teaser.includes('perf-t-tag'), ui.TEASER_AFM_TAG);
 });
 
-test('Hinweiswörter für Screenreader: hinter der zu langen Zahl, passend zur Farbe, «über 15 m» je Phase genau einmal', () => {
+test('Hinweiswörter für Screenreader: hinter der zu langen Zahl, passend zur Farbe, «über 15 m» nur beim Start', () => {
   let p = parts(wxMoe(), { airfield: airfield(220) });
   assert.equal(plain(visible(p.teaser)), 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m, über 15 m 393 m · Landung 239 m');
   assert.equal(plain(p.teaser), 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m, über 15 m 393 m (' + SR_AMBER + ') · Landung 239 m (' + SR_RED + ')');
   p = parts(wxMoe());
-  assert.equal(plain(p.teaser), 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m · Landung 239 m, über 15 m 589 m (' + SR_AMBER + ')');
-  assert.equal(plain(p.teaser).split('über 15').length - 1, 1);
+  assert.equal(plain(p.teaser), 'Tecnam P2008JC · Piste 24 · Wind Möhlin Rollstrecke: Start 205 m · Landung 239 m, gesamt 589 m (' + SR_AMBER_LDG.replace('\u00a0', ' ') + ')');
+  assert.ok(!plain(p.teaser).includes('über 15'), 'nur beim Start');
   assert.equal(ui.TEASER.srAmber, '(' + SR_AMBER + ')');
+  assert.equal(ui.TEASER.srAmberLanding, '(' + SR_AMBER_LDG + ')');
   assert.equal(ui.TEASER.srRed, '(' + SR_RED + ')');
 });
 

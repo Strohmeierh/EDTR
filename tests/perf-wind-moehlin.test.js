@@ -74,17 +74,17 @@ test('Kippfall: 35 °C, QNH 1000, 650 kg, Möhlin 062°/5 kt – Start 06 reicht
   assert.equal(p.kind, 'result');
   const b = block(p.body, '06');
   assert.equal(block(p.body, '24'), null, 'Rückenwindpiste nicht gezeigt');
-  assert.ok(has(b, 'Piste 06 · Gegenwind 5 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 282 m 506 m 510 m Landung 291 m 640 m 405 m'), text(b));
+  assert.ok(has(b, 'Piste 06 · Gegenwind 5 kt (Möhlin) Rollstrecke über 15 m verfügbar Start 282 m 506 m 510 m Landung 291 m 640 m gesamt ab 15 m Höhe 405 m'), text(b));
   assert.deepEqual(findings(b), [
     ['perf-amber', 'Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 533 m über 15 m (verfügbar 510 m) und nur bis 637 kg möglich.'],
-    ['perf-amber', 'Landung: über 15 m länger als verfügbar.']
+    ['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.']
   ]);
   assert.ok(b.includes('<div class="perf-finding perf-amber">Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 533&nbsp;m über 15&nbsp;m (verfügbar 510&nbsp;m) und nur bis 637&nbsp;kg möglich.</div>'), b);
   assert.ok(!has(b, 'nicht möglich'), 'mit Wind ist der Start möglich: keine Zeile «nicht möglich»');
   // die Strecken mit Wind bleiben ohne Farbe (sie passen); die Zeile darunter warnt
   assert.ok(b.includes('<td>506&nbsp;m</td>') && b.includes('<td>282&nbsp;m</td>'), b);
   // Kurzzeile: Herkunft im Kopf, Rollstrecke amber mit Grund
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06 · Wind Möhlin', 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, über 15 m [amber]640 m']);
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06 · Wind Möhlin', 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, gesamt [amber]640 m']);
   assert.ok(p.teaser.includes('<span class="perf-t-ph"><span class="perf-nw">Start <b class="perf-amber">282&nbsp;m</b>,</span> <span class="perf-nw">nur mit Gegenwind</span></span>'), p.teaser);
   // Hinweis zur Messung in der Hinweisfarbe
   assert.ok(p.body.includes(NOTE) && !p.body.includes(MUTED));
@@ -102,10 +102,10 @@ test('Kippfall an der Grenze: 638 kg kippt (ohne Wind 512 m, bis 637 kg), 637 kg
   let p = parts(wxMoe(), { massText: '638' });
   assert.deepEqual(findings(block(p.body, '06'))[0],
     ['perf-amber', 'Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 512 m über 15 m (verfügbar 510 m) und nur bis 637 kg möglich.']);
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · 638 kg · Piste 06 · Wind Möhlin', 'Rollstrecke: Start [amber]269 m, nur mit Gegenwind · Landung [amber]291 m, über 15 m [amber]640 m']);
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · 638 kg · Piste 06 · Wind Möhlin', 'Rollstrecke: Start [amber]269 m, nur mit Gegenwind · Landung [amber]291 m, gesamt [amber]640 m']);
   p = parts(wxMoe(), { massText: '637' });
-  assert.deepEqual(findings(block(p.body, '06')), [['perf-amber', 'Landung: über 15 m länger als verfügbar.']], 'kein Kippfall');
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · 637 kg · Piste 06 · Wind Möhlin', 'Rollstrecke: Start 268 m · Landung [amber]291 m, über 15 m [amber]640 m']);
+  assert.deepEqual(findings(block(p.body, '06')), [['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.']], 'kein Kippfall');
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · 637 kg · Piste 06 · Wind Möhlin', 'Rollstrecke: Start 268 m · Landung [amber]291 m, gesamt [amber]640 m']);
   assert.ok(p.body.includes(NOTE), 'Herkunft weiter sichtbar');
 });
 
@@ -138,8 +138,8 @@ test('Kein Kippfall (15 °C, QNH 1013,25, 062°/10 kt): Herkunft sichtbar, Start
   const p = parts(wxMoe({ tempC: 15, qnhHpa: 1013.25, windKt: 10 }));
   const b = block(p.body, '06');
   assert.ok(has(b, 'Piste 06 · Gegenwind 10 kt (Möhlin)'), text(b));
-  assert.deepEqual(findings(b), [['perf-amber', 'Landung: über 15 m länger als verfügbar.']]);
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06 · Wind Möhlin', 'Rollstrecke: Start 200 m · Landung [amber]233 m, über 15 m [amber]582 m']);
+  assert.deepEqual(findings(b), [['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.']]);
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · Piste 06 · Wind Möhlin', 'Rollstrecke: Start 200 m · Landung [amber]233 m, gesamt [amber]582 m']);
   assert.ok(p.body.includes(NOTE));
   assert.ok(!has(p.body, 'Möhlin-Gegenwind') && !has(p.teaser, 'nur mit'));
 });
@@ -151,9 +151,9 @@ test('Windstill (0,6 kt) am heissen Tag: nichts angerechnet – keine Herkunft a
   assert.deepEqual(findings(b), [
     ['perf-amber', 'Start: über 15 m länger als verfügbar.'],
     ['perf-amber', 'Start mit 650 kg nicht möglich, bis 637 kg möglich.'],
-    ['perf-amber', 'Landung: über 15 m länger als verfügbar.']
+    ['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.']
   ]);
-  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · windstill', 'Rollstrecke: Start [amber]309 m, über 15 m [amber]533 m · Landung [amber]324 m, über 15 m [amber]673 m']);
+  assert.deepEqual(teaser(p.teaser), ['Tecnam P2008JC · windstill', 'Rollstrecke: Start [amber]309 m, über 15 m [amber]533 m · Landung [amber]324 m, gesamt [amber]673 m']);
   assert.ok(p.body.includes(MUTED) && !p.body.includes(NOTE));
   // Gegenwindkomponente unter 1 kt (Wind aus 150°, 2° hinter quer zu 06: 8 · cos 88° = 0,28 kt): nichts angerechnet
   const q = parts(wxMoe({ windDir: 150, windKt: 8 }));
@@ -188,7 +188,7 @@ test('«möglich bis» mit Wind (062°/2 kt): «bis 643 kg möglich (ohne Wind b
     ['perf-amber', 'Start: über 15 m länger als verfügbar.'],
     ['perf-amber', 'Start mit 650 kg nicht möglich, bis 643 kg möglich (ohne Wind bis 637 kg).']
   ]);
-  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]298 m, über 15 m [amber]522 m · Landung [amber]311 m, über 15 m [amber]660 m');
+  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]298 m, über 15 m [amber]522 m · Landung [amber]311 m, gesamt [amber]660 m');
   // Testplatz mit TORA 06 = 350 m: mit 5 kt möglich bis 559 kg, ohne Wind mit keinem Gewicht (550 kg: 363 m)
   const R350 = [{ id: '06', bearingTrue: 62, tora: 350, lda: 405 }, { id: '24', bearingTrue: 242, tora: 575, lda: 405 }];
   const af = clone(AF);
@@ -217,7 +217,7 @@ test('Kippfall mit «auch mit 550 kg nicht» (TORA 350 m, 555 kg) und nass («ob
   p = parts(wxMoe({ rain1hMm: 0.2 }));
   assert.deepEqual(findings(block(p.body, '06'))[0],
     ['perf-amber', 'Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 533 m über 15 m (verfügbar 510 m). Ob mit weniger Gewicht möglich, ist nass offen: kein AFM-Wert.']);
-  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, über 15 m [amber]640 m');
+  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, gesamt [amber]640 m');
 });
 
 test('Kippfall der Landung (Testplatz LDA 06 = 650 m): «Landung reicht nur …», Kurzzeile «Landung 291 m, nur mit Gegenwind»; ohne «möglich bis»', () => {
@@ -229,14 +229,14 @@ test('Kippfall der Landung (Testplatz LDA 06 = 650 m): «Landung reicht nur …�
   const af = (tora) => { const a = clone(AF); a.runways[0].takeoffAvailable.value = tora; a.runways[0].landingAvailable.value = 650; return a; };
   let p = parts(wxMoe(), { airfield: af(650) });
   assert.deepEqual(findings(block(p.body, '06')), [
-    ['perf-amber', 'Landung reicht nur mit dem Möhlin-Gegenwind: ohne Wind 673 m über 15 m (verfügbar 650 m).']
+    ['perf-amber', 'Landung reicht nur mit dem Möhlin-Gegenwind: ohne Wind 673 m gesamt ab 15 m Höhe (verfügbar 650 m).']
   ]);
   assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start 282 m · Landung [amber]291 m, nur mit Gegenwind');
   // TORA 510 m dazu: beide Phasen kippen; das Gewicht ohne Wind steht nur beim Start
   p = parts(wxMoe(), { airfield: af(510) });
   assert.deepEqual(findings(block(p.body, '06')), [
     ['perf-amber', 'Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 533 m über 15 m (verfügbar 510 m) und nur bis 637 kg möglich.'],
-    ['perf-amber', 'Landung reicht nur mit dem Möhlin-Gegenwind: ohne Wind 673 m über 15 m (verfügbar 650 m).']
+    ['perf-amber', 'Landung reicht nur mit dem Möhlin-Gegenwind: ohne Wind 673 m gesamt ab 15 m Höhe (verfügbar 650 m).']
   ]);
   assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]282 m, nur mit Gegenwind · Landung [amber]291 m, nur mit Gegenwind');
 });
@@ -276,10 +276,10 @@ test('Kippfall der Rollstrecke (Testplatz TORA und LDA 06 = 300 m): Zeile für S
     ['perf-amber', 'Start: über 15 m länger als verfügbar.'],
     ['perf-amber', 'Start auch mit 550 kg nicht möglich.'],
     ['perf-amber', 'Rollstrecke beim Start reicht nur mit dem Möhlin-Gegenwind: ohne Wind 309 m (verfügbar 300 m).'],
-    ['perf-amber', 'Landung: über 15 m länger als verfügbar.'],
+    ['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.'],
     ['perf-amber', 'Rollstrecke bei der Landung reicht nur mit dem Möhlin-Gegenwind: ohne Wind 324 m (verfügbar 300 m).']
   ]);
-  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]282 m, über 15 m [amber]506 m · Landung [amber]291 m, über 15 m [amber]640 m');
+  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]282 m, über 15 m [amber]506 m · Landung [amber]291 m, gesamt [amber]640 m');
 });
 
 test('Rechnung ohne Wind scheitert: jede Phase mit Wert gilt als Kippfall «ohne Wind kein Wert» (lieber eine Warnung zu viel)', () => {
@@ -296,10 +296,10 @@ test('Rechnung ohne Wind scheitert: jede Phase mit Wert gilt als Kippfall «ohne
   }
   assert.deepEqual(findings(block(p.body, '06')), [
     ['perf-amber', 'Start nur mit dem Möhlin-Gegenwind gerechnet: ohne Wind kein Wert.'],
-    ['perf-amber', 'Landung: über 15 m länger als verfügbar.'],
+    ['perf-amber', 'Landung: Gesamtstrecke ab 15 m Höhe länger als verfügbar.'],
     ['perf-amber', 'Landung nur mit dem Möhlin-Gegenwind gerechnet: ohne Wind kein Wert.']
   ]);
-  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]200 m, nur mit Gegenwind · Landung [amber]233 m, über 15 m [amber]582 m');
+  assert.deepEqual(teaser(p.teaser)[1], 'Rollstrecke: Start [amber]200 m, nur mit Gegenwind · Landung [amber]233 m, gesamt [amber]582 m');
   // «möglich bis» mit Wind: ohne Rechnung ohne Wind keine Aussage dazu
   try {
     core.compute = function (ac, af, inp) {
