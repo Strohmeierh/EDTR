@@ -46,7 +46,8 @@ const BLOECKE = [
     '    return (f"{head}, Zeiten in Lokalzeit:\\n" + "\\n".join(rows) + (f"\\n- und {more} weitere" if more > 0 else ""))\n',
     'ef4a1ae74921106ee9ae9ea43e09cecf0247eaa6bcd7887498c1bc4ba9598dd0'],
   ['heuberg', '# ── ED-R 132 Heuberg (user, 16.11.', '    return hb\n',
-    '4000ca5aa3f04278f9cea5bd88e7f484fc448a9e675de105f41cc10aa7a2feb8'],
+    // seit 28.12.2026 mit toleranter Schiesswarnungs-Tabelle und Lesart «kein Eintrag» bei XContest (in HST_01 wortgleich)
+    '17667b5a27f5eefc2f87b5bbe4a4c6f0457ed074caf1613ae4fd2558d1e74cec'],
   ['claude_aufruf', 'def safe_text(',
     "    print(f'briefing FAILED: {record[\"error\"]} (month {record[\"stats\"][\"cost_month_usd\"]} USD)', file=sys.stderr)\n    return False\n",
     '520c665e46521f28f6412dd861aa9f415bcb3fc5d720352c7eaa04c7db4e567f'],

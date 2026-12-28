@@ -125,7 +125,9 @@
         "oaid": 932,
         "oalast": "2026-11-13T20:02:36Z",
         "airid": 9809051,
-        "airid_a": 9809050
+        "airid_a": 9809050,
+        "gesteuert": true,
+        "gesteuert_a": true
       }
     }
   },
