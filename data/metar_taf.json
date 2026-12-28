@@ -2,37 +2,33 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 272030Z AUTO VRB02KT 9999 BKN018 OVC023 OVC028 06/05 Q1023",
-  "obs_utc": "2026-12-27T20:30:00+00:00",
+  "rawOb": "METAR LFSB 280330Z AUTO 19004KT 160V220 9999 FEW022 OVC072 07/05 Q1022",
+  "obs_utc": "2026-12-28T03:30:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 6,
+  "temp": 7,
   "dewp": 5,
-  "wdir": "VRB",
-  "wspd": 2,
+  "wdir": 190,
+  "wspd": 4,
   "visib": "6+",
-  "altim": 1023,
+  "altim": 1022,
   "cover": "OVC",
   "clouds": [
    {
-    "cover": "BKN",
-    "base": 1800
+    "cover": "FEW",
+    "base": 2200
    },
    {
     "cover": "OVC",
-    "base": 2300
-   },
-   {
-    "cover": "OVC",
-    "base": 2800
+    "base": 7200
    }
   ],
-  "fltCat": "MVFR"
+  "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF LFSB 271700Z 2718/2818 25003KT 9999 OVC030 PROB30 TEMPO 2806/2812 BKN014",
-  "issue_utc": "2026-12-27T17:00:00+00:00",
-  "valid_from_utc": "2026-12-27T18:00:00+00:00",
-  "valid_to_utc": "2026-12-28T18:00:00+00:00",
+  "rawTAF": "TAF LFSB 272300Z 2800/2824 24006KT 9999 BKN025 PROB30 TEMPO 2800/2805 BKN013 PROB40 TEMPO 2805/2812 BKN013 PROB40 TEMPO 2807/2818 25012G22KT PROB40 TEMPO 2818/2824 BKN013",
+  "issue_utc": "2026-12-27T23:00:00+00:00",
+  "valid_from_utc": "2026-12-28T00:00:00+00:00",
+  "valid_to_utc": "2026-12-29T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
