@@ -2,31 +2,32 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 290730Z AUTO 29004KT 9999 FEW021 OVC032 OVC046 07/06 Q1025",
-  "obs_utc": "2026-12-29T07:30:00+00:00",
+  "rawOb": "METAR LFSB 290800Z AUTO 32003KT 9999 2900NW -RA FEW014 SCT022 BKN029 07/07 Q1025",
+  "obs_utc": "2026-12-29T08:00:00+00:00",
   "source": "aviationweather.gov",
   "temp": 7,
-  "dewp": 6,
-  "wdir": 290,
-  "wspd": 4,
+  "dewp": 7,
+  "wdir": 320,
+  "wspd": 3,
   "visib": "6+",
   "altim": 1025,
-  "cover": "OVC",
+  "wxString": "-RA",
+  "cover": "BKN",
   "clouds": [
    {
     "cover": "FEW",
-    "base": 2100
+    "base": 1400
    },
    {
-    "cover": "OVC",
-    "base": 3200
+    "cover": "SCT",
+    "base": 2200
    },
    {
-    "cover": "OVC",
-    "base": 4600
+    "cover": "BKN",
+    "base": 2900
    }
   ],
-  "fltCat": "VFR"
+  "fltCat": "MVFR"
  },
  "taf": {
   "rawTAF": "TAF LFSB 290500Z 2906/3006 22003KT 9999 SCT040 BKN050",
