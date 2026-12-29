@@ -101,8 +101,11 @@ function afmGrids(html) {
   return out;
 }
 const AFM_LEGEND = 'AFM-Tabelle in m: oben Rollstrecke, unten über 15 m, blau die Eingabe oder der abgelesene Wert';
-// Landung (VERSION 5): eigene Spaltentitel, dann ihre Legende
-const AFM_LEGEND_LDG = 'Rollstrecke gesamt ab 15 m Höhe AFM-Tabelle in m: oben Rollstrecke, unten gesamt ab 15 m Höhe, blau die Eingabe oder der abgelesene Wert';
+// Landung (VERSION 5): ihre Legende
+const AFM_LEGEND_LDG = 'AFM-Tabelle in m: oben Rollstrecke, unten gesamt ab 15 m Höhe, blau die Eingabe oder der abgelesene Wert';
+// Spaltentitel direkt über der ersten Wertzeile (VERSION 6), als Text und als HTML
+const COLS_START = 'Rollstrecke über 15 m ', COLS_LDG = 'Rollstrecke gesamt ab 15 m Höhe ';
+const colsHtml = (t) => '<tr class="perf-steps-cols"><td></td><th scope="col">Rollstrecke</th><th scope="col">' + t + '</th></tr>';
 const GRID_START_650 = '0 °C | [15,0 °C] | 25 °C ‖ 0 ft: 187/328 | ~ | 231/401 ‖ [925 ft]: ~ | *231,345/402,14* | ~ ‖ 1.000 ft: 204/356 | ~ | 252/437';
 const GRID_LANDING = ' ‖ 0 °C | [15,0 °C] | 25 °C ‖ 0 ft: 164/373 | ~ | 179/388 ‖ [925 ft]: ~ | *179,105/388,105* | ~ ‖ 1.000 ft: 170/379 | ~ | 186/395';
 
@@ -358,12 +361,12 @@ test('Rechenweg P2008: Ausschnitt wie im AFM, Gegenwind −5 m bzw. −4 m je kt
   assert.deepEqual(afmGrids(details(html)), [' ‖ ' + GRID_START_650, GRID_LANDING]);
   [
     'Start · AFM S. MT5-7 · 650 kg ' + AFM_LEGEND,
-    'interpoliert 231,345 m 402,14 m',
+    COLS_START + 'interpoliert 231,345 m 402,14 m',
     'Gegenwind 9 kt: −5 m je kt = −45 m 186,345 m 357,14 m',
     'Faktor für Abweichungen im Betrieb × 1,10 204,98 m 392,86 m',
     'aufgerundet 205 m 393 m',
     'Landung · AFM S. MT5-14 · max. 650 kg ' + AFM_LEGEND_LDG,
-    'interpoliert 179,105 m 388,105 m',
+    COLS_LDG + 'interpoliert 179,105 m 388,105 m',
     'Gegenwind 9 kt: −4 m je kt = −36 m 143,105 m 352,105 m',
     'Faktor für Abweichungen im Betrieb × 1,67 238,99 m 588,02 m',
     'aufgerundet 239 m 589 m davon Flug ab 15 m Höhe bis zum Aufsetzen 350 m ' +
@@ -390,17 +393,18 @@ const devGrids = (html) => afmGrids(html.split(DEV_MARK).join('*'));
 // Liste mit nur dem P2008 (wie bis VERSION 2 ausgeliefert): der Fingerabdruck hängt so nicht an der Flugzeugliste
 const LIST_P2008 = ui.parseIndex({ schema: 2, default: 'p2008', aircraft: [{ id: 'p2008', label: 'Tecnam P2008JC', registrations: ['D-ENNX'], file: 'p2008.json' }] }).list;
 
-// Die Texte der Landung von VERSION 5 zurück auf den Stand davor. Der Fingerabdruck belegt so weiter, dass sich am HTML
+// Die Texte der Landung von VERSION 5 und die Lage der Spaltentitel von VERSION 6 zurück auf den Stand davor. Der Fingerabdruck belegt so weiter, dass sich am HTML
 // des P2008 sonst nichts geändert hat.
 const vorLandung = (html) => html.split('<span class="perf-td-sub">gesamt ab<br>15&nbsp;m Höhe</span>').join('')
   .split('Landung: Gesamtstrecke ab 15&nbsp;m Höhe länger als verfügbar.').join('Landung: über 15 m länger als verfügbar.')
   .split('<span class="perf-nw">gesamt <b class="perf-amber">').join('<span class="perf-nw">über 15&nbsp;m <b class="perf-amber">')
   .split(' ' + ui.TEASER.srAmberLanding).join(' ' + ui.TEASER.srAmber)
   .replace(/<tr class="perf-steps-cols">.*?<\/tr>/g, '')
+  .split('<table class="perf-steps">').join('<table class="perf-steps"><thead><tr><th></th><th scope="col">Rollstrecke</th><th scope="col">über 15 m</th></tr></thead>')
   .split(ui.TEXT.calcAfmLanding).join(ui.TEXT.calcAfm)
   .replace(/<tr class="perf-steps-air">.*?<\/tr><tr><td class="perf-steps-note"[^>]*>Die Rollstrecke ist[^<]*<\/td><\/tr>/g, '');
 
-test('P2008 byte-gleich wie VERSION 2 (Landungstexte zurückgewandelt): Fingerabdruck über 144 Lagen; kein Stern, keine «Quelle:», kein «Druckfehler»', () => {
+test('P2008 byte-gleich wie VERSION 2 (Landungstexte und Spaltentitel zurückgewandelt): Fingerabdruck über 144 Lagen; kein Stern, keine «Quelle:», kein «Druckfehler»', () => {
   // Fingerabdruck: SHA-256 der Teile sel, mass, body und teaser (getrennt durch \0, je Lage \1 am Schluss) für alle Lagen
   // unten, gerechnet am 05.12.2026 mit perf/perf-ui.js VERSION 2 (Stand 7508e1c) und der Liste LIST_P2008. Die Anzeige
   // VERSION 3 darf am HTML des P2008 nichts ändern (er hat weder afmDeviations noch sourceNoteDe).
@@ -458,9 +462,9 @@ test('Abweichungen vom AFM (P2008-Kopie): Stern an der Zelle, Zeile direkt nach 
   assert.deepEqual(devGrids(d), [' ‖ ' + GRID_START_650.replace('231/401', '231/401*'), GRID_LANDING.replace('170/379', '170*/379')]);
   // die Zeile steht direkt nach der Zeile mit dem Ausschnitt; Text mit geschützten Leerzeichen, Etikett maskiert
   const start = '* Abweichung vom AFM S. MT5-7, 0&nbsp;ft / 25&nbsp;°C: über 15&nbsp;m gedruckt 399&nbsp;m (Druckfehler), gerechnet mit 401&nbsp;m (Probe &lt;en&gt;: 1.316&nbsp;ft).';
-  assert.ok(d.includes('</table></td></tr>' + devRow(start) + '<tr><th scope="row">interpoliert</th>'), d);
+  assert.ok(d.includes('</table></td></tr>' + devRow(start) + colsHtml('über 15&nbsp;m') + '<tr><th scope="row">interpoliert</th>'), d);
   const land = '* Abweichung vom AFM S. MT5-14, 1.000&nbsp;ft / 0&nbsp;°C: Rollstrecke gedruckt 107&nbsp;m (Druckfehler), gerechnet mit 170&nbsp;m.';
-  assert.ok(d.includes('</table></td></tr>' + devRow(land) + '<tr><th scope="row">interpoliert</th>'), d);
+  assert.ok(d.includes('</table></td></tr>' + devRow(land) + colsHtml('gesamt ab<br>15&nbsp;m Höhe') + '<tr><th scope="row">interpoliert</th>'), d);
   assert.equal((d.match(/perf-steps-dev/g) || []).length, 2, 'nur die Zellen im Ausschnitt');
   assert.ok(!has(d, 'MT5-8, 0 ft / 0 °C') && !has(d, '5.000 ft / 25 °C'), 'andere Tabelle bzw. Zelle ausserhalb des Ausschnitts');
   // Lesehilfe: der Satz am Schluss, mit der Zahl aller gültigen Einträge
@@ -807,8 +811,8 @@ test('Tabellenausschnitt: jede Zelle gleich der AFM-Tabelle, Grenzen benachbart,
   assert.ok(grids >= 100 && cells >= 300 && xs >= 60, [grids, cells, xs].join(' '));
 });
 
-test('Version: perf.js und perf-ui.js VERSION 5, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
-  assert.equal(ui.VERSION, 5);
+test('Version: perf.js und perf-ui.js VERSION 6, Kern als PerfCore; ungleicher Kern ergibt «Rechenfehler»', () => {
+  assert.equal(ui.VERSION, 6);
   assert.equal(core.VERSION, ui.VERSION);
   const src = fs.readFileSync(path.join(ROOT, 'perf', 'perf-ui.js'), 'utf8');
   assert.ok(src.includes("var core = isNode ? require('./perf.js') : (root && root.PerfCore);"));
@@ -1193,12 +1197,12 @@ test('C172S Anzeige (Fall F): Zahlen wie die Handrechnung, Auswahl, Unterzeile, 
     'AFM: Kurzstart mit Klappen 10° und Kurzlandung mit Klappen 30° (Kapitel 4), Geschwindigkeiten nach AFM ' + C172_QUELLE,
     'Piste 24 (242°) · Gegenwind 9,99 kt → 9 kt',
     'Start · AFM S. 5-14 · 1.158 kg ' + AFM_LEGEND,
-    'interpoliert 318,9375 m 541,5125 m',
+    COLS_START + 'interpoliert 318,9375 m 541,5125 m',
     'Gegenwind 9 kt: −10 % je 9 kt = −10 % ≈287,04 m ≈487,36 m',
     'Gras +15 % der Rollstrecke (≈+47,84 m) 334,89 m 535,21 m',
     'aufgerundet 335 m 536 m',
     'Landung · AFM S. 5-23 · max. 1.158 kg ' + AFM_LEGEND_LDG,
-    'interpoliert 181,55 m 416,75 m',
+    COLS_LDG + 'interpoliert 181,55 m 416,75 m',
     'Gegenwind 9 kt: −10 % je 9 kt = −10 % 163,395 m 375,075 m',
     'Gras +45 % der Rollstrecke (+81,6975 m) 245,1 m 456,78 m',
     'aufgerundet 246 m 457 m davon Flug ab 15 m Höhe bis zum Aufsetzen 211 m ' +
@@ -1228,7 +1232,7 @@ test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne
   assert.ok(d.includes('216<span class="perf-afm-2">368' + DEV_MARK + '</span>'), 'Stern hinter 368, in der Zeile über 15 m');
   assert.equal(d.split('perf-steps-dev').length - 1, 1, 'eine Zeile (beide Pisten teilen die Tabelle)');
   const dt = text(d);
-  assert.ok(dt.includes('235 402 ' + C172_DEV_START + ' interpoliert für 1.050 kg ≈253,61 m ≈433,35 m'), dt);
+  assert.ok(dt.includes('235 402 ' + C172_DEV_START + ' ' + COLS_START + 'interpoliert für 1.050 kg ≈253,61 m ≈433,35 m'), dt);
   assert.ok(dt.includes('Gras +15 % der Rollstrecke (≈+38,04 m) 291,66 m 471,39 m aufgerundet 292 m 472 m'), dt);
   assert.ok(dt.trim().endsWith(C172_READING));
   // 1.158 kg windstill: weder Stern noch Zeile, aber der Satz
@@ -1244,7 +1248,7 @@ test('C172S Abweichungen vom AFM: 1.050 kg Stern an 368 und Zeile; 1.158 kg ohne
   const lg = devGrids(ld);
   assert.equal(lg[lg.length - 1], ' ‖ [20 °C] ‖ 4.000 ft: ~206/456 ‖ [4.500 ft]: *211/467,5* ‖ 5.000 ft: ~216*/479');
   assert.ok(ld.includes('<td class="perf-afm-in">216' + DEV_MARK + '<span class="perf-afm-2">479</span></td>'), ld);
-  assert.ok(text(ld).includes(C172_DEV_LANDING + ' interpoliert 211 m 467,5 m'), text(ld));
+  assert.ok(text(ld).includes(C172_DEV_LANDING + ' ' + COLS_LDG + 'interpoliert 211 m 467,5 m'), text(ld));
   assert.ok(!text(ld).includes(C172_DEV_START));
   // fehlerhafte afmDeviations: Karte rechnet wie ohne Abweichungen, keine Ausnahme
   [undefined, 'kaputt', { a: 1 }, [null, { phase: 'landing' }], C172S.afmDeviations.map((x) => Object.assign({}, x, { output: 'gesamt' }))].forEach((list, i) => {
