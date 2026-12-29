@@ -41,6 +41,7 @@
    Cessna 172S, Abweichungen vom AFM im Rechenweg).
    VERSION 4 (28.12.2026): Rechnung unverändert (Anzeige: Druckhöhe anklickbar, Fenster mit ihrem Rechenweg).
    VERSION 5 (28.12.2026): Rechnung unverändert (Anzeige: Landung klarer beschriftet, Flugstrecke im Rechenweg).
+   VERSION 6: Rechnung unverändert (Anzeige: Spaltentitel im Rechenweg direkt über den Werten).
    VERSION gleich dem ?v= in index.html und in perf/perf-ui.js halten. */
 (function (root, factory) {
   var api = factory();
@@ -49,7 +50,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = 5;
+  var VERSION = 6;
 
   var EPS = 1e-9;
   var FT_M = 0.3048;

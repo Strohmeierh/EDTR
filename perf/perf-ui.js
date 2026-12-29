@@ -69,6 +69,8 @@
    "über 15 m" (sie wurde als zweite Rollstrecke gelesen), in der Kurzzeile "gesamt" und der Rechenweg nennt den Flug bis zum
    Aufsetzen als eigene Zeile (flightRows). Der Start, die Zahlen und die Farben sind unverändert.
    Browser: window.EdtrPerf = { update, version, _tick }. Node: reine Funktionen für die Tests.
+   VERSION 6 (Wunsch des Benutzers vom 29.12.2026): Im Rechenweg stehen die Spaltentitel bei Start und Landung direkt über
+   den Werten statt über dem Tabellenausschnitt (colsRow), nach jedem Ausschnitt neu. Zahlen und Texte sind unverändert.
    VERSION gleich dem ?v= in index.html und in perf/perf.js halten.
    Browsercode in ES2015, ohne Optional Chaining, Nullish Coalescing und Lookbehind. */
 (function (root, factory) {
@@ -80,7 +82,7 @@
 }(typeof self !== 'undefined' ? self : this, function (core) {
   'use strict';
 
-  var VERSION = 5;
+  var VERSION = 6;
 
   var STALE_MIN = 45;          // Messwerte älter: keine Zahlen
   var FUTURE_MIN = 5;          // Messzeit weiter in der Zukunft: keine Zahlen
@@ -196,6 +198,7 @@
     // Landung: die zweite Strecke gilt aus 15 m Höhe bis zum Stillstand, sie ist keine zweite Rollstrecke (VERSION 5)
     calcAfmLanding: 'oben Rollstrecke, unten gesamt ab 15&nbsp;m Höhe, blau die Eingabe oder der abgelesene Wert',
     landTotal: 'gesamt ab 15&nbsp;m Höhe',
+    startTotal: 'über 15&nbsp;m',   // Spaltentitel beim Start
     landTotalBr: 'gesamt ab<br>15&nbsp;m Höhe',   // als Spaltentitel und unter der Zahl: fester Umbruch, sonst wird die Spalte zu breit
     landFlight: 'davon Flug ab 15&nbsp;m Höhe bis zum Aufsetzen',
     landSameRoll: 'Die Rollstrecke ist in beiden Werten dieselbe.',
@@ -356,7 +359,6 @@
     '.perf-steps th, .perf-steps td { padding: 3px 0 3px 10px; text-align: right; vertical-align: top; font-weight: 400; }',
     '.perf-steps th:first-child, .perf-steps td:first-child { padding-left: 0; text-align: left; }',
     '.perf-steps td { color: var(--text); white-space: nowrap; }',
-    '.perf-steps thead th { font-size: 0.7rem; font-weight: 600; vertical-align: bottom; white-space: nowrap; }',
     // Spaltentitel im Block Landung wie der Tabellenkopf, der lange Titel darf umbrechen
     '.perf-steps .perf-steps-cols th { font-size: 0.7rem; font-weight: 600; vertical-align: bottom; white-space: normal; }',
     '.perf-steps tbody tr { border-top: 1px solid var(--card-border); }',
@@ -1587,13 +1589,14 @@
   // «interpoliert», «interpoliert für 6 kt» (weitere Achse) bzw. «Tabellenwert». pre: Gewicht der Tabelle, wenn zwischen
   // zwei Tabellen interpoliert wird («1.100 kg»), sonst leer; dann steht der Wert nur im Ausschnitt (die Zeile
   // «interpoliert für … kg» folgt in stepRows), ausser es gibt mehrere Ausschnitte. Punkt-Tabelle (E8): «AFM 0 ft / 15 °C».
+  // h: Zeilen davor, ergänzt zurückgegeben; land: Block der Landung (Spaltentitel).
   // devs: Abweichungen vom AFM der Phase und dieses Tabellengewichts ({ d, text }, VERSION 3): Stern in der Zelle und
   // direkt nach dem Ausschnitt je verwendeter Tabellenzelle (lookup.corners) mit Abweichung eine Zeile
-  function lookupRows(lk, u, pre, up, devs) {
+  function lookupRows(h, lk, u, pre, up, land, devs) {
     var p0 = pre ? pre + ' · ' : '';
     if (lk.point) {
       var c = lk.conditions || {};
-      return stepRow('AFM ' + p0 + (isNum(c.pressureAltitudeFt) ? fmtInt(c.pressureAltitudeFt) : '0') + '&nbsp;ft / ' +
+      return withCols(h, land) + stepRow('AFM ' + p0 + (isNum(c.pressureAltitudeFt) ? fmtInt(c.pressureAltitudeFt) : '0') + '&nbsp;ft / ' +
         (isNum(c.temperatureC) ? fmtInt(c.temperatureC) : '15') + '&nbsp;°C', lk.values, u, up);
     }
     var extra = lk.axes.slice(2), combos = afmCombos(lk), dv = lookupDeviations(lk, devs);
@@ -1603,7 +1606,7 @@
       })).filter(Boolean).join(' · ');
       return afmTable(lk, combo, cap, combos.length > 1 ? afmValue(lk, combo) : lk.values, dv);
     }).join('');
-    var h = '<tr class="perf-steps-afm"><td colspan="3">' + grids + '</td></tr>';
+    h += '<tr class="perf-steps-afm"><td colspan="3">' + grids + '</td></tr>';
     lk.corners.forEach(function (c) {
       dv.forEach(function (x) {
         if (c.axisValues[0] === x.d.pressureAltitudeFt && c.axisValues[1] === x.d.temperatureC) h += noteRow(x.text, 'perf-steps-dev');
@@ -1613,7 +1616,7 @@
     var more = extra.filter(function (a) { return a.interpolated; });
     var label = more.length ? 'interpoliert für ' + more.map(axisInputText).join(' / ')
       : (lk.interpolated ? 'interpoliert' : 'Tabellenwert');
-    return h + stepRow(p0 + label, lk.values, u, up);
+    return withCols(h, land) + stepRow(p0 + label, lk.values, u, up);
   }
 
   // Standardtemperatur der Tabelle (E3) und Abweichung, vor der Ablesung, als erklärender Satz (VERSION 11, Wunsch des
@@ -1743,7 +1746,7 @@
     // Abweichungen vom AFM dieser Phase (VERSION 3), je mit dem Text der Zeile unter dem Ausschnitt
     var devs = afmDeviations(ac).filter(function (d) { return d.phase === ph; }).map(function (d) { return { d: d, text: deviationText(d, ac) }; });
     return '<tr class="perf-steps-ph"><th colspan="3" scope="rowgroup">' + PHASE_LABEL[ph] + ' <span class="perf-steps-src">· ' +
-      name + (where ? ' ' + where : '') + add + '</span></th></tr>' + (land ? landingCols() : '') +
+      name + (where ? ' ' + where : '') + add + '</span></th></tr>' +
       stepRows(p, ch, devs, mass, land) + (land ? flightRows(p) : '') + (extra || '');
   }
 
@@ -1752,10 +1755,15 @@
     return (devs || []).filter(function (x) { return isNum(kg) && x.d.massKg === kg; });
   }
 
-  /* Landung (VERSION 5): eigene Spaltentitel, weil die zweite Spalte dort die gesamte Strecke aus 15 m Höhe bis zum
-     Stillstand ist (Flug bis zum Aufsetzen + Rollstrecke) und nach dem Ergebnis der Flug allein. */
-  function landingCols() {
-    return '<tr class="perf-steps-cols"><td></td><th scope="col">Rollstrecke</th><th scope="col">' + TEXT.landTotalBr + '</th></tr>';
+  /* Spaltentitel direkt über der ersten Wertzeile nach einem Ausschnitt (VERSION 6). Die zweite Spalte ist beim Start die
+     Strecke über 15 m, bei der Landung die gesamte Strecke aus 15 m Höhe bis zum Stillstand (Flug bis zum Aufsetzen +
+     Rollstrecke) und nach dem Ergebnis der Flug allein. */
+  function colsRow(land) {
+    return '<tr class="perf-steps-cols"><td></td><th scope="col">Rollstrecke</th><th scope="col">' + (land ? TEXT.landTotalBr : TEXT.startTotal) + '</th></tr>';
+  }
+  // h mit Spaltentiteln am Ende, wenn seit dem letzten Ausschnitt (bzw. seit Beginn) noch keine stehen
+  function withCols(h, land) {
+    return h + (h.lastIndexOf('"perf-steps-cols"') <= h.lastIndexOf('"perf-steps-afm"') ? colsRow(land) : '');
   }
 
   // Flug = gesamt − Rollstrecke der aufgerundeten Werte, damit die Summe mit den angezeigten Zahlen aufgeht. Die Notiz nennt
@@ -1795,11 +1803,11 @@
     if (!(lk.mass ? lk.mass.upper : lk).point) h += noteRow('AFM-Tabelle in ' + u + ': ' + (land ? TEXT.calcAfmLanding : TEXT.calcAfm));
     if (lk.mass) {
       var mm = lk.mass;
-      h += lookupRows(mm.upper, u, fmtInt(mm.upperKg) + '&nbsp;kg', false, devsForKg(devs, mm.upperKg)) +
-        lookupRows(mm.lower, u, fmtInt(mm.lowerKg) + '&nbsp;kg', false, devsForKg(devs, mm.lowerKg)) +
-        stepRow('interpoliert für ' + fmtInt(mm.kg) + '&nbsp;kg', p.table, u, last === 'table');
+      h = lookupRows(h, mm.upper, u, fmtInt(mm.upperKg) + '&nbsp;kg', false, land, devsForKg(devs, mm.upperKg));
+      h = lookupRows(h, mm.lower, u, fmtInt(mm.lowerKg) + '&nbsp;kg', false, land, devsForKg(devs, mm.lowerKg));
+      h = withCols(h, land) + stepRow('interpoliert für ' + fmtInt(mm.kg) + '&nbsp;kg', p.table, u, last === 'table');
     } else {
-      h += lookupRows(lk, u, '', last === 'table', devsForKg(devs, mass ? mass.tableKg : null));
+      h = lookupRows(h, lk, u, '', last === 'table', land, devsForKg(devs, mass ? mass.tableKg : null));
     }
     h += ruleRows(p, u, last);
     if (!p.ok && p.reason === 'headwind-limit') return h + stopRow('Gegenwind ' + w.kt + '&nbsp;kt: über ' + fmtInt(p.limitKt) + '&nbsp;kt');
@@ -1826,7 +1834,7 @@
           (Math.abs(w.perKt * w.kt / w.per - w.reduction) < 1e-9 ? ' = −' : ', abgerundet −') + fmtInt(w.reduction) + '&nbsp;' + u;
       }
       if (!p.ok && p.reason === 'wind-credit-limit') return h + stopRow(s + ', über 50&nbsp;%');
-      h += stepRow(s, p.afterWind, u, last === 'wind');
+      h = withCols(h, land) + stepRow(s, p.afterWind, u, last === 'wind');
     } else if (w.kt >= 1) {
       h += noteRow(TEXT.calcNoWindRule);
     }
@@ -1880,7 +1888,7 @@
   }
 
   function stepsTable(rw, ac, masses, byMass) {
-    return '<table class="perf-steps"><thead><tr><th></th><th scope="col">Rollstrecke</th><th scope="col">über 15 m</th></tr></thead>' +
+    return '<table class="perf-steps">' +
       core.PHASES.map(function (ph) {
         return '<tbody>' + phaseRows(ph, rw[ph], ac, masses, ph === 'takeoff' && byMass ? byMassRow(rw) : '') + '</tbody>';
       }).join('') + '</table>';
