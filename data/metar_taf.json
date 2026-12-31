@@ -2,17 +2,30 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 311530Z AUTO 22010KT 190V260 CAVOK 07/00 Q1007",
-  "obs_utc": "2026-12-31T15:30:00+00:00",
+  "rawOb": "METAR LFSB 311600Z AUTO 21007KT 9999 FEW039 OVC064 OVC200 06/00 Q1006",
+  "obs_utc": "2026-12-31T16:00:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 7,
+  "temp": 6,
   "dewp": 0,
-  "wdir": 220,
-  "wspd": 10,
+  "wdir": 210,
+  "wspd": 7,
   "visib": "6+",
-  "altim": 1007,
-  "cover": "CAVOK",
-  "clouds": [],
+  "altim": 1006,
+  "cover": "OVC",
+  "clouds": [
+   {
+    "cover": "FEW",
+    "base": 3900
+   },
+   {
+    "cover": "OVC",
+    "base": 6400
+   },
+   {
+    "cover": "OVC",
+    "base": 20000
+   }
+  ],
   "fltCat": "VFR"
  },
  "taf": {
