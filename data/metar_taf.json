@@ -2,24 +2,38 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "METAR LFSB 302030Z AUTO 16007KT CAVOK 05/03 Q1007",
-  "obs_utc": "2026-12-30T20:30:00+00:00",
+  "rawOb": "METAR LFSB 310400Z AUTO 25011KT 9999 RA SCT027/// SCT032/// OVC040/// ///CB 08/06 Q1004",
+  "obs_utc": "2026-12-31T04:00:00+00:00",
   "source": "aviationweather.gov",
-  "temp": 5,
-  "dewp": 3,
-  "wdir": 160,
-  "wspd": 7,
+  "temp": 8,
+  "dewp": 6,
+  "wdir": 250,
+  "wspd": 11,
   "visib": "6+",
-  "altim": 1007,
-  "cover": "CAVOK",
-  "clouds": [],
+  "altim": 1004,
+  "wxString": "RA",
+  "cover": "OVC",
+  "clouds": [
+   {
+    "cover": "SCT",
+    "base": 2700
+   },
+   {
+    "cover": "SCT",
+    "base": 3200
+   },
+   {
+    "cover": "OVC",
+    "base": 4000
+   }
+  ],
   "fltCat": "VFR"
  },
  "taf": {
-  "rawTAF": "TAF AMD LFSB 302053Z 3020/3118 17006KT 9999 FEW040 BKN150 TEMPO 3022/3106 -RA BECMG 3103/3106 23010KT TEMPO 3106/3114 24015G25KT -SHRA FEW030TCU BKN040 PROB40 TEMPO 3109/3112 25020G35KT 4000 SHRA FEW020CB BKN030",
-  "issue_utc": "2026-12-30T20:53:00+00:00",
-  "valid_from_utc": "2026-12-30T20:00:00+00:00",
-  "valid_to_utc": "2026-12-31T18:00:00+00:00",
+  "rawTAF": "TAF AMD LFSB 310007Z 3100/3124 20010KT 9999 FEW040 BKN050 TEMPO 3100/3106 22015G25KT -RA TEMPO 3106/3114 24016G28KT -SHRA FEW030TCU BKN040 PROB40 TEMPO 3109/3112 25020G35KT 4000 SHRA FEW020CB BKN030",
+  "issue_utc": "2026-12-31T00:07:00+00:00",
+  "valid_from_utc": "2026-12-31T00:00:00+00:00",
+  "valid_to_utc": "2027-01-01T00:00:00+00:00",
   "source": "aviationweather.gov"
  }
 }
