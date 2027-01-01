@@ -2,9 +2,32 @@
  "schema_version": 1,
  "icao": "LFSB",
  "metar": {
-  "rawOb": "LFSB 011630Z AUTO 22023G34KT 9999 SCT058/// BKN069/// OVC085/// ///TCU 09/02 Q0985",
+  "rawOb": "METAR LFSB 011630Z AUTO 22023G34KT 9999 SCT058/// BKN069/// OVC085/// ///TCU 09/02 Q0985",
   "obs_utc": "2027-01-01T16:30:00+00:00",
-  "source": "tgftp.nws.noaa.gov"
+  "source": "aviationweather.gov",
+  "temp": 9,
+  "dewp": 2,
+  "wdir": 220,
+  "wspd": 23,
+  "wgst": 34,
+  "visib": "6+",
+  "altim": 985,
+  "cover": "OVC",
+  "clouds": [
+   {
+    "cover": "SCT",
+    "base": 5800
+   },
+   {
+    "cover": "BKN",
+    "base": 6900
+   },
+   {
+    "cover": "OVC",
+    "base": 8500
+   }
+  ],
+  "fltCat": "VFR"
  },
  "taf": {
   "rawTAF": "TAF AMD LFSB 011600Z 0116/0212 21025G40KT 9999 OVC050 TEMPO 0116/0123 25025G50KT SHRA SCT030CB PROB40 TEMPO 0116/0120 25035G58KT BECMG 0201/0203 26010G20KT BECMG 0205/0207 27005KT",
